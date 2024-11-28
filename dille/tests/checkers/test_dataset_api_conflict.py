@@ -3,6 +3,7 @@ import astroid
 import pylint.testutils
 
 import dille
+from dille.util.util import paths_exist
 
 
 class TestTestDatasetRead(pylint.testutils.CheckerTestCase):
@@ -12,16 +13,20 @@ class TestTestDatasetRead(pylint.testutils.CheckerTestCase):
 
     def test_dataset_read(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
-        script = """
+        data_path = r'./data/my_data.csv'
+        label_path = r'./data/my_data_labels.csv'
+        script = f"""
         import sklearn.svm
         import pandas
-        df = pandas.read_csv(r'./data/my_data.csv')
+        df = pandas.read_csv(r'{data_path}')
         X = df[['x1', 'x2', 'x4']]
-        df_labels = pandas.read_csv(r'./data/my_data_labels.csv')
+        df_labels = pandas.read_csv(r'{label_path}')
         y = df_labels[['y']]
         svc = sklearn.svm.SVC(kernel='linear')
         svc.fit(X, y, sample_weights=None)
         """
+
+        assert paths_exist(data_path, label_path)
         body = astroid.parse(script).body
 
         for node in body[2:6]:

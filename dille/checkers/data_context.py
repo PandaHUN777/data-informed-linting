@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Tuple
 
 from dille.checkers.data_loaders.supported import SUPPORTED
-from dille.astroid_utils import get_function_id_from_call
+from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.properties.dataset_properties import DatasetProperties
 
 

@@ -5,7 +5,7 @@ from pylint.checkers import BaseChecker
 from pylint.interfaces import IAstroidChecker
 
 from dille.checkers.data_context import DatasetTracker
-from dille.astroid_utils import get_function_id_from_call
+from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.supported import SUPPORTED
 
 logging.basicConfig(level=logging.INFO)

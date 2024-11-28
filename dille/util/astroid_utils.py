@@ -1,11 +1,6 @@
 import astroid
 from collections.abc import Sequence, Mapping
 
-import logging
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
 
 def get_function_id_from_call(call_node: astroid.Call,
                               _globals: "Mapping[str, Sequence[astroid.Expr]] | None" = None,

@@ -6,7 +6,7 @@ import astroid
 
 from dille.checkers.data_context import DatasetTracker
 from dille.checkers.api_contracts.simple_rules import scale_is_equal, range_is_equal
-from dille.astroid_utils import build_kwargs
+from dille.util.astroid_utils import build_kwargs
 
 
 def sklearn_svm_SVC_fit(call_node: astroid.Call, context: DatasetTracker) -> bool:
