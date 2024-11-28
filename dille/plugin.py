@@ -1,0 +1,3 @@
+
+def register(linter):
+    pass

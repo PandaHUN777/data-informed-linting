@@ -1,0 +1,56 @@
+[tool.black]
+line-length = 120
+target-version = ['py310', 'py311', 'py312']
+exclude = '''
+/(
+    \.eggs
+  | \.git
+  | \.hg
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | _build
+  | buck-out
+  | build
+  | dist
+  | scripts
+)/
+'''
+
+[tool.isort]
+skip = 'scripts'
+
+[tool.poetry]
+name = "dille"
+version = "0.0.1"
+description = "`dille` is a pylint plugin for linting data science and machine learning code using data-informed linting."
+
+license = "MIT License"
+
+authors = [
+    "Willem Meijer"
+]
+
+readme = "README.md"  # Markdown files are supported
+
+repository = "https://github.com/wmeijer221/data-informed-linting"
+homepage = "https://github.com/wmeijer221/data-informed-linting"
+
+keywords = ["machine learning", "software engineering"]
+
+[tool.poetry.dependencies]
+python = "^3.10"  # Compatible python versions must be declared here
+toml = "^0.10"
+pylint = { version = "~2.12.2" }
+astroid = { version = "~2.9.3" }
+mypy = { version = "~0.931" }
+data-science-types = { version = "~0.2.23" }
+pyspark-stubs = {version = "~3.0.0.post3" }
+pandas = "^2.2.3"
+
+[tool.poetry.dev-dependencies]
+pytest = "^6.2.5"
+pytest-cov = "^2.4"
+
+# [tool.poetry.scripts]
+# my-script = "my_package:main"
