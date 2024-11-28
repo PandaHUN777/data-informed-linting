@@ -27,11 +27,9 @@ description = "`dille` is a pylint plugin for linting data science and machine l
 
 license = "MIT License"
 
-authors = [
-    "Willem Meijer"
-]
+authors = ["Willem Meijer"]
 
-readme = "README.md"  # Markdown files are supported
+readme = "README.md" # Markdown files are supported
 
 repository = "https://github.com/wmeijer221/data-informed-linting"
 homepage = "https://github.com/wmeijer221/data-informed-linting"
@@ -39,13 +37,13 @@ homepage = "https://github.com/wmeijer221/data-informed-linting"
 keywords = ["machine learning", "software engineering"]
 
 [tool.poetry.dependencies]
-python = "^3.10"  # Compatible python versions must be declared here
+python = "^3.10"                             # Compatible python versions must be declared here
 toml = "^0.10"
 pylint = { version = "~2.12.2" }
 astroid = { version = "~2.9.3" }
 mypy = { version = "~0.931" }
 data-science-types = { version = "~0.2.23" }
-pyspark-stubs = {version = "~3.0.0.post3" }
+pyspark-stubs = { version = "~3.0.0.post3" }
 pandas = "^2.2.3"
 
 [tool.poetry.dev-dependencies]
@@ -69,12 +67,7 @@ tag = true
 push = true
 
 [tool.bumpver.file_patterns]
-"pyproject.toml" = [
-    'current_version = "{version}"',
-]
-"README.md" = [
-    '**Version:** {version}'
-]
-"dille/__init__.py" = [
-    '__version__ = "{version}"'
-]
+"pyproject.toml" = ['current_version = "{version}"']
+"README.md" = ['**Version:** {version}']
+"dille/__init__.py" = ['__version__ = "{version}"']
+".devcontainer/install.sh" = ['pip install ./dist/dille-{version}.tar.gz']

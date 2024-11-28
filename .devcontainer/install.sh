@@ -7,6 +7,6 @@ poetry lock --no-update
 poetry install
 
 poetry build
-# pip install ./dist/dslinter-2.0.9.tar.gz
+pip install ./dist/dille-0.0.1.tar.gz
 
-# poetry run pytest .
+poetry run pytest .
