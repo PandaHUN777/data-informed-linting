@@ -1,0 +1,69 @@
+from collections.abc import Mapping
+from typing import Any
+from pathlib import Path
+import os
+from copy import deepcopy
+import toml
+from enum import Enum
+
+from dille.util.read_only_dict import ReadOnlyDict, to_read_only_dict
+
+CONFIG_PATH_ENV_KEY = "DILLE_CONFIG"
+DEFAULT_CONFIG_PATH = "./.dille_config"
+
+
+class ConfigKeys(Enum):
+    DataLibrary = "data_lib"
+
+
+DEFAULT_CONFIG = {ConfigKeys.DataLibrary.value: "dask"}
+_config: ReadOnlyDict[str, Any] | None = None
+
+
+def initialize():
+    global _config
+    if not _config is None:
+        raise RuntimeError("Trying to initialize dille for a second time.")
+    config_path = os.getenv(CONFIG_PATH_ENV_KEY, DEFAULT_CONFIG_PATH)
+    config_path = Path(config_path).absolute()
+    __config = load_config_from_file(config_path)
+    _config = to_read_only_dict(__config)
+
+
+def load_config_from_file(path: Path) -> Mapping[str, Any]:
+    if not os.path.exists(path):
+        return DEFAULT_CONFIG
+    with open(path, "r", encoding='utf-8') as config_file:
+        config_data = config_file.read()
+    return load_config_from_str(config_data)
+
+
+def load_config_from_str(config_str: str) -> Mapping[str, Any]:
+    config = deepcopy(DEFAULT_CONFIG)
+    overwrites = toml.loads(config_str)
+    __overwrite_config(config, overwrites)
+    return config
+
+
+def get_config() -> ReadOnlyDict[str, Any]:
+    if _config is None:
+        raise RuntimeError(
+            "Trying to access dille configuration while it has not been loaded yet.")
+    return _config
+
+
+def __overwrite_config(target: Mapping, source: Mapping):
+    for key, value in source.items():
+        if key not in target:
+            raise KeyError(f"Key '{key}' is not a valid dille config setting.")
+        if isinstance(value, Mapping) != isinstance(target[key], Mapping):
+            raise ValueError(
+                f"Cannot load config {key} as source and target are not both dictionaries.")
+        elif isinstance(value, Mapping) and isinstance(target[key], Mapping):
+            __overwrite_config(target[key], value)
+        else:
+            target[key] = value
+
+
+def raiseIllegalConfigValueError(key: ConfigKeys):
+    raise ValueError(f"Illegal configuratoin value '{str(key)}'.")

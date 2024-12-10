@@ -5,7 +5,7 @@ import pandas as pd
 from collections.abc import Mapping
 from typing import Tuple
 
-from dille.checkers.data_loaders.supported import SUPPORTED
+from dille.checkers.data_loaders.supported import get_supported_loaders
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.properties.dataset_properties import DatasetProperties
 
@@ -25,6 +25,7 @@ class DatasetTracker:
     def __init__(self):
         self._datasets: Mapping[str, pd.DataFrame] = dict()
         self._properties: Mapping[str, DatasetProperties] = dict()
+        self.__supported_data_loading = get_supported_loaders()
 
     def add_dataset_from_assign(self, assign_node: astroid.Assign) -> bool:
         """
@@ -76,11 +77,11 @@ class DatasetTracker:
     def _get_dataset_from_call(self, call_node: astroid.Call) -> DatasetAndProperties:
         func_id = get_function_id_from_call(call_node)
 
-        if not func_id in SUPPORTED:
-            logger.debug(f"Unsupported function id '{func_id}'")
+        if not func_id in self.__supported_data_loading:
+            logger.info(f"Unsupported function id '{func_id}'")
             return None
 
-        load_dataset = SUPPORTED[func_id]
+        load_dataset = self.__supported_data_loading[func_id]
         dataset = load_dataset(call_node)
         properties = DatasetProperties(dataset)
 
