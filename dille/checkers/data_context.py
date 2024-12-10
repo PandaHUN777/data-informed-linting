@@ -70,8 +70,6 @@ class DatasetTracker:
         self._datasets[dataset_name] = dataset
         self._properties[dataset_name] = properties
 
-        properties['min']
-
         return True
 
     def _get_dataset_from_call(self, call_node: astroid.Call) -> DatasetAndProperties:

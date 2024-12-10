@@ -1,1 +1,2 @@
 data_backend = "dask"
+dask_sample = 2000000

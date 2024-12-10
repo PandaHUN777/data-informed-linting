@@ -16,13 +16,17 @@ _logger = logging.getLogger(__name__)
 
 class ConfigKeys(Enum):
     DataBackend = "data_backend"
+    DaskSample = "dask_sample"
 
 
 _CONFIG_PATH_ENV_KEY = "DILLE_CONFIG"
 _DEFAULT_CONFIG_PATH = "./.dille_config"
 
-
-_DEFAULT_CONFIG = {ConfigKeys.DataBackend.value: "dask"}
+# TODO: move this to some toml file, not in python.
+_DEFAULT_CONFIG = {
+    ConfigKeys.DataBackend.value: "dask",
+    ConfigKeys.DaskSample.value: 2_000_000
+}
 _config: ReadOnlyDict[str, Any] | None = None
 
 
@@ -60,6 +64,11 @@ def get_config() -> ReadOnlyDict[str, Any]:
         raise RuntimeError(
             "Trying to access dille configuration while it has not been loaded yet.")
     return _config
+
+def get_setting(key: ConfigKeys) -> Any:
+    config = get_config()
+    value = config[key]
+    return value
 
 
 def __overwrite_config(target: Mapping, source: Mapping):
