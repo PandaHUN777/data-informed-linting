@@ -5,18 +5,24 @@ import os
 from copy import deepcopy
 import toml
 from enum import Enum
+import logging
+import json
 
 from dille.util.read_only_dict import ReadOnlyDict, to_read_only_dict
 
-CONFIG_PATH_ENV_KEY = "DILLE_CONFIG"
-DEFAULT_CONFIG_PATH = "./.dille_config"
+
+_logger = logging.getLogger(__name__)
 
 
 class ConfigKeys(Enum):
-    DataLibrary = "data_lib"
+    DataBackend = "data_backend"
 
 
-DEFAULT_CONFIG = {ConfigKeys.DataLibrary.value: "dask"}
+_CONFIG_PATH_ENV_KEY = "DILLE_CONFIG"
+_DEFAULT_CONFIG_PATH = "./.dille_config"
+
+
+_DEFAULT_CONFIG = {ConfigKeys.DataBackend.value: "dask"}
 _config: ReadOnlyDict[str, Any] | None = None
 
 
@@ -24,22 +30,26 @@ def initialize():
     global _config
     if not _config is None:
         raise RuntimeError("Trying to initialize dille for a second time.")
-    config_path = os.getenv(CONFIG_PATH_ENV_KEY, DEFAULT_CONFIG_PATH)
+
+    config_path = os.getenv(_CONFIG_PATH_ENV_KEY, _DEFAULT_CONFIG_PATH)
     config_path = Path(config_path).absolute()
-    __config = load_config_from_file(config_path)
-    _config = to_read_only_dict(__config)
+    _logger.info(f'{config_path=}')
+
+    loaded_config = load_config_from_file(config_path)
+    _logger.info(f'{json.dumps(loaded_config)=}')
+    _config = to_read_only_dict(loaded_config)
 
 
 def load_config_from_file(path: Path) -> Mapping[str, Any]:
     if not os.path.exists(path):
-        return DEFAULT_CONFIG
+        return _DEFAULT_CONFIG
     with open(path, "r", encoding='utf-8') as config_file:
         config_data = config_file.read()
     return load_config_from_str(config_data)
 
 
 def load_config_from_str(config_str: str) -> Mapping[str, Any]:
-    config = deepcopy(DEFAULT_CONFIG)
+    config = deepcopy(_DEFAULT_CONFIG)
     overwrites = toml.loads(config_str)
     __overwrite_config(config, overwrites)
     return config

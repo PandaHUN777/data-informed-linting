@@ -4,6 +4,7 @@ Implements the supported data loading methods for the pandas library.
 
 import astroid
 import pandas as pd
+from collections.abc import Mapping, Callable
 
 
 def pandas_read_csv(call_node: astroid.Call) -> pd.DataFrame:
@@ -13,3 +14,8 @@ def pandas_read_csv(call_node: astroid.Call) -> pd.DataFrame:
     kwargs = {kw.arg: kw.value.value for kw in call_node.keywords}
     df = pd.read_csv(*args, **kwargs)
     return df
+
+
+SUPPORTED_PANDAS: Mapping[str, Callable[[astroid.Call], pd.DataFrame]] = {
+    'pandas.read_csv': pandas_read_csv
+}
