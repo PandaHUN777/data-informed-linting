@@ -68,9 +68,10 @@ class RapidCsvSampler:
             corrupted file).
 
         Example:
-            >>> sampler = RapidCsvSampler(path=Path("data.csv"))
-            >>> sampler_with_header = RapidCsvSampler(path=Path("data.csv"), with_header=True)
-            >>> sampler_with_encoding = RapidCsvSampler(path=Path("data.csv"), encoding="utf-8")
+            >>> csv_path = Path("./data.csv").absolute()
+            >>> sampler = RapidCsvSampler(csv_path)
+            >>> sampler_with_header = RapidCsvSampler(csv_path, with_header=True)
+            >>> sampler_with_encoding = RapidCsvSampler(csv_path, encoding="utf-8")
         """
 
         if csv_path.suffix != ".csv":
@@ -171,7 +172,7 @@ class RapidCsvSampler:
 
         Example:
             >>> csv_path = Path('./data.csv').absolute()
-            >>> sampler = RapidCsvSampler()
+            >>> sampler = RapidCsvSampler(csv_path)
             >>> num_rows, row_size = sampler.estimate_rows_and_rowsize()
             >>> print(f"Estimated rows: {num_rows}, Row size: {row_size} bytes")
         """
