@@ -16,6 +16,7 @@ _logger = logging.getLogger(__name__)
 
 class ConfigKeys(Enum):
     DataBackend = "data_backend"
+    SampleSize = "sample_size"
     DaskSample = "dask_sample"
 
 
@@ -24,8 +25,9 @@ _DEFAULT_CONFIG_PATH = "./.dille_config"
 
 # TODO: move this to some toml file, not in python.
 _DEFAULT_CONFIG = {
-    ConfigKeys.DataBackend.value: "dask",
-    ConfigKeys.DaskSample.value: 2_000_000
+    ConfigKeys.DataBackend.value: "rapid_csv",
+    ConfigKeys.SampleSize.value: 385,
+    ConfigKeys.DaskSample.value: 2_000_000,
 }
 _config: ReadOnlyDict[str, Any] | None = None
 
@@ -37,17 +39,17 @@ def initialize():
 
     config_path = os.getenv(_CONFIG_PATH_ENV_KEY, _DEFAULT_CONFIG_PATH)
     config_path = Path(config_path).absolute()
-    _logger.info(f'{config_path=}')
+    _logger.info(f"{config_path=}")
 
     loaded_config = load_config_from_file(config_path)
-    _logger.info(f'{json.dumps(loaded_config)=}')
+    _logger.info(f"{json.dumps(loaded_config)=}")
     _config = to_read_only_dict(loaded_config)
 
 
 def load_config_from_file(path: Path) -> Mapping[str, Any]:
     if not os.path.exists(path):
         return _DEFAULT_CONFIG
-    with open(path, "r", encoding='utf-8') as config_file:
+    with open(path, "r", encoding="utf-8") as config_file:
         config_data = config_file.read()
     return load_config_from_str(config_data)
 
@@ -61,13 +63,13 @@ def load_config_from_str(config_str: str) -> Mapping[str, Any]:
 
 def get_config() -> ReadOnlyDict[str, Any]:
     if _config is None:
-        raise RuntimeError(
-            "Trying to access dille configuration while it has not been loaded yet.")
+        raise RuntimeError("Trying to access dille configuration while it has not been loaded yet.")
     return _config
+
 
 def get_setting(key: ConfigKeys) -> Any:
     config = get_config()
-    value = config[key]
+    value = config[key.value]
     return value
 
 
@@ -76,8 +78,7 @@ def __overwrite_config(target: Mapping, source: Mapping):
         if key not in target:
             raise KeyError(f"Key '{key}' is not a valid dille config setting.")
         if isinstance(value, Mapping) != isinstance(target[key], Mapping):
-            raise ValueError(
-                f"Cannot load config {key} as source and target are not both dictionaries.")
+            raise ValueError(f"Cannot load config {key} as source and target are not both dictionaries.")
         elif isinstance(value, Mapping) and isinstance(target[key], Mapping):
             __overwrite_config(target[key], value)
         else:

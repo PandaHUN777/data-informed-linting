@@ -1,4 +1,5 @@
 """Class which test ChainIndexingPandasChecker."""
+
 import astroid
 import pylint.testutils
 
@@ -13,8 +14,8 @@ class TestTestDatasetRead(pylint.testutils.CheckerTestCase):
 
     def test_dataset_read(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
-        data_path = r'./data/my_data.csv'
-        label_path = r'./data/my_data_labels.csv'
+        data_path = r"./data/my_data.csv"
+        label_path = r"./data/my_data_labels.csv"
         script = f"""
         import sklearn.svm
         import pandas

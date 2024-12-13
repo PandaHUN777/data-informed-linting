@@ -13,6 +13,7 @@ _DEFAULT_ESTIMATION_SAMPLE = 10
 _DEFAULT_WITH_HEADER = False
 _DEFAULT_ENCODING = "utf-8"
 _DEFAULT_ADJUSTED_SAMPLE_MULTIPLIER = 2
+_DEFAULT_SAMPLE_RETRY_MAXIMUM = 50
 
 
 class RapidCsvSampler:
@@ -33,6 +34,7 @@ class RapidCsvSampler:
         estimation_sample: int = _DEFAULT_ESTIMATION_SAMPLE,
         encoding: str = _DEFAULT_ENCODING,
         adjusted_sample_multiplier: "float | int" = _DEFAULT_ADJUSTED_SAMPLE_MULTIPLIER,
+        sample_retry_maximum: int = _DEFAULT_SAMPLE_RETRY_MAXIMUM,
         **csv_reader_kwargs,
     ):
         """
@@ -72,11 +74,13 @@ class RapidCsvSampler:
         """
 
         if csv_path.suffix != ".csv":
-            raise ValueError(f"Invalid file name '{csv_path}'. It should be an existing .csv file.")
+            raise ValueError(f"Invalid file name '{csv_path}'. It should be an existing .csv file, {csv_path=}.")
         if not csv_path.exists():
             raise FileNotFoundError(csv_path)
         if adjusted_sample_multiplier <= 0:
-            raise ValueError(f"Adjusted sample multiplier '{adjusted_sample_multiplier}' should be greater than zero.")
+            raise ValueError(
+                f"Adjusted sample multiplier '{adjusted_sample_multiplier}' should be greater than zero, {csv_path=}."
+            )
 
         self.__path: Path = csv_path
         self.__with_header: bool = with_header
@@ -84,6 +88,7 @@ class RapidCsvSampler:
         self.__encoding: str = encoding
         self.__adjusted_sample_multiplier: "float | int" = adjusted_sample_multiplier
         self.__csv_reader_kwargs = csv_reader_kwargs
+        self.__sample_retry_maximum = sample_retry_maximum
 
         self.__header: "Sequence[Any] | None" = None
         self.__rows: "int | None" = None
@@ -123,7 +128,9 @@ class RapidCsvSampler:
             and (sample_fraction <= 0 or sample_fraction > 1)
             or (sample_size > 0 and sample_fraction > 0)
         ):
-            raise ValueError(f"Specified sample size/fraction is incorrect: {sample_size=}, {sample_fraction=}.")
+            raise ValueError(
+                f"Specified sample size/fraction is incorrect: {sample_size=}, {sample_fraction=}, {self.__path=}."
+            )
 
         if self.__with_header and self.__header is None:
             self.read_header()
@@ -132,12 +139,12 @@ class RapidCsvSampler:
         if self.__rows is None:
             self.estimate_rows_and_rowsize()
 
-        if sample_size == 0:
+        if sample_size <= 0:
             sample_size = sample_fraction * self.__rows
 
         if sample_size >= self.__rows:
             raise ValueError(
-                f"Specified sample size is greater than estimated row count {sample_size=}, {self.__rows=}."
+                f"Specified sample size is greater than estimated row count {sample_size=}, {self.__rows=}, {self.__path=}."
             )
 
         sample_indices = self.__generate_sample_indices(sample_size)
@@ -164,12 +171,25 @@ class RapidCsvSampler:
             >>> print(f"Estimated rows: {num_rows}, Row size: {row_size} bytes")
         """
 
+        # TODO: This method starts to fail when the number of columns/rows is small.
         with open(self.__path, "r", encoding=self.__encoding) as csv_file:
             if self.__with_header:
                 _ = next(csv_file)
-            tot_row_size = sum(sys.getsizeof(next(csv_file)) for _ in range(self.__estimation_sample))
-        estimated_row_size = tot_row_size // self.__estimation_sample
-        estimated_rows = os.path.getsize(self.__path) // estimated_row_size
+            tot_row_size = 0
+            counted_rows = 0
+            for _ in range(self.__estimation_sample):
+                try:
+                    row = next(csv_file)
+                except StopIteration:
+                    # If the requested sample is greater than the number of actual rows,
+                    # the used iterator with run out of entries.
+                    break
+                counted_rows += 1
+                row_size = sys.getsizeof(row)
+                tot_row_size += row_size
+        estimated_row_size = tot_row_size // counted_rows
+        file_size = os.path.getsize(self.__path)
+        estimated_rows = file_size // estimated_row_size
         self.__row_size = estimated_row_size
         self.__rows = estimated_rows
         return self.__rows, self.__row_size
@@ -200,7 +220,9 @@ class RapidCsvSampler:
     def __generate_sample_indices(self, sample_size: int) -> Generator[int]:
         result = []
         max_byte = os.path.getsize(self.__path)
-        while len(result) < sample_size:
+        expected_sample_size = 0
+        while len(result) < sample_size and (expected_sample_size - len(result)) < self.__sample_retry_maximum:
+            expected_sample_size += 1
             start_byte = random.randint(0, max_byte)
 
             # Check if the new number is at least `min_distance` apart from all others
