@@ -8,6 +8,7 @@ from dille.checkers.data_context import DatasetTracker
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.supported import get_supported_contracts
 
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 

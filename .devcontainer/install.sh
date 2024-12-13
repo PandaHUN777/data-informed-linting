@@ -7,6 +7,6 @@ poetry lock --no-update
 poetry install
 
 poetry build
-pip install ./dist/dille-0.0.2.tar.gz
+pip install ./dist/dille-0.1.0.tar.gz
 
 poetry run pytest .

@@ -1,4 +1,3 @@
-
 import astroid
 import logging
 import pandas as pd
@@ -35,12 +34,12 @@ class DatasetTracker:
         it updates the relevant internal structures and returns `True`. Otherwise, it returns `False`.
 
         Args:
-            assign_node (astroid.Assign): 
+            assign_node (astroid.Assign):
                 The assignment node from the Abstract Syntax Tree (AST) to be analyzed. This node represents an assignment
                 operation in the code.
 
         Returns:
-            bool: 
+            bool:
                 `True` if the assignment node is identified and successfully added as a dataset, `False` otherwise.
         """
         source_node = assign_node.value
@@ -55,8 +54,7 @@ class DatasetTracker:
         if isinstance(source_node, astroid.Call):
             dataset_and_properties = self._get_dataset_from_call(source_node)
         elif isinstance(source_node, astroid.Subscript):
-            dataset_and_properties = self._get_dataset_from_subscript(
-                source_node)
+            dataset_and_properties = self._get_dataset_from_subscript(source_node)
         else:
             return False
 
@@ -64,13 +62,10 @@ class DatasetTracker:
             return False
 
         dataset, properties = dataset_and_properties
-        dataset = sample_dataset(dataset)
         properties.set_name(dataset_name)
 
         self._datasets[dataset_name] = dataset
         self._properties[dataset_name] = properties
-
-        properties['min']
 
         return True
 
@@ -109,21 +104,20 @@ class DatasetTracker:
         Retrieve the properties associated with a given dataset name.
 
         Args:
-            dataset_name (astroid.Name | str): The name of the dataset for which 
-                properties are to be fetched. This can be either an `astroid.Name` 
+            dataset_name (astroid.Name | str): The name of the dataset for which
+                properties are to be fetched. This can be either an `astroid.Name`
                 object or a string representing the dataset name.
 
         Returns:
-            PropertySet|None: A `PropertySet` object containing the dataset's 
-                properties if found, or `None` if the dataset does not exist 
+            PropertySet|None: A `PropertySet` object containing the dataset's
+                properties if found, or `None` if the dataset does not exist
                 or has no associated properties.
 
         Raises:
             TypeError: If `dataset_name` is neither an `astroid.Name` nor a `str`.
         """
         if not isinstance(dataset_name, (str, astroid.Name)):
-            raise TypeError(
-                "Provided dataset_name is not of type str or astroid.Name.")
+            raise TypeError("Provided dataset_name is not of type str or astroid.Name.")
 
         if isinstance(dataset_name, astroid.Name):
             dataset_name = dataset_name.name
@@ -131,12 +125,3 @@ class DatasetTracker:
         if dataset_name in self._properties:
             return self._properties[dataset_name]
         return None
-
-
-def sample_dataset(dataset: pd.DataFrame) -> pd.DataFrame:
-    # TODO: get number/setting from the pylint config instead of hardcoding.
-    SAMPLE_SIZE = 385
-    rows, _ = dataset.shape
-    sample_size = min(rows, SAMPLE_SIZE)
-    dataset = dataset.sample(sample_size, replace=False, random_state=0)
-    return dataset
