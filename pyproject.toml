@@ -57,7 +57,7 @@ bumpver = "^2024.1130"
 # my-script = "my_package:main"
 
 [tool.bumpver]
-current_version = "0.0.2"
+current_version = "0.1.0"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"

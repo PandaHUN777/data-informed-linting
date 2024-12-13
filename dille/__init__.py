@@ -5,7 +5,7 @@ import sys
 
 from dille import plugin, config
 
-__version__ = "0.0.2"
+__version__ = "0.1.0"
 
 if sys.version_info < (3,):
     raise DeprecationWarning("Python 2 is not supported.")
