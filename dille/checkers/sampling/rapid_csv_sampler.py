@@ -94,7 +94,9 @@ class RapidCsvSampler:
         self.__rows: "int | None" = None
         self.__row_size: "int | None" = None
 
-    def sample_csv(self, sample_size: int = 0, sample_fraction: float = 0) -> Generator[Sequence[Any]]:
+    def sample_csv(
+        self, sample_size: int = 0, sample_fraction: float = 0, sample_less_if_necessary: bool = False
+    ) -> Generator[Sequence[Any]]:
         """
         Samples rows from a CSV dataset based on a given sample size or fraction.
 
@@ -141,6 +143,9 @@ class RapidCsvSampler:
 
         if sample_size <= 0:
             sample_size = sample_fraction * self.__rows
+
+        if sample_less_if_necessary:
+            sample_size = min(self.__rows, sample_size)
 
         if sample_size >= self.__rows:
             raise ValueError(
