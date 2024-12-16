@@ -96,7 +96,11 @@ class RapidCsvSampler:
         self.__row_size: "int | None" = None
 
     def sample_csv(
-        self, sample_size: int = 0, sample_fraction: float = 0, sample_less_if_necessary: bool = False
+        self,
+        sample_size: int = 0,
+        sample_fraction: float = 0,
+        sample_less_if_necessary: bool = False,
+        parse_to_csv: bool = True,
     ) -> Generator[Sequence[Any]]:
         """
         Samples rows from a CSV dataset based on a given sample size or fraction.
@@ -137,7 +141,11 @@ class RapidCsvSampler:
 
         if self.__with_header and self.__header is None:
             self.read_header()
-            yield self.__header
+            if parse_to_csv:
+                yield self.__header
+            else:
+                # TODO: This hardcodes ',' as a delimiter. That shouldn't be the case.
+                yield ",".join(self.__header)
 
         if self.__rows is None:
             self.estimate_rows_and_rowsize()
@@ -155,8 +163,11 @@ class RapidCsvSampler:
 
         sample_indices = self.__generate_sample_indices(sample_size)
         sample = self.__sample(sample_indices)
-        parsed_sample = self.__parse_sample(sample)
-        yield from parsed_sample
+        if parse_to_csv:
+            parsed_sample = self.__parse_sample(sample)
+            yield from parsed_sample
+        else:
+            yield from sample
 
     def estimate_rows_and_rowsize(self) -> Tuple[int, int]:
         """

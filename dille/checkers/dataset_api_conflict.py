@@ -7,9 +7,19 @@ from pylint.interfaces import IAstroidChecker
 from dille.checkers.data_context import DatasetTracker
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.supported import get_supported_contracts
+from dille.checkers.api_contracts.types import ContractStatus
 
 
 logger = logging.getLogger(__name__)
+
+
+MSG_KEY = "W5200"
+DEFAULT_MESSAGE = (
+    "Dataset API conflict",
+    "data-api-conflict",
+    "There is a conflict between the used API and the distribution of the inserted data.",
+)
+SPECIFIC_MESSAGE = "The input data of {func} violates {n} of the method's preconditions: {precons}."
 
 
 class DatasetApiConflict(BaseChecker):
@@ -17,13 +27,7 @@ class DatasetApiConflict(BaseChecker):
 
     name = "data-api-conflict"
     priority = -1
-    msgs = {
-        "W5200": (
-            "Dataset API conflict",
-            "data-api-conflict",
-            "There is a conflict between the used API and the distribution of the inserted data.",
-        )
-    }
+    msgs = {MSG_KEY: DEFAULT_MESSAGE}
     options = ()
 
     def __init__(self, linter):
@@ -50,9 +54,18 @@ class DatasetApiConflict(BaseChecker):
         logger.info(f"Evaluating contract for '{func_id}'")
 
         func = self.__supported_contracts[func_id]
-        is_used_correctly = func(call_node, self._data_context)
+        contract_result, failed_preconditions = func(call_node, self._data_context)
 
-        if not is_used_correctly:
+        if contract_result == ContractStatus.Failed:
+            failed_precon_str = ", ".join([func.__name__ for func in failed_preconditions])
+            specific_message = SPECIFIC_MESSAGE.format(
+                func=func_id, n=len(failed_preconditions), precons=failed_precon_str
+            )
+            self.msgs[MSG_KEY] = (
+                DEFAULT_MESSAGE[0],
+                DEFAULT_MESSAGE[1],
+                specific_message,
+            )
             self.add_message(self.name, node=call_node)
 
         return True

@@ -1,6 +1,7 @@
 import astroid
 import logging
 import pandas as pd
+from io import StringIO
 
 from collections.abc import Mapping, Callable
 from pathlib import Path
@@ -22,10 +23,11 @@ def pandas_read_csv(call_node: astroid.Call) -> pd.DataFrame:
 
     rapid_csv = RapidCsvSampler(filepath, with_header=True)
     sample_size = get_setting(ConfigKeys.SampleSize)
-    sample = rapid_csv.sample_csv(sample_size)
-    sample = list(sample)
-    header = sample[0]
-    df = pd.DataFrame(sample[1:], columns=header)
+    sample = rapid_csv.sample_csv(sample_size, parse_to_csv=False)
+    # TODO: refactor this to something more efficient that doesn't join the string first.
+    data = StringIO("\n".join(sample))
+    df = pd.read_csv(data, header=0)
+    # df = df.convert_dtypes()
 
     if len(df) != sample_size:
         logger.warning(f"The requested and received sample size are different ({sample_size} != {len(df)}).")
