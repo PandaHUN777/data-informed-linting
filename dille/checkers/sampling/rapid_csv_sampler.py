@@ -75,7 +75,7 @@ class RapidCsvSampler:
         """
 
         if csv_path.suffix != ".csv":
-            raise ValueError(f"Invalid file name '{csv_path}'. It should be an existing .csv file, {csv_path=}.")
+            raise ValueError(f"Invalid file name '{csv_path}'. It should be an existing .csv file.")
         if not csv_path.exists():
             raise FileNotFoundError(csv_path)
         if adjusted_sample_multiplier <= 0:

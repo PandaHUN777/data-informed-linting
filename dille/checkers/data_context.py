@@ -9,7 +9,6 @@ from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.properties.dataset_properties import DatasetProperties
 
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 DatasetAndProperties = Tuple[pd.DataFrame, DatasetProperties] | None
@@ -73,8 +72,10 @@ class DatasetTracker:
         func_id = get_function_id_from_call(call_node)
 
         if not func_id in self.__supported_data_loading:
-            logger.info(f"Unsupported function id '{func_id}'")
+            logger.warning(f"Unsupported function id for data loading '{func_id}'")
             return None
+
+        logger.info(f"Loading dataframe using '{func_id}'")
 
         load_dataset = self.__supported_data_loading[func_id]
         dataset = load_dataset(call_node)

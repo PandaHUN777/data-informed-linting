@@ -14,6 +14,7 @@ from dille.util.read_only_dict import ReadOnlyDict, to_read_only_dict
 _logger = logging.getLogger(__name__)
 
 
+# TODO: Make this whole thing compatible with pylint's 'options': https://pylint.pycqa.org/en/stable/development_guide/how_tos/custom_checkers.html#writing-an-ast-checker
 class ConfigKeys(Enum):
     DataBackend = "data_backend"
     SampleSize = "sample_size"
@@ -27,7 +28,6 @@ _DEFAULT_CONFIG_PATH = "./.dille_config"
 _DEFAULT_CONFIG = {
     ConfigKeys.DataBackend.value: "rapid_csv",
     ConfigKeys.SampleSize.value: 385,
-    ConfigKeys.DaskSample.value: 2_000_000,
 }
 _config: ReadOnlyDict[str, Any] | None = None
 

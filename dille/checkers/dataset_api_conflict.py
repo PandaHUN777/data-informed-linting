@@ -9,7 +9,6 @@ from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.supported import get_supported_contracts
 
 
-logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -20,30 +19,35 @@ class DatasetApiConflict(BaseChecker):
     priority = -1
     msgs = {
         "W5200": (
-            "Dataset API conflict.",
+            "Dataset API conflict",
             "data-api-conflict",
-            "There is a conflict between the used API and the distribution of the inserted data."
+            "There is a conflict between the used API and the distribution of the inserted data.",
         )
     }
     options = ()
 
     def __init__(self, linter):
+        super().__init__(linter)
         self._data_context = DatasetTracker()
         self.__supported_contracts = get_supported_contracts()
-        super().__init__(linter)
 
-    def visit_assign(self, assign_node: astroid.Assign):
+    def visit_assign(self, assign_node: astroid.Assign) -> None:
         _ = self._data_context.add_dataset_from_assign(assign_node)
 
-    def visit_call(self, call_node: astroid.Call):
+    def visit_call(self, call_node: astroid.Call) -> None:
         _ = self._handle_function_call(call_node)
+
+    def visit_return(self, return_node: astroid.Return) -> None:
+        self.add_message(self.name, node=return_node)
 
     def _handle_function_call(self, call_node: astroid.Call) -> bool:
         func_id = get_function_id_from_call(call_node)
 
         if func_id not in self.__supported_contracts:
-            logger.info(f"Unsupported function id '{func_id}'")
+            logger.warning(f"Unsupported function id for contracts '{func_id}'")
             return False
+
+        logger.info(f"Evaluating contract for '{func_id}'")
 
         func = self.__supported_contracts[func_id]
         is_used_correctly = func(call_node, self._data_context)

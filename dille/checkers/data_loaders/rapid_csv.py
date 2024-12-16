@@ -8,6 +8,7 @@ from pathlib import Path
 from dille.checkers.sampling.rapid_csv_sampler import RapidCsvSampler
 from dille.config import ConfigKeys, get_setting
 
+
 logger = logging.Logger(__name__)
 
 
@@ -17,17 +18,17 @@ def pandas_read_csv(call_node: astroid.Call) -> pd.DataFrame:
     kwargs = {kw.arg: kw.value.value for kw in call_node.keywords}
 
     filepath = kwargs[arg_options[0]] if len(args) == 0 else args[0]
-    filepath = Path(filepath)
+    filepath = Path(filepath).absolute()
 
     rapid_csv = RapidCsvSampler(filepath, with_header=True)
     sample_size = get_setting(ConfigKeys.SampleSize)
     sample = rapid_csv.sample_csv(sample_size)
     sample = list(sample)
-    header = sample[0]  # next(sample)
+    header = sample[0]
     df = pd.DataFrame(sample[1:], columns=header)
 
     if len(df) != sample_size:
-        logger.warning(f"Requested sample size ({sample_size}) and received sample size ({len(df)}) is different.")
+        logger.warning(f"The requested and received sample size are different ({sample_size} != {len(df)}).")
 
     return df
 
