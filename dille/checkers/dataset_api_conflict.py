@@ -8,6 +8,7 @@ from dille.checkers.data_context import DatasetTracker
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.supported import get_supported_contracts
 from dille.checkers.api_contracts.rule import evaluate, EvaluationContext, RuleResult, RuleStatus
+from dille.checkers.object_call_tracer import ObjectCallTracer
 
 # TODO: We could actively consider sklearn's pipelines somehow: https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline it does not seem to be very actively used, however.
 
@@ -32,14 +33,27 @@ class DatasetApiConflict(BaseChecker):
     def __init__(self, linter):
         super().__init__(linter)
         self._data_context = DatasetTracker()
+        self._call_tracer = ObjectCallTracer()
         self.__supported_contracts = get_supported_contracts()
 
     def visit_assign(self, assign_node: astroid.Assign) -> None:
-        # TODO: This does not support anything beyond a regular assignment.
-        _ = self._data_context.add_dataset_from_assign(assign_node)
+        # TODO: This does not support anything beyond a regular assignment (i.e., no strong typed or wallrus, etc.).
+        added_df = self._data_context.add_dataset_from_assign(assign_node)
+        if added_df:
+            return
+
+        # TODO: This also does not support anything beyond a regular assignment.
+        added_trace = self._call_tracer.add_new_object(assign_node)
+        if not added_trace:
+            logger.warning(f"Could not add call to trace: {assign_node}")
 
     def visit_call(self, call_node: astroid.Call) -> None:
         _ = self._handle_function_call(call_node)
+        self._call_tracer.add_new_call(call_node)
+
+    def visit_expr(self, expr_node: astroid.Expr) -> None:
+        if isinstance(expr_node.value, astroid.Call):
+            self.visit_call(expr_node.value)
 
     def visit_return(self, return_node: astroid.Return) -> None:
         self.add_message(self.name, node=return_node)
@@ -55,7 +69,7 @@ class DatasetApiConflict(BaseChecker):
         logger.info(f"Evaluating contract for '{func_id}'")
         rules = self.__supported_contracts[func_id]
 
-        eval_contexts = (EvaluationContext(rule, call_node, self._data_context)
+        eval_contexts = (EvaluationContext(rule, call_node, self._data_context, self._call_tracer)
                          for rule in rules)
         rule_results = (evaluate(context) for context in eval_contexts)
         failed_results = [result for result in rule_results
