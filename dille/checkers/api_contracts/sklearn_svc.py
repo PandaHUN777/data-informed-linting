@@ -2,20 +2,26 @@
 Implements the supported contracts for the sklearn.svc library.
 """
 
-import astroid
-
-from dille.checkers.data_context import DatasetTracker
-from dille.checkers.api_contracts.simple_rules import scale_is_equal, range_is_equal
-from dille.checkers.api_contracts.util import evaluate_preconditions
-from dille.util.astroid_utils import build_kwargs
-from dille.checkers.api_contracts.types import ContractResult
+from dille.checkers.api_contracts.rule import EvaluationContext
 
 
-def sklearn_svm_SVC_fit(call_node: astroid.Call, context: DatasetTracker) -> ContractResult:
-    # TODO: There has to be a better way than this. This is unmaintainable.
-    keys = ["X", "y", "sample_weight"]
-    kwargs = build_kwargs(call_node, keys)
-    dataset_name = kwargs["X"]
-    preconditions = [range_is_equal, scale_is_equal]
-    res = evaluate_preconditions(preconditions, dataset_name, context)
-    return res
+# TODO: A lot of these rules can be directly translated to: SVC, NuSVC, SVR, NuSVR, LinearSVC, LinearSVR and OneClassSVM
+
+def sklearn_svm_SVC_fit_multiclass_ovr(context: EvaluationContext) -> bool:
+    # TODO: implement this once we have support for evaluating constructor arguments.
+    return True
+
+
+def high_dimensionality_requires_linear_kernel(context: EvaluationContext) -> bool:
+    # TODO: implement this once we have support for evaluating constructor arguments.
+    return True
+
+
+def increase_cache_size(context: EvaluationContext) -> bool:
+    # TODO: implement this once we have support for evaluating constructor arguments.
+    return True
+
+
+def require_square_matrix(context: EvaluationContext) -> bool:
+    # TODO: implement this once we have support for evaluating constructor arguments.
+    return True
