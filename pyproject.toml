@@ -75,7 +75,7 @@ push = true
 
 [tool.bumpver.file_patterns]
 "pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
-"README.md" = ['**Version:** {version}']
+"README.md" = ['\[!\[GitHub release\](https://img.shields.io/badge/release-v{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/v{version})']
 "dille/__init__.py" = ['__version__ = "{version}"']
 "Makefile" = ['pip install ./dist/dille-{version}.tar.gz']
 ".github/workflows/ci.yml" = ['pip install ./dist/dille-{version}.tar.gz']
