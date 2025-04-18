@@ -6,8 +6,8 @@ from pylint.interfaces import UNDEFINED
 
 from dille.checkers.data_context import DatasetTracker
 from dille.util.astroid_utils import get_function_id_from_call
-from dille.checkers.api_contracts.supported import get_supported_contracts
-from dille.checkers.api_contracts.rule import evaluate, EvaluationContext, RuleResult, RuleStatus
+from dille.checkers.api_contracts.rule_loading import load_rules
+from dille.checkers.api_contracts.rule_evaluation import evaluate, EvaluationContext, RuleResult, EvaluationStatus
 from dille.checkers.object_call_tracer import ObjectCallTracer
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -36,7 +36,7 @@ class DatasetApiConflict(BaseChecker):
         super().__init__(linter)
         self._data_context = DatasetTracker()
         self._call_tracer = ObjectCallTracer()
-        self.__supported_contracts = get_supported_contracts()
+        self.__supported_contracts = load_rules()
 
     def visit_assign(self, assign_node: astroid.Assign) -> None:
         # TODO: This does not support anything beyond a regular assignment (i.e., no strong typed or wallrus, etc.).
@@ -72,7 +72,7 @@ class DatasetApiConflict(BaseChecker):
 
         eval_contexts = (EvaluationContext(rule, call_node, self._data_context, self._call_tracer) for rule in rules)
         rule_results = (evaluate(context) for context in eval_contexts)
-        failed_results = [result for result in rule_results if result.status == RuleStatus.Failed]
+        failed_results = [result for result in rule_results if result.status == EvaluationStatus.Failed]
 
         logger.info(f"Violation of {len(failed_results)} rule(s) in '{func_id}'.")
 
