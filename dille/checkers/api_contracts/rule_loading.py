@@ -42,8 +42,6 @@ class RuleLoader:
 
         concrete_rules, template_rules = self.__load_rules_from_directory()
 
-        logger.info(f"Loaded {len(concrete_rules)} rules from {len(self._supported)} APIs")
-
         return concrete_rules, template_rules
 
     def __load_rules_from_directory(self):
@@ -151,5 +149,8 @@ def load_rules(force_reload: bool = False, root: Path = __DEFAULT_ROOT) -> RuleM
             full_endpoint = f"{rule.api}.{rule.endpoint}"
             supported[full_endpoint].append(rule)
 
+        logger.info(f"Loaded {len(rules)} rules from {len(supported.keys())} API endpoints")
+
         __LOADED_RULES = ReadOnlyDict(supported)
+
     return __LOADED_RULES
