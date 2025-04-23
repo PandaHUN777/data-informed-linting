@@ -4,7 +4,7 @@ import logging
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
 
-from dille.checkers.data_context import DatasetTracker
+from dille.checkers.data_tracer import DataTracer
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.checkers.api_contracts.rule_loading import load_rules
 from dille.checkers.api_contracts.rule_evaluation import evaluate, EvaluationContext, RuleResult, EvaluationStatus
@@ -27,14 +27,15 @@ class DatasetApiConflict(BaseChecker):
     and parameters passed to the function satisfies the contract.
     """
 
-    name = "data-api-conflict"
-    priority = -1
-    msgs = {}
-    options = ()
-
     def __init__(self, linter):
         super().__init__(linter)
-        self._data_context = DatasetTracker()
+
+        self.name = "data-api-conflict"
+        self.priority = -1
+        self.msgs = {}
+        self.options = ()
+
+        self._data_context = DataTracer()
         self._call_tracer = ObjectCallTracer()
         self.__supported_contracts = load_rules()
 

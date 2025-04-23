@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Dict, Any, Callable
 from enum import Enum
 
-from dille.checkers.data_context import DatasetTracker
+from dille.checkers.data_tracer import DataTracer
 from dille.checkers.object_call_tracer import ObjectCallTracer
 from dille.checkers.api_contracts.rule import Rule
 from dille.util.indirect_function_loading import load_function_from_name
@@ -20,13 +20,14 @@ class EvaluationStatus(Enum):
     Failed = 1  # The rule is not met.
     UndefinedContract = 2  # There is no way to evaluate the rule.
     Irrelevant = 3  # The rule is irrelevant given the context.
+    Error = 4  # Couldn't evaluate the rule because it threw an error.
 
 
 @dataclass()
 class EvaluationContext:
     rule: Rule
     evaluated_ast_node: astroid.NodeNG
-    dataset_tracker: DatasetTracker
+    dataset_tracker: DataTracer
     call_tracer: ObjectCallTracer
     args: tuple
     kwargs: Dict[str, Any]
@@ -35,7 +36,7 @@ class EvaluationContext:
         self,
         rule: Rule,
         evaluated_ast_node: astroid.NodeNG,
-        dataset_tracker: DatasetTracker,
+        dataset_tracker: DataTracer,
         call_tracer: ObjectCallTracer,
         *args,
         **kwargs,
@@ -72,9 +73,15 @@ def evaluate(context: EvaluationContext) -> RuleResult:
     meets_prereq = meets_constructor_requirement(context)
     if meets_prereq:
         evaluate_rule: EvaluationRule = load_function_from_name(context.rule.evaluator_function)
-        passed = evaluate_rule(context)
-        # TODO: have the rules return the status instead of parsing it here.
-        status = EvaluationStatus.Passed if passed else EvaluationStatus.Failed
+        try:
+            passed = evaluate_rule(context)
+            # TODO: have the rules return the status instead of parsing it here.
+            status = EvaluationStatus.Passed if passed else EvaluationStatus.Failed
+        except Exception as e:
+            # Default error handling behavior is to ignore the error
+            # as another rule could (should) explain why it happens.
+            logger.error(e)
+            status = EvaluationStatus.Error
     else:
         status = EvaluationStatus.Irrelevant
 

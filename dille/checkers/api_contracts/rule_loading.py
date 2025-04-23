@@ -42,6 +42,15 @@ class RuleLoader:
 
         concrete_rules, template_rules = self.__load_rules_from_directory()
 
+        # Basic assertions
+        duplicate_ids = len(set(rule.id for rule in concrete_rules)) != len(concrete_rules)
+        assert not duplicate_ids, "The concrete rules contain duplicate IDs"
+
+        # TODO: Why do we return template rules anywhere?
+        # I don't think this is necessary anymore.
+        duplicate_ids = len(set(rule for rule in template_rules)) != len(template_rules)
+        assert not duplicate_ids, "The template rules contain duplicate IDs"
+
         return concrete_rules, template_rules
 
     def __load_rules_from_directory(self):
