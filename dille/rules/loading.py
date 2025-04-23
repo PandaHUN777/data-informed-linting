@@ -5,7 +5,7 @@ import json
 import logging
 from pathlib import Path
 
-from dille.checkers.api_contracts.rule import Rule
+from dille.rules.rule import Rule
 from dille.util.read_only_dict import ReadOnlyDict
 from dille.util.safe_dict import SafeDict
 
@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 RuleMapping = Mapping[str, Sequence[Rule]]
 
 
-__DEFAULT_ROOT = Path(__file__).parent.absolute().joinpath("ruleset")
+__DEFAULT_ROOT = Path(__file__).parent.absolute().joinpath("definitions")
 __LOADED_RULES: RuleMapping | None = None
 
 
