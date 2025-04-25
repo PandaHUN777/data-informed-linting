@@ -6,7 +6,7 @@ import astroid
 import pandas as pd
 
 from dille.data_loading.supported import get_supported_loaders
-from dille.rules.properties.dataset_properties import DatasetProperties
+from dille.rules.properties.property_container import PropertyContainer
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.util.safe_dict import SafeDict
 
@@ -21,7 +21,7 @@ class Data:
     """Data object to store datasets with their properties."""
 
     dataset: pd.DataFrame
-    properties: DatasetProperties
+    properties: PropertyContainer
 
 
 class DataTracer:
@@ -66,7 +66,7 @@ class DataTracer:
         if data is None:
             return False
 
-        data.properties.set_name(dataset_name)
+        # data.properties.set_name(dataset_name)
 
         timestamp = self._get_timestamp_from_node(assign_node)
         self._data[dataset_name][timestamp] = data
@@ -105,7 +105,7 @@ class DataTracer:
 
         load_dataset = self.__supported_data_loading[func_id]
         dataset = load_dataset(call_node)
-        properties = DatasetProperties(dataset)
+        properties = PropertyContainer()
 
         data = Data(dataset, properties)
         return data
@@ -123,8 +123,7 @@ class DataTracer:
         columns = [ele.value for ele in subscript_node.slice.elts]
         old_data = self._get_data_at(source_name, subscript_node.lineno)
         dataset = old_data.dataset[columns]
-        properties = DatasetProperties(dataset)
-        properties.inherit_from(columns, old_data.properties)
+        properties = PropertyContainer.build_from(old_data.properties)
         data = Data(dataset, properties)
         return data
 
