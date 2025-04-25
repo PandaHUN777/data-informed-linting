@@ -1,13 +1,14 @@
-import astroid
-import importlib
-import inspect
-import pkgutil
-from pathlib import Path
 from collections.abc import Mapping, Sequence, Callable
 from dataclasses import dataclass
+import importlib
+import inspect
 import logging
 import os
+from pathlib import Path
+import pkgutil
 import shutil
+
+import astroid
 
 from dille.tests.resources.data_generators.data_generator_decorator import (
     IS_GENERATOR_FLAG,

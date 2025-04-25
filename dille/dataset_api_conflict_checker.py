@@ -1,0 +1,102 @@
+import logging
+
+import astroid
+from pylint.checkers import BaseChecker
+from pylint.interfaces import UNDEFINED
+
+from dille.rules.evaluation import evaluate, EvaluationContext, RuleResult, EvaluationStatus
+from dille.rules.loading import load_rules
+from dille.tracing.data_tracer import DataTracer
+from dille.tracing.object_call_tracer import ObjectCallTracer
+from dille.util.astroid_utils import get_function_id_from_call
+
+# TODO: We could actively consider sklearn's pipelines somehow:
+# https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
+# it does not seem to be very actively used, however.
+
+logger = logging.getLogger(__name__)
+
+
+MSG_KEY = "W5200"
+
+
+class DatasetApiConflictChecker(BaseChecker):
+    """
+    Base class for checking the Dataset API contract violations.
+    Loads contacts associated with calling functions and checks if the data
+    and parameters passed to the function satisfies the contract.
+    """
+
+    def __init__(self, linter):
+        super().__init__(linter)
+
+        self.name = "data-api-conflict"
+        self.priority = -1
+        self.msgs = {}
+        self.options = ()
+
+        self._data_context = DataTracer()
+        self._call_tracer = ObjectCallTracer()
+        self.__supported_contracts = load_rules()
+
+    def visit_assign(self, assign_node: astroid.Assign) -> None:
+        # TODO: This does not support anything beyond a regular assignment (i.e., no strong typed or wallrus, etc.).
+        added_df = self._data_context.add_dataset_from_assign(assign_node)
+        if added_df:
+            return
+
+        # TODO: This also does not support anything beyond a regular assignment.
+        added_trace = self._call_tracer.add_new_object(assign_node)
+        if not added_trace:
+            logger.warning(f"Could not add call to trace: {assign_node}")
+
+    def visit_call(self, call_node: astroid.Call) -> None:
+        _ = self._handle_function_call(call_node)
+        self._call_tracer.add_new_call(call_node)
+
+    def visit_expr(self, expr_node: astroid.Expr) -> None:
+        if isinstance(expr_node.value, astroid.Call):
+            self.visit_call(expr_node.value)
+
+    def visit_return(self, return_node: astroid.Return) -> None:
+        self.add_message(self.name, node=return_node)
+
+    def _handle_function_call(self, call_node: astroid.Call) -> bool:
+        func_id = get_function_id_from_call(call_node)
+
+        if func_id not in self.__supported_contracts:
+            logger.warning(f"Unsupported function id for contracts '{func_id}'")
+            return False
+
+        logger.info(f"Evaluating contract for '{func_id}'")
+        rules = self.__supported_contracts[func_id]
+
+        eval_contexts = (EvaluationContext(rule, call_node, self._data_context, self._call_tracer) for rule in rules)
+        rule_results = (evaluate(context) for context in eval_contexts)
+        failed_results = [result for result in rule_results if result.status == EvaluationStatus.Failed]
+
+        logger.info(f"Violation of {len(failed_results)} rule(s) in '{func_id}'.")
+
+        for failed_result in failed_results:
+            self._report_failed_contract(call_node, failed_result)
+
+        return True
+
+    def _report_failed_contract(self, call_node: astroid.Call, failed_rule: RuleResult) -> None:
+        # Handles failed cases.
+
+        encoded_name = failed_rule.rule.rule_name.lower().replace(" ", "-")
+        message = "Violation in input data of '{}': {} ({}) - {}.".format(
+            failed_rule.rule.api, encoded_name, failed_rule.rule.id, failed_rule.rule.description
+        )
+        # TODO: Not sure if this violates any standard.
+        specific_message = (
+            failed_rule.rule.rule_name,
+            encoded_name,
+            message,
+        )
+        self.msgs[MSG_KEY] = specific_message
+        # TODO: specify confidence level somehow. This is likely
+        # rule-dependent, so likely should be propagated to the
+        # specific functions.
+        self.add_message(encoded_name, node=call_node, confidence=UNDEFINED)
