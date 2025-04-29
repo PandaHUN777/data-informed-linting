@@ -5,8 +5,9 @@ import logging
 import astroid
 import pandas as pd
 
-from dille.data_loading.supported import get_supported_loaders
+from dille.data_loading.loader import get_supported_loaders, UnsupportedLoaderException
 from dille.rules.properties.property_container import PropertyContainer
+from dille.rules.properties.property_container_builder import build_property_container
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.util.safe_dict import SafeDict
 
@@ -20,7 +21,7 @@ DataMapping = Mapping[str, Mapping[int, "Data"]]
 class Data:
     """Data object to store datasets with their properties."""
 
-    dataset: pd.DataFrame
+    dataset: pd.DataFrame | None
     properties: PropertyContainer
 
 
@@ -33,6 +34,10 @@ class DataTracer:
     def __init__(self):
         self._data: DataMapping = SafeDict(default_value=dict)
         self.__supported_data_loading = get_supported_loaders()
+
+    def __del__(self):
+        # TODO: see if you can store the state at this point.
+        logger.info("whatever")
 
     def add_dataset_from_assign(self, assign_node: astroid.Assign) -> bool:
         """
@@ -57,16 +62,14 @@ class DataTracer:
         dataset_name = assign_node.targets[0].name
 
         if isinstance(source_node, astroid.Call):
-            data = self._get_dataset_from_call(source_node)
+            data = self._get_dataset_from_call(dataset_name, source_node)
         elif isinstance(source_node, astroid.Subscript):
-            data = self._get_dataset_from_subscript(source_node)
+            data = self._get_dataset_from_subscript(dataset_name, source_node)
         else:
             return False
 
         if data is None:
             return False
-
-        # data.properties.set_name(dataset_name)
 
         timestamp = self._get_timestamp_from_node(assign_node)
         self._data[dataset_name][timestamp] = data
@@ -94,23 +97,26 @@ class DataTracer:
 
         return data
 
-    def _get_dataset_from_call(self, call_node: astroid.Call) -> Data:
+    def _get_dataset_from_call(self, dataset_name: str, call_node: astroid.Call) -> Data:
         func_id = get_function_id_from_call(call_node)
-
-        if func_id not in self.__supported_data_loading:
-            logger.warning(f"Unsupported function id for data loading '{func_id}'")
-            return None
 
         logger.info(f"Loading dataframe using '{func_id}'")
 
-        load_dataset = self.__supported_data_loading[func_id]
+        try:
+            load_dataset = self.__supported_data_loading(key=func_id)
+        except UnsupportedLoaderException:
+            logger.warning(f"Unsupported function id for data loading '{func_id}'")
+            return None
+
         dataset = load_dataset(call_node)
-        properties = PropertyContainer()
+        properties = self._build_property_container(dataset_name, call_node)
+        if properties is None:
+            return None
 
         data = Data(dataset, properties)
         return data
 
-    def _get_dataset_from_subscript(self, subscript_node: astroid.Subscript) -> Data:
+    def _get_dataset_from_subscript(self, dataset_name: str, subscript_node: astroid.Subscript) -> Data:
         # TODO: This should be separated as much as possible from this class.
         # NOTE: I assume we subscript on a previously used dataset.
         # NOTE: This does not account for dataframe -> series transformations.
@@ -122,10 +128,23 @@ class DataTracer:
         # NOTE: This currently ignores indexing rows.
         columns = [ele.value for ele in subscript_node.slice.elts]
         old_data = self._get_data_at(source_name, subscript_node.lineno)
-        dataset = old_data.dataset[columns]
-        properties = PropertyContainer.build_from(old_data.properties)
+        # TODO: We might want to handle this a little better by encapsulating the dataset.
+        dataset = None if old_data.dataset is None else old_data.dataset[columns]
+        properties = self._build_property_container(dataset_name, subscript_node)
+        if properties is None:
+            return None
+        # TODO: This inheritance is a source of bugs when the global data assumptions
+        # do not match that of the inheriting dataset (e.g., when a mean of the whole
+        # dataset is calculated and only a couple of features are translated to the
+        # data subset).
+        properties.inherit_from(old_data.properties)
         data = Data(dataset, properties)
         return data
+
+    def _build_property_container(self, dataset_name: str, node: astroid.NodeNG) -> PropertyContainer | None:
+        timestamp = self._get_timestamp_from_node(node)
+        properties = build_property_container(dataset_name, timestamp)
+        return properties
 
     def _get_data_at(self, data_key: str, timestamp: int) -> Data | None:
         """Returns a past dataset state that is the closest to the provided time."""
