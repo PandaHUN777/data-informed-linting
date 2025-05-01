@@ -13,10 +13,6 @@ class TestSklearnStandardScaler(pylint.testutils.CheckerTestCase):
 
     CHECKER_CLASS = DatasetApiConflictChecker
 
-    def setup_method(self):
-        super().setup_method()
-        self.checker = self.CHECKER_CLASS(self.linter)
-
     def test_non_violation_column_names(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 

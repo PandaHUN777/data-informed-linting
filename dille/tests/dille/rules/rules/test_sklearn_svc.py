@@ -13,10 +13,6 @@ class TestSklearnSVC(pylint.testutils.CheckerTestCase):
 
     CHECKER_CLASS = DatasetApiConflictChecker
 
-    def setup_method(self):
-        super().setup_method()
-        self.checker = self.CHECKER_CLASS(self.linter)
-
     def test_violate_svc_range_is_equal(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 
