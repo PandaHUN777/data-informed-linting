@@ -1,13 +1,14 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 import logging
+from pathlib import Path
 
 import astroid
 import pandas as pd
 
 from dille.data_loading.loader import get_supported_loaders, UnsupportedLoaderException
 from dille.rules.properties.property_container import PropertyContainer
-from dille.rules.properties.property_container_builder import build_property_container
+from dille.rules.properties.property_container_builder import PropertyContainerBuilder
 from dille.util.astroid_utils import get_function_id_from_call
 from dille.util.safe_dict import SafeDict
 
@@ -31,13 +32,10 @@ class DataTracer:
     It maintains an internal registry of datasets and provides functionality to add and manage them.
     """
 
-    def __init__(self):
+    def __init__(self, data_backend: str, precomputed_path: Path):
         self._data: DataMapping = SafeDict(default_value=dict)
-        self.__supported_data_loading = get_supported_loaders()
-
-    def __del__(self):
-        # TODO: see if you can store the state at this point.
-        logger.info("whatever")
+        self._supported_data_loading = get_supported_loaders(data_backend)
+        self._property_container_builder = PropertyContainerBuilder(data_backend, precomputed_path)
 
     def add_dataset_from_assign(self, assign_node: astroid.Assign) -> bool:
         """
@@ -69,21 +67,25 @@ class DataTracer:
             return False
 
         if data is None:
-            return False
+            # NOTE: Even though the data can be None, we will always add an entry as it is possible to add
+            # promised properties to the datasource later.
+            data = Data(None, PropertyContainer())
 
         timestamp = self._get_timestamp_from_node(assign_node)
         self._data[dataset_name][timestamp] = data
 
         return True
 
-    def get_properties(self, data_name: astroid.Name | str, node: astroid.NodeNG | None = None) -> Data | None:
+    def get_properties(
+        self, data_name: astroid.Name | astroid.AssignName | str, node: astroid.NodeNG | None = None
+    ) -> Data | None:
         """
         Retrieve the properties associated with a given dataset name.
         """
         # TODO: This method's operands might be too restrictive for general use.
         # In any case, they're not very intuitive to use.
 
-        if isinstance(data_name, astroid.Name):
+        if isinstance(data_name, (astroid.Name, astroid.AssignName)):
             node = data_name
             data_key = data_name.name
         elif isinstance(data_name, str):
@@ -103,7 +105,7 @@ class DataTracer:
         logger.info(f"Loading dataframe using '{func_id}'")
 
         try:
-            load_dataset = self.__supported_data_loading(key=func_id)
+            load_dataset = self._supported_data_loading(key=func_id)
         except UnsupportedLoaderException:
             logger.warning(f"Unsupported function id for data loading '{func_id}'")
             return None
@@ -133,17 +135,12 @@ class DataTracer:
         properties = self._build_property_container(dataset_name, subscript_node)
         if properties is None:
             return None
-        # TODO: This inheritance is a source of bugs when the global data assumptions
-        # do not match that of the inheriting dataset (e.g., when a mean of the whole
-        # dataset is calculated and only a couple of features are translated to the
-        # data subset).
-        properties.inherit_from(old_data.properties)
         data = Data(dataset, properties)
         return data
 
     def _build_property_container(self, dataset_name: str, node: astroid.NodeNG) -> PropertyContainer | None:
         timestamp = self._get_timestamp_from_node(node)
-        properties = build_property_container(dataset_name, timestamp)
+        properties = self._property_container_builder.build_property_container(dataset_name, timestamp)
         return properties
 
     def _get_data_at(self, data_key: str, timestamp: int) -> Data | None:
@@ -153,8 +150,8 @@ class DataTracer:
         last_t = None
         # NOTE: This assumes the data is stored as a queue.
         for t in self._data[data_key].keys():
-            # NOTE: This assumption (>=) is highly dependent on the granularity of time.
-            if t >= timestamp:
+            # NOTE: This assumption (>) is highly dependent on the granularity of time.
+            if t > timestamp:
                 break
             last_t = t
         if last_t is None:
@@ -167,6 +164,9 @@ class DataTracer:
         # We could replace it with the order in which pylint iterates through the AST
         # And just count the number of instances we end up processing and assign that to time.
         # If pylint follows execution order, our "timestamps" will always be accurate and we don't
-        # have to implement anything ourselves.
+        # have to implement anything ourselves. We can't use a regular counter for this, and this needs to
+        # come from an inherent property of NodeNG as not doing so would make precomputed properties not
+        # compatible across different Dille versions (as we will end up processing a different number of
+        # nodes in different versions). We probably don't want to consider code updates at this point.
         t = node.lineno
         return t

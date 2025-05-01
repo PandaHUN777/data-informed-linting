@@ -200,6 +200,12 @@ def load_data_based_script(
     return formatted_script
 
 
+def load_data_based_script_as_ast(script_path: Path, data_paths: Sequence[Path] | Mapping[str, Path]) -> astroid.Module:
+    script = load_data_based_script(script_path, data_paths)
+    body = astroid.parse(script)
+    return body
+
+
 def load_data_based_script_as_ast_body(
     script_path: Path, data_paths: Sequence[Path] | Mapping[str, Path]
 ) -> Sequence[astroid.NodeNG]:
