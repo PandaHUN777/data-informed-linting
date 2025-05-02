@@ -1,7 +1,7 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/release-0.3.1-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.3.1)
+[![GitHub release](https://img.shields.io/badge/release-0.3.2-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.3.2)
 
 Dille is a software linter for machine learning and statistics software, enriching static code analysis with properties acquired from the scripts' datasets; also known as _"Data-Informed Linting"_.
 
