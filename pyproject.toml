@@ -65,17 +65,17 @@ bumpver = "^2024.1130"
 current_version = "0.3.1"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
-tag_message = "v{new_version}"
+tag_message = "{new_version}"
 tag_scope = "default"
 pre_commit_hook = ""
 post_commit_hook = ""
 commit = true
-tag = "v{new_version}"
+tag = true
 push = true
 
 [tool.bumpver.file_patterns]
 "pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
-"README.md" = ['\[!\[GitHub release\](https://img.shields.io/badge/release-v{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/v{version})']
+"README.md" = ['\[!\[GitHub release\](https://img.shields.io/badge/release-{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/{version})']
 "dille/__init__.py" = ['__version__ = "{version}"']
 "Makefile" = ['pip install ./dist/dille-{version}.tar.gz']
 ".github/workflows/ci.yml" = ['pip install ./dist/dille-{version}.tar.gz']
