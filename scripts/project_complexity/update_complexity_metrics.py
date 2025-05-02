@@ -16,7 +16,7 @@ import radon
 
 import radon.metrics
 
-dille_version = "0.3.2"
+dille_version = "0.3.4"
 
 
 columns = [
@@ -203,6 +203,6 @@ def calculate_complexity(project_root: Path, output_dir: Path, readme_path: Path
 
 if __name__ == "__main__":
     root_path = Path("./dille")
-    output_dir = Path("./misc/project_complexity")
+    output_dir = Path("./scripts/project_complexity")
     readme_path = Path("./README.md")
     calculate_complexity(root_path, output_dir, readme_path)
