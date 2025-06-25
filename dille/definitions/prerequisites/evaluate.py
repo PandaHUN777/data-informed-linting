@@ -1,14 +1,20 @@
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 import astroid
 
-from dille.definitions.definition import Definition
-from dille.tracing.object_call_tracer import ObjectCallTracer
-from dille.definitions.prerequisites.parameter_prerequisite import ConstructorParameterPrerequisite
+from dille.definitions.prerequisites.parameter_prerequisite import (
+    ConstructorParameterPrerequisite,
+    CallParameterPrerequisite,
+)
+from dille.tracing.call_tracer import CallTracer
+from dille.util.astroid.call_interface import extract_call_arguments_from_node, Kwargs
 
 
 def meets_constructor_requirement(
-    definition: ConstructorParameterPrerequisite | Definition,
-    evaluated_ast_node: astroid.NodeNG,
-    call_tracer: ObjectCallTracer,
+    prereq: ConstructorParameterPrerequisite | Any,
+    call_node: astroid.Call,
+    call_tracer: CallTracer,
 ) -> bool:
     """
     Evaluates whether the constructor prerequisite is met.
@@ -19,28 +25,54 @@ def meets_constructor_requirement(
     there is a requirement that cannot be verified, it automatically
     fails to meet it.
     """
-    if not isinstance(definition, ConstructorParameterPrerequisite) or definition.with_constructor_parameter is None:
+    if not isinstance(prereq, ConstructorParameterPrerequisite):
         return True
-    required_keywords = definition.with_constructor_parameter
 
-    # Verifies the requirement.
-    trace = call_tracer.get_trace_from_call(evaluated_ast_node)
-    # TODO: Generalize this such that we can use it for non-constructor parameters?
-    constructor = trace[0]
-    observed_keywords = {kw.arg: kw for kw in constructor.keywords}
+    if prereq.with_constructor_parameter is None and prereq.without_constructor_parameter is None:
+        return True
 
-    for keyword, prerequisite in required_keywords.items():
-        if keyword in observed_keywords:
-            value = observed_keywords[keyword].value
-            # TODO: This only supports constants, making it a source of false negatives.
-            if isinstance(value, astroid.Const):
-                observed_value = value.value
-            else:
+    constructor = call_tracer.get_constructor_of(call_node)
+    if constructor is None:
+        raise ValueError(f"Call {call_node} has no associated constructor")
+
+    meets_req = _meets_parameter_requirement(
+        constructor, prereq.with_constructor_parameter, prereq.without_constructor_parameter
+    )
+    return meets_req
+
+
+def meets_parameter_requirement(
+    prereq: CallParameterPrerequisite | Any,
+    call_node: astroid.Call,
+) -> bool:
+    if not isinstance(prereq, CallParameterPrerequisite):
+        return True
+
+    meets_req = _meets_parameter_requirement(call_node, prereq.with_call_parameter, prereq.without_call_parameter)
+    return meets_req
+
+
+def _meets_parameter_requirement(
+    call_node: astroid.Call, with_parameter: Mapping[str, Any] | None, without_parameter: Mapping[str, Any] | None
+) -> bool:
+    kwargs = extract_call_arguments_from_node(call_node)
+    if with_parameter is not None:
+        for keyword, prerequisite in with_parameter.items():
+            if not _meets_prerequisite(kwargs, keyword, prerequisite):
                 return False
-        else:
-            observed_value = prerequisite.default
 
-        if observed_value != prerequisite.required:
-            return False
+    if without_parameter is not None:
+        for keyword, prerequisite in without_parameter.items():
+            if _meets_prerequisite(kwargs, keyword, prerequisite):
+                return False
+    return True
 
+
+def _meets_prerequisite(kwargs: Kwargs, keyword: str, prerequisite: Any):
+    value = kwargs.get_const(keyword)
+    is_sequence = isinstance(prerequisite, Sequence) and not isinstance(prerequisite, str)
+    if is_sequence and value not in prerequisite:
+        return False
+    elif not is_sequence and value != prerequisite:
+        return False
     return True

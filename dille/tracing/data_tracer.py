@@ -1,172 +1,129 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
 import logging
-from pathlib import Path
+from typing import Tuple
 
 import astroid
-import pandas as pd
 
-from dille.data_loading.loader import get_supported_loaders, UnsupportedLoaderException
-from dille.rules.properties.property_container import PropertyContainer
-from dille.rules.properties.property_container_builder import PropertyContainerBuilder
-from dille.util.astroid_utils import get_function_id_from_call
-from dille.util.safe_dict import SafeDict
-
+from dille.util.astroid.name import get_timestamp_from, _resolve_named_object, SUBSCRIPT_NAME_FORMAT
+from dille.util.command_helper.astroid_command_helper import AstroidCommandHelper
+from dille.properties.property_container import PropertyContainer
 
 logger = logging.getLogger(__name__)
 
-DataMapping = Mapping[str, Mapping[int, "Data"]]
 
+class DataTrace:
+    def __init__(self, node: astroid.NodeNG):
+        self._node = node
+        self._trace = dict()
 
-@dataclass
-class Data:
-    """Data object to store datasets with their properties."""
+    def add_timestamp(self, node: astroid.NodeNG):
+        timestamp = get_timestamp_from(node)
+        if timestamp in self._trace:
+            raise ValueError(f"Duplicate timestamp {timestamp}.")
+        self._trace[timestamp] = PropertyContainer(node)
 
-    dataset: pd.DataFrame | None
-    properties: PropertyContainer
-
-
-class DataTracer:
-    """
-    Tracks and manages datasets defined in the code during AST analysis.
-    It maintains an internal registry of datasets and provides functionality to add and manage them.
-    """
-
-    def __init__(self, data_backend: str, precomputed_path: Path):
-        self._data: DataMapping = SafeDict(default_value=dict)
-        self._supported_data_loading = get_supported_loaders(data_backend)
-        self._property_container_builder = PropertyContainerBuilder(data_backend, precomputed_path)
-
-    def add_dataset_from_assign(self, assign_node: astroid.Assign) -> bool:
-        """
-        Analyzes an assignment node to determine if it represents a dataset and adds it to the internal dataset tracker.
-
-        This method inspects an `astroid.Assign` node to check whether it corresponds to a dataset. If the dataset is
-        identified, it updates the relevant internal structures and returns `True`. Otherwise, it returns `False`.
-
-        Args:
-            assign_node (astroid.Assign):
-                The assignment node from the Abstract Syntax Tree (AST) to be analyzed. This node represents an assignment
-                operation in the code.
-
-        Returns:
-            bool:
-                `True` if the assignment node is identified and successfully added as a dataset, `False` otherwise.
-        """
-
-        source_node = assign_node.value
-
-        # NOTE: I assume the target is one element of type AssignName.
-        dataset_name = assign_node.targets[0].name
-
-        if isinstance(source_node, astroid.Call):
-            data = self._get_dataset_from_call(dataset_name, source_node)
-        elif isinstance(source_node, astroid.Subscript):
-            data = self._get_dataset_from_subscript(dataset_name, source_node)
+    def get_properties_at(self, node: astroid.NodeNG) -> PropertyContainer:
+        if isinstance(node, astroid.AssignName):
+            e = 1
         else:
-            return False
-
-        if data is None:
-            # NOTE: Even though the data can be None, we will always add an entry as it is possible to add
-            # promised properties to the datasource later.
-            data = Data(None, PropertyContainer())
-
-        timestamp = self._get_timestamp_from_node(assign_node)
-        self._data[dataset_name][timestamp] = data
-
-        return True
-
-    def get_properties(
-        self, data_name: astroid.Name | astroid.AssignName | str, node: astroid.NodeNG | None = None
-    ) -> Data | None:
-        """
-        Retrieve the properties associated with a given dataset name.
-        """
-        # TODO: This method's operands might be too restrictive for general use.
-        # In any case, they're not very intuitive to use.
-
-        if isinstance(data_name, (astroid.Name, astroid.AssignName)):
-            node = data_name
-            data_key = data_name.name
-        elif isinstance(data_name, str):
-            node = node
-            data_key = data_name
-        else:
-            raise TypeError(f"Expected astroid.Name but received {type(data_name)}")
-
-        timestamp = self._get_timestamp_from_node(node)
-        data = self._get_data_at(data_key, timestamp)
-
-        return data
-
-    def _get_dataset_from_call(self, dataset_name: str, call_node: astroid.Call) -> Data:
-        func_id = get_function_id_from_call(call_node)
-
-        logger.info(f"Loading dataframe using '{func_id}'")
-
-        try:
-            load_dataset = self._supported_data_loading(key=func_id)
-        except UnsupportedLoaderException:
-            logger.warning(f"Unsupported function id for data loading '{func_id}'")
-            return None
-
-        dataset = load_dataset(call_node)
-        properties = self._build_property_container(dataset_name, call_node)
-        if properties is None:
-            return None
-
-        data = Data(dataset, properties)
-        return data
-
-    def _get_dataset_from_subscript(self, dataset_name: str, subscript_node: astroid.Subscript) -> Data:
-        # TODO: This should be separated as much as possible from this class.
-        # NOTE: I assume we subscript on a previously used dataset.
-        # NOTE: This does not account for dataframe -> series transformations.
-        source_name = subscript_node.value.name
-        if source_name not in self._data:
-            return None
-        # other_dataset = self._data[source_name]
-        # NOTE: This currently ignores iloc etc. assignments.
-        # NOTE: This currently ignores indexing rows.
-        columns = [ele.value for ele in subscript_node.slice.elts]
-        old_data = self._get_data_at(source_name, subscript_node.lineno)
-        # TODO: We might want to handle this a little better by encapsulating the dataset.
-        dataset = None if old_data.dataset is None else old_data.dataset[columns]
-        properties = self._build_property_container(dataset_name, subscript_node)
-        if properties is None:
-            return None
-        data = Data(dataset, properties)
-        return data
-
-    def _build_property_container(self, dataset_name: str, node: astroid.NodeNG) -> PropertyContainer | None:
-        timestamp = self._get_timestamp_from_node(node)
-        properties = self._property_container_builder.build_property_container(dataset_name, timestamp)
-        return properties
-
-    def _get_data_at(self, data_key: str, timestamp: int) -> Data | None:
-        """Returns a past dataset state that is the closest to the provided time."""
-        if data_key not in self._data:
-            return None
+            e = 0
+        timestamp = get_timestamp_from(node)
         last_t = None
-        # NOTE: This assumes the data is stored as a queue.
-        for t in self._data[data_key].keys():
+        for t in self._trace.keys():
             # NOTE: This assumption (>) is highly dependent on the granularity of time.
-            if t > timestamp:
+            if (t - e) >= timestamp:
                 break
             last_t = t
         if last_t is None:
             return None
-        data = self._data[data_key][last_t]
-        return data
+        trace = self._trace[last_t]
+        return trace
 
-    def _get_timestamp_from_node(self, node: astroid.NodeNG) -> int:
-        # TODO: This is an incorrect assumption and will not work for custom methods, and nested statements.
-        # We could replace it with the order in which pylint iterates through the AST
-        # And just count the number of instances we end up processing and assign that to time.
-        # If pylint follows execution order, our "timestamps" will always be accurate and we don't
-        # have to implement anything ourselves. We can't use a regular counter for this, and this needs to
-        # come from an inherent property of NodeNG as not doing so would make precomputed properties not
-        # compatible across different Dille versions (as we will end up processing a different number of
-        # nodes in different versions). We probably don't want to consider code updates at this point.
-        t = node.lineno
-        return t
+
+class DataTracer:
+    def __init__(self):
+        self._data = dict()
+        self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
+        self._get_trace = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
+
+    def add_trace_from_key(self, key: str | Tuple[str], node: astroid.NodeNG, overwrite: bool = False) -> DataTrace:
+        if isinstance(key, str):
+            key = (key,)
+        if key in self._data and not overwrite:
+            return self._data[key]
+        trace = DataTrace(node)
+        self._data[key] = trace
+        return trace
+
+    def _add_trace_for_name(self, name_node: astroid.Name):
+        # NOTE: We assume there's only one. i.e., we ignore `del` clauses for now.
+        _name = name_node.name
+        if _name in self._data:
+            raise ValueError(f"Duplicate assignname {name_node}")
+        trace = self.add_trace_from_key(_name, name_node)
+        self._add_properties_at(name_node)
+        return trace
+
+    def _add_trace_for_assignname(self, assign_name_node: astroid.AssignName) -> DataTrace:
+        trace = self._add_trace_for_name(assign_name_node)
+        return trace
+
+    def _add_trace_for_subscript(self, subscript_node: astroid.Subscript) -> DataTrace:
+        key = _resolve_named_object(subscript_node)
+        trace = self.add_trace_from_key(key, subscript_node)
+        self._add_properties_at(subscript_node)
+        return trace
+
+    def _add_trace_for_tuple(self, tuple: astroid.Tuple):
+        traces = list()
+        for ele in tuple.elts:
+            res = self._add_trace.call(ele)
+            traces.append(res)
+        return traces
+
+    def add_trace(
+        self, target_node: astroid.Name | astroid.AssignName | astroid.Subscript | astroid.Tuple
+    ) -> DataTrace | None:
+        success, trace = self._add_trace.safe_call(target_node)
+        if not success:
+            logger.warning(f"Could not add data for node {type(target_node)}")
+        return trace
+
+    def _get_trace_of_name(self, name: astroid.Name) -> DataTrace:
+        name = name.name
+        key = (name,)
+        trace = self._data[key]
+        return trace
+
+    def _get_trace_of_assignname(self, assign_name: astroid.AssignName):
+        trace = self._get_trace_of_name(assign_name)
+        return trace
+
+    def _get_trace_of_subscript(self, subscript: astroid.Subscript) -> DataTrace | Mapping[Tuple[str], DataTrace]:
+        if isinstance(subscript.slice, astroid.Const):
+            key = _resolve_named_object(subscript)
+            trace = self._data[key]
+        elif isinstance(subscript.slice, astroid.List):
+            assert all(isinstance(ele, astroid.Const) for ele in subscript.slice.elts)
+            base_key = _resolve_named_object(subscript.value)
+            keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
+            trace = {key: self._data[key] for key in keys}
+        return trace
+
+    def get_trace(self, node: astroid.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
+        success, trace = self._get_trace.safe_call(node)
+        if not success:
+            logger.warning(f"Could not add data for node {type(node)}")
+        return trace
+
+    def get_trace_from_key(self, key: str | Tuple[str]) -> DataTrace | None:
+        if isinstance(key, str):
+            key = (key,)
+        if key not in self._data:
+            return None
+        trace = self._data[key]
+        return trace
+
+    def _add_properties_at(self, node: astroid.NodeNG):
+        trace: DataTrace = self._get_trace.call(node)
+        trace.add_timestamp(node)
