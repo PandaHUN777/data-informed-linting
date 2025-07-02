@@ -1,7 +1,7 @@
 #!/bin/bash
 
 pip install --upgrade pip
-pip install poetry black
+pip install -r .devcontainer/dev-requirements.txt
 
-poetry lock --no-update
+poetry lock
 poetry install

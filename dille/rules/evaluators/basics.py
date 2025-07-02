@@ -1,247 +1,315 @@
-import logging
+from collections.abc import Sequence
+from numbers import Number
 
-import numpy as np
-import pandas as pd
-from scipy import stats, sparse
+import astroid
+import numpy
+from pandas.api.types import is_numeric_dtype
+from scipy import stats
 
-from dille.config import get_setting, ConfigKeys
-from dille.rules.evaluation import EvaluationContext
-from dille.rules.evaluators.helpers.scipy_stats_anderson import (
-    calculate_anderson_for_all_columns,
-    get_pvalue_from_anderson_results,
-)
-from dille.rules.evaluators.helpers.scipy_stats_shapiro import calculate_shapiro_for_all_columns
-from dille.util.astroid_utils import build_kwargs
-
-logger = logging.getLogger(__name__)
-
-# TODO: There's lots of boilerplate in these methods (loading properties from data etc.)
-# This should be minimized somehow.
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.util.astroid.call_interface import extract_call_arguments_from_node
+from dille.util.rules import dataframe_rule
+from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
-def no_multiclass_support(context: EvaluationContext) -> bool:
-    """This rule fails if the the algorithms predicts a multiclass feature."""
-    label_key = context.rule.variables["labels"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-    unique_classes = properties.get_or_calculate(
-        key_suffix="nunique", calculate=pd.DataFrame.nunique, self=data.dataset
-    ).value
-    is_multiclass = any(ele > 2 for ele in unique_classes)
-    return not is_multiclass
+def preserve_column_order(context: RuleEvaluationContext) -> bool:
+    """
+    Rule fails when the the columns in the data used in the input data the
+    current method doesn't match the one specified a previous call.
+    """
 
+    target = context.rule.get_variable("target")
+    my_source = context.kwargs.get(target)
+    my_columns = context.property_helper.get_property_unsafe(my_source, "columns")
 
-def no_multi_output_support(context: EvaluationContext) -> bool:
-    label_key = context.rule.variables["labels"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-    shape = properties.get_or_calculate(key_suffix="shape", calculate=pd.DataFrame.shape, self=data.dataset).value
-    is_multi_dimensional = shape[1] > 1
-    return not is_multi_dimensional
+    other_method = context.rule.get_variable("other")
+    other_call = context.call_tracer.get_last_call_of_type(context.call_node, other_method)
+    other_kwargs = extract_call_arguments_from_node(other_call)
+    other_target = context.rule.get_variable("other_target")
+    other_source = other_kwargs.get(other_target)
+    other_columns = context.property_helper.get_property_unsafe(other_source, "columns")
 
+    # Compares the two
+    if len(my_columns) != len(other_columns):
+        return False
+    for my, other in zip(my_columns, other_columns):
+        if my != other:
+            return False
 
-def no_missing_data(context: EvaluationContext) -> bool:
-    """This rule fails if the dataset has NaN in any of its columns."""
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-    # NOTE: This is only a limited means to test missing data.
-    # What about poorly imputed data (e.g., when it's 0 or "")?
-    # What about `pandas.options.use_inf_as_na`?
-    chain = [(pd.DataFrame.isna, {"self": data.dataset}), pd.DataFrame.any, pd.Series.any]
-    has_missing_data = properties.get_or_calculate_from_chain(key_suffix="hasna", calculate_chain=chain).value
-    return not has_missing_data
-
-
-def no_high_cardinality(context: EvaluationContext) -> bool:
-    # TODO: the only rule that uses this is `SKRFF003` which is a rule on a property.
-    # We don't support properties yet.
-    logger.warning("NotImplementedWarning: `no_high_cardinality`.")
     return True
 
 
-def no_class_imbalance(context: EvaluationContext) -> bool:
-    """Fails when the dataset is statistically significantly imbalanced and the `sample_weight`
-    is not used, or when it is while there is no statistically significant imbalance."""
-    # TODO: This method should consider sample_weights in the .fit() call but also those passed to the __init__() method.
-
-    # Collects label dataset properties
-    label_key = context.rule.variables["labels"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-
-    # NOTE: This is possible, but it's crazy strict.
-    # Determines whether there is an imbalance using Chi2.
-    value_counts = properties.get_or_calculate(
-        key_suffix="value_counts", calculate=pd.DataFrame.value_counts, self=data.dataset
-    ).value
-    observed = list(value_counts)
-    expected = [sum(observed) / len(observed)] * len(observed)
-    _, p_value = stats.chisquare(observed, f_exp=expected)
-    max_p_value = get_setting(ConfigKeys.PValue)
-    has_significant_difference = p_value < max_p_value
-    if has_significant_difference:
-        ratio = value_counts[0] / value_counts[1]
-        if ratio < 1:
-            ratio = 1 / ratio
-        has_significant_difference = ratio >= 1.65
-
+def no_class_imbalance(context: RuleEvaluationContext) -> bool:
+    has_significant_difference = no_class_imbalance_without_mitigation(context)
+    uses_sample_weight = context.kwargs.get_const("sample_weight")
+    uses_sample_weight = uses_sample_weight is not None
     # Evaluates whether the imbalance is properly accounted for.
-    # Is true when there is an imbalance and the sample_weight is used.
-    uses_sample_weight = "sample_weight" in kwargs
     correct_balance_consideration = uses_sample_weight == has_significant_difference
     return correct_balance_consideration
 
 
-def no_unequal_scales(context: EvaluationContext) -> bool:
-    """Failes if the numeric features in the dataset do not have a similar scale according to L2 norms."""
-    # Loads properties
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-
-    # Calculates the difference in scale by taking the ratio between the
-    # largest and smallest L2 norm in the dataset.
-    l2_norms = properties.get_or_calculate(key_suffix="norm", calculate=np.linalg.norm, x=data.dataset, axis=0).value
-    mn = min(l2_norms)
-    mx = max(l2_norms)
-    ratio = mx / mn
-
-    # Checks if the ratio is within the threshold.
-    l2_scale_threshold = context.rule.threshold if context.rule.threshold else 10
-    scale_inequality_is_low_enough = ratio < l2_scale_threshold
-
-    return scale_inequality_is_low_enough
+def no_class_imbalance_without_mitigation(context: RuleEvaluationContext) -> bool:
+    target_class = context.rule.get_variable("target")
+    target_input = context.kwargs.get(target_class)
+    value_counts = context.property_helper.get_property_unsafe(target_input, "value_counts")
+    observed = list(value_counts.values)
+    expected = [sum(observed) / len(observed)] * len(observed)
+    _, p_value = stats.chisquare(observed, f_exp=expected)
+    max_p_value = context.rule.get_variable("max_p_value")
+    has_significant_difference = p_value < max_p_value
+    if has_significant_difference:
+        # TODO: This does not generalize to multiclass issues.
+        ratio = observed[0] / observed[1]
+        if ratio < 1:
+            ratio = 1 / ratio
+        max_imbalance_ratio = context.rule.get_variable("max_imbalance_ratio")
+        has_significant_difference = ratio >= max_imbalance_ratio
+        return has_significant_difference
+    return False
 
 
-def no_unequal_ranges(context: EvaluationContext) -> bool:
-    """Fails if the numeric features in the dataset are not exactly the same range."""
-    # Loads properties
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-
-    # Calculates the difference in scale by taking the ratio between the
-    # largest and smallest L2 norm in the dataset.
-    minima = properties.get_or_calculate(key_suffix="min", calculate=pd.DataFrame.min, self=data.dataset).value
-    same_minimum = all(mn == minima[0] for mn in minima[1:])
-    maxima = properties.get_or_calculate(key_suffix="max", calculate=pd.DataFrame.max, self=data.dataset).value
-    same_maximum = all(mx == maxima[0] for mx in maxima[1:])
-    same_range = same_minimum and same_maximum
-    return same_range
+def no_multiclass_support(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    source = context.kwargs.get(target)
+    nunique = context.property_helper.get_property_unsafe(source, "nunique")
+    is_multiclass = nunique > 2
+    return not is_multiclass
 
 
-def predict_data_cannot_be_sparse_when_fit_data_is_dense(context: EvaluationContext) -> bool:
-    my_data_key = context.rule.variables["dataset"]
-
-    # Evaluate predict
-    my_kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    my_labels_name = my_kwargs[my_data_key]
-    my_data = context.dataset_tracker.get_properties(my_labels_name)
-    my_properties = my_data.properties
-    my_is_sparse = my_properties.get_or_calculate(
-        key_suffix="issparse", calculate=sparse.issparse, x=my_data.dataset
-    ).value
-
-    # Evaluate fit
-    fit_call = context.call_tracer.get_last_related_call(context.evaluated_ast_node, method_name="fit")
-    other_key = "other_dataset" if "other_dataset" in context.rule.variables else "dataset"
-    other_data_key = context.rule.variables[other_key]
-    other_kwargs = build_kwargs(fit_call, context.rule.parameters)
-    other_data_name = other_kwargs[other_data_key]
-    other_data = context.dataset_tracker.get_properties(other_data_name, fit_call)
-    other_properties = other_data.properties
-    other_is_sparse = other_properties.get_or_calculate(
-        key_suffix="issparse", calculate=sparse.issparse, x=other_data.dataset
-    ).value
-
-    # Compare
-    is_compatible = other_is_sparse == my_is_sparse
-    return is_compatible
+def more_than_one_label(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    source = context.kwargs.get(target)
+    nunique = context.property_helper.get_property_unsafe(source, "nunique")
+    has_more_than_one_label = nunique > 1
+    return has_more_than_one_label
 
 
-def no_sparse_data(context: EvaluationContext) -> bool:
-    """The rule fails when the evaluated dataset is sparse."""
-    # TODO: There is currently no way for the dataset to be sparse.
-    # This is not supported in the data loader.
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name, context.evaluated_ast_node)
-    properties = data.properties
-    is_sparse = properties.get_or_calculate(key_suffix="issparse", calculate=sparse.issparse, x=data.dataset).value
-    return not is_sparse
+def no_multi_output_support(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    source = context.kwargs.get(target)
+    shape = context.property_helper.get_property_unsafe(source, "shape")
+    is_1d = len(shape) == 1 or (len(shape) > 1 and shape[1] > 1)
+    return is_1d
 
 
-def is_numeric_data(context: EvaluationContext) -> bool:
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-    chain = [(pd.DataFrame.select_dtypes, {"self": data.dataset, "include": "number"}), pd.DataFrame.shape]
-    numeric_dtype_shape = properties.get_or_calculate_from_chain(key_suffix="is_numeric", calculate_chain=chain).value
-    df_shape = properties.get_or_calculate(key_suffix="shape", calculate=pd.DataFrame.shape, self=data.dataset).value
-    all_numeric = df_shape[1] == numeric_dtype_shape[1]
-    return all_numeric
+@dataframe_rule()
+def no_missing_data(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    # TODO:Input data must not contain NaN, infinity, or missing values. Logistic regression requires complete data.
+    hasna = context.property_helper.get_property_unsafe(node, "hasna", column)
+    return not hasna
 
 
-def input_must_be_matrix(context: EvaluationContext) -> bool:
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
-    shape = properties.get_or_calculate(key_suffix="shape", calculate=pd.DataFrame.shape, self=data.dataset).value
-    has_two_dims = len(shape) == 2
-    no_empty_dims = all(ele > 0 for ele in shape)
-    is_matrix = has_two_dims and no_empty_dims
+def require_shape(context: RuleEvaluationContext) -> bool:
+    target_var = context.rule.get_variable("target")
+    expected_length = context.rule.get_variable("length")
+    if isinstance(expected_length, Sequence):
+        assert len(expected_length) in {1, 2}
+    if not isinstance(target_var, Sequence):
+        target_var = [target_var]
+    for var in target_var:
+        var = context.kwargs.get(var)
+        columns = context.property_helper.get_property_unsafe(var, "columns")
+        first_col = columns[0]
+        length = context.property_helper.get_property_unsafe(var, "shape", first_col)
+        shape = (length[0], len(columns))
+        shape = [ele for ele in shape if shape != 1]
+        # TODO: Generalize `shape` to work for complete datasets, not just series.
+        right_shape = len(shape) == expected_length
+        if not right_shape:
+            return False
+    return True
+
+
+def require_consistent_sample_size(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    data = context.kwargs.get(target)
+    data_shape = context.property_helper.get_property_unsafe_from_any_column(data, "shape")
+    other_target = context.rule.get_variable("other_target")
+    labels = context.kwargs.get(other_target)
+    label_shape = context.property_helper.get_property_unsafe(labels, "shape")
+    same_row_count = data_shape[0] == label_shape[0]
+    return same_row_count
+
+
+@dataframe_rule()
+def no_high_cardinality(context: RuleEvaluationContext, source: astroid.NodeNG, column: str) -> bool:
+    max_cardinality = context.rule.get_variable("max_cardinality")
+    nunique = context.property_helper.get_property_unsafe(source, "nunique", column)
+    is_small_enough = nunique <= max_cardinality
+    return is_small_enough
+
+
+def no_high_dimensionality(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    target = context.kwargs.get(target)
+    cols = context.property_helper.get_property_unsafe(target, "columns")
+    col_count = len(cols)
+    shape = context.property_helper.get_property_unsafe_from_any_column(target, "shape")
+    rows = shape[0]
+    fts_ratio = col_count / rows
+    threshold = context.rule.get_variable("threshold")
+    is_low_enough = fts_ratio < threshold
+    return is_low_enough
+
+
+@dataframe_rule(mn=None, mx=None)
+def no_unequal_scales(
+    context: RuleEvaluationContext, node: astroid.NodeNG, column: str, mn: Number | None, mx: Number | None
+):
+    l2_norm = context.property_helper.get_property_unsafe(node, "l2_norm", column)
+    mn = l2_norm if mn is None else min(mn, l2_norm)
+    mx = l2_norm if mx is None else max(mx, l2_norm)
+    ratio = mx / mn if mn != 0 else float("inf")
+    threshold = context.rule.get_variable("threshold")
+    scale_inequality_is_low_enough = ratio < threshold
+    return scale_inequality_is_low_enough, mn, mx
+
+
+@dataframe_rule(mn=None, mx=None)
+def no_unequal_ranges(
+    context: RuleEvaluationContext, node: astroid.NodeNG, column: str, mn: Number | None, mx: Number | None
+):
+    _mn = context.property_helper.get_property_unsafe(node, "min", column)
+    _mx = context.property_helper.get_property_unsafe(node, "max", column)
+    has_equal_ranges = (mn is None or mx is None) or (_mn == mn and _mx == mx)
+    mn = _mn if mn is None else min(_mn, mn)
+    mx = _mx if mx is None else min(_mx, mx)
+    return has_equal_ranges, mn, mx
+
+
+def predict_data_cannot_be_sparse_when_fit_data_is_dense(context: RuleEvaluationContext) -> bool:
+    # TODO: Implement this.
+    raise DilleNotImplementedError("predict_data_cannot_be_sparse_when_fit_data_is_dense")
+
+
+@dataframe_rule()
+def data_is_categorical(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    dtype = context.property_helper.get_property_unsafe(node, "dtype", column)
+    is_numeric = is_numeric_dtype(dtype)
+    return not is_numeric
+
+
+def no_sparse_data(context: RuleEvaluationContext) -> bool:
+    # TODO: Implement `no_sparse_data`, which is a typing rule at a dataset level, not at a column level.
+    # source = context.kwargs.get("X")
+    # issparse = context.property_helper.get_property_unsafe(source, "issparse")
+    # return not issparse
+    raise DilleNotImplementedError("no_sparse_data")
+
+
+@dataframe_rule()
+def is_numeric_data(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    dtype = context.property_helper.get_property_unsafe(node, "dtype", column)
+    dtype = numpy.dtype(dtype)
+    is_numeric = is_numeric_dtype(dtype)
+    return is_numeric
+
+
+def input_must_be_matrix(context: RuleEvaluationContext) -> bool:
+    # TODO: I don't think this rule works, as the length of the shape is always 2?
+    target = context.rule.get_variable("target")
+    source = context.kwargs.get(target)
+    columns = context.property_helper.get_property_unsafe(source, "columns")
+    first = columns[0]
+    first_shape = context.property_helper.get_property_unsafe(source, "shape", first)
+    shape = (first_shape[0], len(columns))
+    is_matrix = len(shape) == 2
     return is_matrix
 
 
-def is_normally_distributed(context: EvaluationContext) -> bool:
-    """
-    Uses the Anderson and the Shapiro test to evaluate whether the
-    inputted data is normally distributed. This rule fails if the
-    results of either test does not meet the set p-value criteria.
-    """
-    label_key = context.rule.variables["dataset"]
-    kwargs = build_kwargs(context.evaluated_ast_node, context.rule.parameters)
-    labels_name = kwargs[label_key]
-    data = context.dataset_tracker.get_properties(labels_name)
-    properties = data.properties
+@dataframe_rule()
+def is_normally_distributed(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    # First check using Shapiro-Wilk test.
+    shapiro_stats = context.property_helper.get_property_unsafe(node, "shapiro", column)
+    p_value = shapiro_stats[1]
+    max_p_value = context.rule.get_variable("max_p_value")
+    is_normal = p_value <= max_p_value
+    if is_normal:
+        # Second check using Anderson-Darling test.
+        anderson_stats = context.property_helper.get_property_unsafe(node, "anderson", column)
+        p_value = _get_pvalue_from_anderson_results(anderson_stats)
+        is_normal = p_value <= max_p_value
+    return is_normal
 
-    pvalue_threshold = get_setting(ConfigKeys.PValue)
 
-    # Tests with shapiro's test.
-    shapiro_stats = properties.get_or_calculate(
-        key_suffix="shapiro", calculate=calculate_shapiro_for_all_columns, data=data, nan_policy="omit"
-    ).value
-    for _, pvalue in shapiro_stats.values():
-        is_normal = pvalue <= pvalue_threshold
-        if not is_normal:
-            return False
+def _get_pvalue_from_anderson_results(anderson_results) -> float:
+    """Returns the pvalue corresponding to the Anderson results."""
+    stat, critical_values, significance_level = anderson_results
+    best_pvalue = 100
+    for thresh, pvalue in zip(critical_values, significance_level):
+        if stat < thresh:
+            break
+        best_pvalue = pvalue
+    best_pvalue /= 100
+    return best_pvalue
 
-    # Tests with anderson's test.
-    anderson_stats = properties.get_or_calculate(
-        key_suffix="anderson_norm", calculate=calculate_anderson_for_all_columns, data=data, dist="norm"
-    ).value
-    for stat in anderson_stats.values():
-        pvalue = get_pvalue_from_anderson_results(stat)
-        is_normal = pvalue <= pvalue_threshold
-        if not is_normal:
-            return False
 
-    return True
+def require_within_integer_range(context: RuleEvaluationContext) -> bool:
+    arg_key = context.rule.get_variable("argument")
+    arg = context.kwargs.get(arg_key)
+    _mn = context.property_helper.get_property_unsafe(arg, "min")
+    _mx = context.property_helper.get_property_unsafe(arg, "max")
+    mn_val = context.rule.get_variable("min_value")
+    mx_value = context.rule.get_variable("max_value")
+    if _mn >= mn_val and _mx <= mx_value:
+        return True
+    return False
+
+
+@dataframe_rule()
+def require_greater_than(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    prop_key = context.rule.get_variable("property")
+    threshold = context.rule.get_variable("threshold")
+    prop = context.property_helper.get_property_unsafe(node, prop_key, column)
+    high_enough = prop > threshold
+    return high_enough
+
+
+@dataframe_rule()
+def require_less_than(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    prop_key = context.rule.get_variable("property")
+    threshold = context.rule.get_variable("threshold")
+    prop = context.property_helper.get_property_unsafe(node, prop_key, column)
+    low_enough = prop < threshold
+    return low_enough
+
+
+@dataframe_rule()
+def require_between(context: RuleEvaluationContext, node: astroid.NodeNG, column: str) -> bool:
+    prop_key = context.rule.get_variable("property")
+    bounds = context.rule.get_variable("threshold")
+    assert len(bounds) == 2, "Variable threshold must specify lower and upper bound as an array."
+    lower, upper = bounds
+    prop = context.property_helper.get_property_unsafe(node, prop_key, column)
+    low_enough = prop > lower and prop < upper
+    return low_enough
+
+
+@dataframe_rule()
+def must_have_value(context: RuleEvaluationContext, target: astroid.NodeNG, column: str) -> bool:
+    # TODO: Check if this actually works.
+    target_prop = context.rule.get_variable("property")
+    required_value = context.rule.get_variable("required_value")
+    value = context.property_helper.get_property_unsafe(target, target_prop, column)
+    is_correct_value = value == required_value
+    return is_correct_value
+
+
+def no_unseen_classes(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    target = context.kwargs.get(target)
+    other = context.rule.get_variable("other")
+    other_call = context.call_tracer.get_last_call_of_type(context.call_node, other)
+    other_kwargs = extract_call_arguments_from_node(other_call)
+    other_target = context.rule.get_variable("other_target")
+    other_target = other_kwargs.get(other_target)
+    my_unique = context.property_helper.get_property_unsafe(target, "unique")
+    other_unique = context.property_helper.get_property_unsafe(other_target, "unique")
+    my_unique = set(my_unique)
+    sym_diff = my_unique.symmetric_difference(other_unique)
+    is_same = len(sym_diff) == 0
+    return is_same
+
+
+def always_fails(_: RuleEvaluationContext) -> bool:
+    return False

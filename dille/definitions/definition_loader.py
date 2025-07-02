@@ -1,16 +1,14 @@
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+import itertools
 import logging
-from typing import TypeVar, Type, Any
+from typing import TypeVar, Type
 
 
 from dille.definitions.definition import Definition
-from dille.definitions.prerequisites.parameter_prerequisite import (
-    ConstructorParameterPrerequisite,
-    ParameterPrerequisite,
-)
 from dille.util.json_directory_reader import DirectoryReader
 from dille.util.safe_dict import SafeDict
+from dille.definitions.definition_id_builder import DefintionIDBuilder
 
 
 TDefinition = TypeVar("TDefinition", bound=Definition)
@@ -22,8 +20,19 @@ DEFAULT_CONCRETE_KEY = "concrete_definitions"
 DEFAULT_INHERITS_KEY = "inherits"
 DEFAULT_ID_KEY = "id"
 
+DEFAULT_VARIABLES_KEY = "variables"
+
 
 logger = logging.getLogger(__name__)
+
+
+class DefinitionLoaderException(Exception):
+    def __init__(self, path: str, *args):
+        self.path = path
+        super().__init__(*args)
+
+    def __str__(self):
+        return f"Could not load definitions from '{self.path}'"
 
 
 class DefinitionLoader:
@@ -104,12 +113,22 @@ class DefinitionLoader:
         self._inheriting_definitions = list()
         self._definitions = SafeDict(default_value=list)
 
-    def load(self) -> Mapping[str, TDefinition]:
+    def load(self) -> Sequence[TDefinition]:
+        try:
+            return self._load()
+        except Exception as ex:
+            raise DefinitionLoaderException(self._directory_reader._root, ex)
+
+    def _load(self) -> Sequence[TDefinition]:
         loaded_definitions = list()
-        for _, raw_definitions in self._directory_reader.load():
-            for raw_def in raw_definitions:
-                new_defs = self._parse_definitions(raw_def)
-                loaded_definitions.extend(new_defs)
+        for def_path, raw_definitions in self._directory_reader.load():
+            try:
+                for raw_def in raw_definitions:
+                    new_defs = self._parse_definitions(raw_def)
+                    loaded_definitions.extend(new_defs)
+            except Exception as ex:
+                raise DefinitionLoaderException(def_path, ex)
+        logger.info(f"{type(self)} loaded {len(loaded_definitions)} entries.")
         return loaded_definitions
 
     def _parse_definitions(self, raw_definitions: Mapping[Mapping]) -> Sequence[TDefinition]:
@@ -128,14 +147,18 @@ class DefinitionLoader:
         for template in template_definitions:
             base = {key: value for key, value in template.items() if key != self._concrete_key}
             for definition in template[self._concrete_key]:
-                definition = dict(deepcopy(definition))
-                definition.update(base)
+                full_def = deepcopy(base)
+                full_def.update(definition)
+                if DEFAULT_VARIABLES_KEY in full_def and DEFAULT_VARIABLES_KEY in base:
+                    full_def[DEFAULT_VARIABLES_KEY].update(base[DEFAULT_VARIABLES_KEY])
                 loaded_template_definitions[definition[self._id_key]] = definition
         return loaded_template_definitions
 
-    def _load_endpoint_definitions_from_api(
+    def _load_endpoint_definitions_from_api(  # noqa: C901
         self, raw_api_definitions: Sequence[Mapping], template_definitions: Mapping[str, Mapping]
     ) -> Sequence[TDefinition]:
+        id_class = str(self._definition_type.__qualname__).upper()[0]
+        id_builder = DefintionIDBuilder(id_class=id_class)
         loaded_definitions = list()
         for api in raw_api_definitions:
             api_params = {key: value for key, value in api.items() if key != self._endpoint_key}
@@ -148,37 +171,64 @@ class DefinitionLoader:
                 for concrete_definition in endpoint_definitions[self._concrete_key]:
                     complete_definition = dict()
 
+                    variables = dict()
                     if self._inherits_key in concrete_definition:
                         parent_definition = concrete_definition[self._inherits_key]
                         template = template_definitions[parent_definition]
                         complete_definition.update(template)
+                        if DEFAULT_VARIABLES_KEY in template:
+                            variables.update(template[DEFAULT_VARIABLES_KEY])
                         del complete_definition[self._id_key]
 
                     complete_definition.update(api_params)
                     complete_definition.update(endpoint_params)
                     complete_definition.update(concrete_definition)
 
+                    if DEFAULT_VARIABLES_KEY in api_params:
+                        variables.update(api_params[DEFAULT_VARIABLES_KEY])
+                    if DEFAULT_VARIABLES_KEY in endpoint_params:
+                        variables.update(endpoint_params[DEFAULT_VARIABLES_KEY])
+                    if DEFAULT_VARIABLES_KEY in concrete_definition:
+                        variables.update(concrete_definition[DEFAULT_VARIABLES_KEY])
+                    if len(variables) > 0:
+                        complete_definition[DEFAULT_VARIABLES_KEY] = variables
+
                     if self._inherits_key in complete_definition:
                         del complete_definition[self._inherits_key]
 
-                    self._parse_prerequisites_to_objects(complete_definition)
+                    dropped_keys = [key for key in complete_definition.keys() if key.startswith("_")]
+                    for key in dropped_keys:
+                        del complete_definition[key]
 
-                    new_definition = self._definition_type(**complete_definition)
-                    loaded_definitions.append(new_definition)
+                    apis = complete_definition["api"]
+                    has_one_api = isinstance(apis, str)
+                    if has_one_api:
+                        apis = [apis]
+
+                    endpoints = complete_definition["endpoint"]
+                    has_one_endpoint = isinstance(endpoints, str)
+                    if has_one_endpoint:
+                        endpoints = [endpoints]
+
+                    has_multiple_definitions = not (has_one_api and has_one_endpoint)
+
+                    raw_api_definition = f"{apis[0]}.{endpoints[0]}"
+                    id = id_builder.build_definition_id(raw_api_definition)
+
+                    for idx, (api, endpoint) in enumerate(itertools.product(apis, endpoints)):
+                        complete_definition["api"] = api
+                        complete_definition["endpoint"] = endpoint
+                        used_id = id
+                        if has_multiple_definitions:
+                            suffix = chr(ord("a") + idx)
+                            used_id = f"{used_id}{suffix}"
+                        complete_definition["id"] = used_id
+
+                        ignored_keys = [key for key in complete_definition.keys() if key.startswith("_")]
+                        for key in ignored_keys:
+                            del complete_definition[key]
+
+                        new_definition = self._definition_type(**complete_definition)
+                        loaded_definitions.append(new_definition)
 
         return loaded_definitions
-
-    def _parse_prerequisites_to_objects(self, complete_definition: Mapping[str, Any]):
-        # TODO: This is too tightly coupled with `ConstructorParameterPrerequisite`
-        con_key = "with_constructor_parameter"
-        if (
-            not issubclass(self._definition_type, ConstructorParameterPrerequisite)
-            or con_key not in complete_definition
-        ):
-            return
-        param = complete_definition[con_key]
-        new_constructor_parameters = dict()
-        for keyword, prerequisite in param.items():
-            real_prereq = ParameterPrerequisite(keyword=keyword, **prerequisite)
-            new_constructor_parameters[keyword] = real_prereq
-        complete_definition[con_key] = new_constructor_parameters

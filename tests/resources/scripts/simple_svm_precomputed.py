@@ -1,0 +1,8 @@
+import sklearn.svm
+import pandas
+
+df = pandas.read_csv(r"{data_path_0}")
+df_labels = pandas.read_csv(r"{data_path_1}")
+y = df_labels["y"]
+svc = sklearn.svm.SVC(kernel="precomputed")
+svc.fit(df, y)

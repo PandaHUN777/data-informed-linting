@@ -1,0 +1,106 @@
+from collections.abc import Sequence, Mapping
+from dataclasses import dataclass
+from enum import Enum
+import logging
+
+import astroid
+
+from dille.rules.rule import Rule
+from dille.properties.property_helper import PropertyHelper
+from dille.definitions.prerequisites.evaluate import (
+    meets_constructor_set_requirement,
+    meets_constructor_set_to_requirement,
+    meets_parameter_set_requirement,
+    meets_parameter_set_to_requirement,
+)
+from dille.tracing.call_tracer import CallTracer
+from dille.tracing.data_tracer import DataTracer
+from dille.util.astroid.call_interface import Kwargs, extract_call_arguments_from_node, get_function_id_from_call
+from dille.util.dynamic_imports import import_object
+
+logger = logging.getLogger(__name__)
+
+
+class RuleEvalState(Enum):
+    Passed = 0
+    Failed = 1
+    Error = -1
+
+
+@dataclass
+class RuleEvaluationContext:
+    property_helper: PropertyHelper
+    call_node: astroid.Call
+    call_tracer: CallTracer
+    rule: Rule
+    kwargs: Kwargs
+
+    def __post_init__(self):
+        assert self.property_helper is not None
+        assert self.call_node is not None
+        assert self.call_tracer is not None
+        assert self.rule is not None
+        assert self.kwargs is not None
+
+
+class RuleEvaluator:
+    def __init__(
+        self,
+        data_tracer: DataTracer,
+        call_tracer: CallTracer,
+        property_helper: PropertyHelper,
+        rules: Mapping[str, Sequence[Rule]],
+    ):
+        self._data_tracer = data_tracer
+        self._call_tracer = call_tracer
+        self._property_helper = property_helper
+        self._rules = rules
+
+    def evaluate_rules_for_call(self, call_node: astroid.Call) -> Sequence[Rule]:
+        try:
+            func_id = get_function_id_from_call(call_node)
+        except Exception as e:
+            # TODO: This happens when e.g., the varable that's being called was
+            # assigned from a subscript earlier. e.g., `x = df['x']; x.head()`.
+            # it will try to resolve the method name from the subscript, which
+            # obviously doesn't work.
+            logger.error(
+                f"Failed evaluating rules for call node {call_node.func.repr_name()} "
+                + f" (line {call_node.lineno}): {e}"
+            )
+            return []
+
+        # func_id2 = call_node.inferred()
+
+        if func_id not in self._rules:
+            logger.warning(f"Could not find rules for function id '{func_id}'")
+            return []
+
+        logger.info(f"Evaluating contract for '{func_id}'")
+        rules = self._rules[func_id]
+        rules = [
+            rule
+            for rule in rules
+            if (
+                meets_parameter_set_requirement(rule, call_node)
+                and meets_parameter_set_to_requirement(rule, call_node)
+                and meets_constructor_set_requirement(rule, call_node, self._call_tracer)
+                and meets_constructor_set_to_requirement(rule, call_node, self._call_tracer)
+            )
+        ]
+
+        failed_rules = [rule for rule in rules if self.evaluate(call_node, rule) == RuleEvalState.Failed]
+
+        return failed_rules
+
+    def evaluate(self, node: astroid.Call, rule: Rule) -> RuleEvalState:
+        eval_method = import_object(rule.evaluator_function)
+        kwargs = extract_call_arguments_from_node(node)
+        context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, rule, kwargs)
+        try:
+            passed = eval_method(context)
+            state = RuleEvalState.Passed if passed else RuleEvalState.Failed
+        except Exception as e:
+            logger.error(f"Failed evaluating rule '{rule}' " + f" (line {node.lineno}): {e}")
+            state = RuleEvalState.Error
+        return state

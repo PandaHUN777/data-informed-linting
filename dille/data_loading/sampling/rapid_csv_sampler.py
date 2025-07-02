@@ -16,6 +16,7 @@ _DEFAULT_ADJUSTED_SAMPLE_MULTIPLIER = 2
 _DEFAULT_SAMPLE_RETRY_MAXIMUM = 50
 
 
+# TODO: This seems to undersample with more complex datasets (containing different datatypes, strings, etc.)
 class RapidCsvSampler:
     """
     A class for sampling and parsing CSV data efficiently.
@@ -95,6 +96,11 @@ class RapidCsvSampler:
         self._rows: "int | None" = None
         self._row_size: "int | None" = None
 
+    def get_estimated_rows(self) -> int:
+        if self._rows is None:
+            self.estimate_rows_and_rowsize()
+        return self._rows
+
     def sample_csv(
         self,
         sample_size: int = 0,
@@ -156,7 +162,7 @@ class RapidCsvSampler:
         if sample_less_if_necessary:
             sample_size = min(self._rows, sample_size)
 
-        if sample_size >= self._rows:
+        if sample_size > self._rows:
             raise ValueError(
                 f"Specified sample size is greater than estimated row count {sample_size=}, {self._rows=}, {self._path=}."
             )

@@ -2,24 +2,33 @@ from dataclasses import dataclass
 import logging
 from pathlib import Path
 
+
 import astroid
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
 
-from dille.rules.evaluation import evaluate, EvaluationContext, RuleResult, EvaluationStatus
+
+from dille.guarantees.loading import GuaranteeLoader
+from dille.guarantees.calculator import GuaranteeCalculator
+from dille.properties.property_helper import PropertyHelper
 from dille.rules.loading import RuleLoader
+from dille.rules.evaluator import RuleEvaluator
+from dille.rules.rule import Rule
+from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.tracing.data_trace_storing import save_data_state_to_file
-from dille.tracing.object_call_tracer import ObjectCallTracer
-from dille.util.astroid_utils import get_function_id_from_call
-from dille.util.json_directory_reader import JsonDirectoryReader
-from dille.guarantees.evaluator import GuaranteeEvaluator
+from dille.util.astroid.name import _resolve_named_object, SUBSCRIPT_NAME_FORMAT
+from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
+from dille.util.pylint_id_counter import PylintIDCounter
+from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
+
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
 # it does not seem to be very actively used, however.
 
 logger = logging.getLogger(__name__)
+
+RULE_ID_FORMAT = "dille-{id}-{name}"
 
 
 @dataclass(frozen=True)
@@ -36,9 +45,7 @@ class DatasetApiConflictCheckerConfig:
     def __post_init__(self):
         if self.data_backend == "precomputed":
             assert self.precomputed_properties_path is not None
-
-
-MSG_KEY = "W5200"
+        logger.info(self)
 
 
 class DatasetApiConflictChecker(BaseChecker):
@@ -50,96 +57,105 @@ class DatasetApiConflictChecker(BaseChecker):
 
     # TODO: We probably want to separate BaseChecker interface methods and control logic into different classes (MVC-like).
 
+    name = "data-api-conflict"
+    priority = -1
+    msgs = {}
+    options = ()
+
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
+        self._config = config if config else DatasetApiConflictCheckerConfig()
+        self._data_tracer = DataTracer()
+        self._call_tracer = CallTracer()
+
+        guarantee_reader = JsonDirectoryReader(
+            self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
+        )
+        guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
+        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, guarantees)
+
+        self._property_helper = PropertyHelper(self._data_tracer, self._call_tracer, self._guarantee_evaluator)
+
+        # # TODO: Build the directory reader somewhere else and make it configurable.
+        rule_reader = JsonDirectoryReader(
+            self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
+        )
+        self._rules = RuleLoader(rule_reader).load_per_api_endpoint()
+        self._rule_evaluator = RuleEvaluator(self._data_tracer, self._call_tracer, self._property_helper, self._rules)
+
+        self._set_rules_as_msgs()
+        # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
+        # # This means we have to set those properly upfront and cannot update them afterwards.
         super().__init__(linter)
 
-        self._config = config if config else DatasetApiConflictCheckerConfig()
+    def _set_rules_as_msgs(self):
+        counter = PylintIDCounter(id_type="W", id_number=5200)
+        msgs = dict()
+        for _, method_rules in self._rules.items():
+            for rule in method_rules:
+                key = counter.get_next()
+                msgs[key] = (
+                    # Entry name
+                    rule.rule_name,
+                    # Entry ID (we use this to reference the entry)
+                    self._rule_to_msg_key(rule),
+                    # Entry message
+                    f"{rule.api}.{rule.endpoint}: {rule.description}",
+                )
+        self.msgs = msgs
 
-        self.name = "data-api-conflict"
-        self.priority = -1
-        self.msgs = {}
-        self.options = ()
+    def _rule_to_msg_key(self, rule: Rule) -> str:
+        encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
+        encoded_name = encoded_name.lower().replace(" ", "-")
+        return encoded_name
 
-        self._data_context = DataTracer(self._config.data_backend, self._config.precomputed_properties_path)
-        self._call_tracer = ObjectCallTracer()
-
-        # TODO: Build the directory reader somewhere else and make it configurable.
-        rule_reader = JsonDirectoryReader(self._config.rule_definition_path)
-        self._rules = RuleLoader(rule_reader).load_per_api_endpoint()
-
-        guarantee_reader = JsonDirectoryReader(self._config.guarantee_definition_path)
-        self._guarantee_evaluator = GuaranteeEvaluator(guarantee_reader, self._data_context, self._call_tracer)
-
-    def close(self):
-        super().close()
-        if self._config.store_final_state:
-            store_path = save_data_state_to_file(self._data_context, self._config.data_state_storage_path)
-            logger.info(f"Stored final data state at '{store_path}'")
+    # def close(self):
+    # super().close()
+    # if self._config.store_final_state:
+    #     store_path = save_data_state_to_file(
+    #         self._data_context, self._config.data_state_storage_path)
+    #     logger.info(f"Stored final data state at '{store_path}'")
 
     def visit_assign(self, assign_node: astroid.Assign) -> None:
-        # TODO: This does not support anything beyond a regular assignment (i.e., no strong typed or wallrus, etc.).
-        _ = self._data_context.add_dataset_from_assign(assign_node)
-        _ = self._guarantee_evaluator.apply_guarantees_to_return_of(assign_node)
+        for target in assign_node.targets:
+            _ = self._data_tracer.add_trace(target)
+        self._call_tracer.add_trace(assign_node)
 
-        # TODO: This also does not support anything beyond a regular assignment.
-        added_trace = self._call_tracer.add_new_object(assign_node)
-        if not added_trace:
-            logger.warning(f"Could not add call to trace: {assign_node}")
+    def visit_annassign(self, annassign_node: astroid.AnnAssign) -> None:
+        self.visit_assign(annassign_node)
 
     def visit_call(self, call_node: astroid.Call) -> None:
-        _ = self._evaluate_rules_on(call_node)
-        _ = self._guarantee_evaluator.apply_guarantees_on_operands_of(call_node)
-        self._call_tracer.add_new_call(call_node)
+        self._evaluate_rules_on(call_node)
+        self._call_tracer.add_trace(call_node)
 
-    def visit_expr(self, expr_node: astroid.Expr) -> None:
-        if isinstance(expr_node.value, astroid.Call):
-            self.visit_call(expr_node.value)
+    def visit_subscript(self, subscript_node: astroid.Subscript) -> None:
+        obj = subscript_node.value
+        parent_trace = self._data_tracer.get_trace(obj)
+        if parent_trace is None:
+            return
+        if isinstance(subscript_node.slice, astroid.Const):
+            cols = [subscript_node.slice]
+        elif isinstance(subscript_node.slice, astroid.List):
+            cols = subscript_node.slice.elts
+        else:
+            msg = f"Cannot resolve subscript {subscript_node.slice} " + f"of type {type(subscript_node.slice)}"
+            raise DilleNotImplementedError(msg)
+        base_key = _resolve_named_object(subscript_node.value)
+        base_node = self._data_tracer.get_trace(subscript_node.value)._node
+        for col in cols:
+            if not isinstance(col, astroid.Const):
+                continue
+            col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
+            key = (*base_key, col_name)
+            self._data_tracer.add_trace_from_key(key, base_node)
 
-    def visit_return(self, return_node: astroid.Return) -> None:
-        self.add_message(self.name, node=return_node)
+    def _evaluate_rules_on(self, call_node: astroid.Call):
+        failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
+        for rule in failed_rules:
+            self._report_failed_contract(call_node, rule)
 
-    def _evaluate_rules_on(self, call_node: astroid.Call) -> bool:
-        """
-        Loads rules relevant to the provided call node and evaluates them.
-        Returns true when rules could be loaded and evaluated (this is not
-        indicative of whether they were met or not, just whether they were
-        evaluated).
-        """
-        func_id = get_function_id_from_call(call_node)
-
-        if func_id not in self._rules:
-            logger.warning(f"Could not find rules for function id '{func_id}'")
-            return False
-
-        logger.info(f"Evaluating contract for '{func_id}'")
-        rules = self._rules[func_id]
-
-        eval_contexts = (EvaluationContext(rule, call_node, self._data_context, self._call_tracer) for rule in rules)
-        rule_results = (evaluate(context) for context in eval_contexts)
-        failed_results = [result for result in rule_results if result.status == EvaluationStatus.Failed]
-
-        logger.info(f"Violation of {len(failed_results)} rule(s) in '{func_id}'.")
-
-        for failed_result in failed_results:
-            self._report_failed_contract(call_node, failed_result)
-
-        return True
-
-    def _report_failed_contract(self, call_node: astroid.Call, failed_rule: RuleResult) -> None:
-        # Handles failed cases.
-
-        encoded_name = failed_rule.rule.rule_name.lower().replace(" ", "-")
-        message = "Violation in input data of '{}': {} ({}) - {}.".format(
-            failed_rule.rule.api, encoded_name, failed_rule.rule.id, failed_rule.rule.description
-        )
-        # TODO: Not sure if this violates any standard.
-        specific_message = (
-            failed_rule.rule.rule_name,
-            encoded_name,
-            message,
-        )
-        self.msgs[MSG_KEY] = specific_message
+    def _report_failed_contract(self, call_node: astroid.Call, failed_rule: Rule) -> None:
         # TODO: specify confidence level somehow. This is likely
         # rule-dependent, so likely should be propagated to the
         # specific functions.
+        encoded_name = self._rule_to_msg_key(failed_rule)
         self.add_message(encoded_name, node=call_node, confidence=UNDEFINED)

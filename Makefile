@@ -2,7 +2,7 @@ build_run: build run
 
 build:
 	poetry build
-	pip install ./dist/dille-0.3.0.tar.gz
+	pip install ./dist/dille-0.6.0.tar.gz
 
 run:
 	pylint --load-plugins=dille --enable=non-unique-returns ./dille/tests/resources/simple_svm.py
@@ -17,3 +17,6 @@ lint:
 
 test:
 	poetry run pytest .
+
+metrics:
+	./scripts/project_complexity/update_complexity_metrics.sh
