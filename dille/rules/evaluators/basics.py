@@ -1,6 +1,5 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from numbers import Number
-from enum import Enum
 
 import astroid
 import numpy
@@ -10,6 +9,7 @@ from scipy import stats
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.astroid.call_interface import extract_call_arguments_from_node
 from dille.util.rules import dataframe_rule
+from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
 def preserve_column_order(context: RuleEvaluationContext) -> bool:
@@ -25,7 +25,8 @@ def preserve_column_order(context: RuleEvaluationContext) -> bool:
     other_method = context.rule.get_variable("other")
     other_call = context.call_tracer.get_last_call_of_type(context.call_node, other_method)
     other_kwargs = extract_call_arguments_from_node(other_call)
-    other_source = other_kwargs.get("X")
+    other_target = context.rule.get_variable("other_target")
+    other_source = other_kwargs.get(other_target)
     other_columns = context.property_helper.get_property_unsafe(other_source, "columns")
 
     # Compares the two
@@ -39,10 +40,18 @@ def preserve_column_order(context: RuleEvaluationContext) -> bool:
 
 
 def no_class_imbalance(context: RuleEvaluationContext) -> bool:
+    has_significant_difference = no_class_imbalance_without_mitigation(context)
+    uses_sample_weight = context.kwargs.get_const("sample_weight")
+    uses_sample_weight = uses_sample_weight is not None
+    # Evaluates whether the imbalance is properly accounted for.
+    correct_balance_consideration = uses_sample_weight == has_significant_difference
+    return correct_balance_consideration
+
+
+def no_class_imbalance_without_mitigation(context: RuleEvaluationContext) -> bool:
     target_class = context.rule.get_variable("target")
     target_input = context.kwargs.get(target_class)
     value_counts = context.property_helper.get_property_unsafe(target_input, "value_counts")
-
     observed = list(value_counts.values)
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
@@ -55,14 +64,8 @@ def no_class_imbalance(context: RuleEvaluationContext) -> bool:
             ratio = 1 / ratio
         max_imbalance_ratio = context.rule.get_variable("max_imbalance_ratio")
         has_significant_difference = ratio >= max_imbalance_ratio
-
-    uses_sample_weight = context.kwargs.get_const("sample_weight")
-    uses_sample_weight = uses_sample_weight is not None
-
-    # Evaluates whether the imbalance is properly accounted for.
-    correct_balance_consideration = uses_sample_weight == has_significant_difference
-
-    return correct_balance_consideration
+        return has_significant_difference
+    return False
 
 
 def no_multiclass_support(context: RuleEvaluationContext) -> bool:
@@ -120,9 +123,7 @@ def require_shape(context: RuleEvaluationContext) -> bool:
 def require_consistent_sample_size(context: RuleEvaluationContext) -> bool:
     target = context.rule.get_variable("target")
     data = context.kwargs.get(target)
-    columns = context.property_helper.get_property_unsafe(data, "columns")
-    first_col = columns[0]
-    data_shape = context.property_helper.get_property_unsafe(data, "shape", first_col)
+    data_shape = context.property_helper.get_property_unsafe_from_any_column(data, "shape")
     other_target = context.rule.get_variable("other_target")
     labels = context.kwargs.get(other_target)
     label_shape = context.property_helper.get_property_unsafe(labels, "shape")
@@ -136,6 +137,19 @@ def no_high_cardinality(context: RuleEvaluationContext, source: astroid.NodeNG, 
     nunique = context.property_helper.get_property_unsafe(source, "nunique", column)
     is_small_enough = nunique <= max_cardinality
     return is_small_enough
+
+
+def no_high_dimensionality(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    target = context.kwargs.get(target)
+    cols = context.property_helper.get_property_unsafe(target, "columns")
+    col_count = len(cols)
+    shape = context.property_helper.get_property_unsafe_from_any_column(target, "shape")
+    rows = shape[0]
+    fts_ratio = col_count / rows
+    threshold = context.rule.get_variable("threshold")
+    is_low_enough = fts_ratio < threshold
+    return is_low_enough
 
 
 @dataframe_rule(mn=None, mx=None)
@@ -165,7 +179,7 @@ def no_unequal_ranges(
 
 def predict_data_cannot_be_sparse_when_fit_data_is_dense(context: RuleEvaluationContext) -> bool:
     # TODO: Implement this.
-    raise NotImplementedError("Not Implemented")
+    raise DilleNotImplementedError("predict_data_cannot_be_sparse_when_fit_data_is_dense")
 
 
 @dataframe_rule()
@@ -180,7 +194,7 @@ def no_sparse_data(context: RuleEvaluationContext) -> bool:
     # source = context.kwargs.get("X")
     # issparse = context.property_helper.get_property_unsafe(source, "issparse")
     # return not issparse
-    raise NotImplementedError("Not Implemented")
+    raise DilleNotImplementedError("no_sparse_data")
 
 
 @dataframe_rule()
@@ -228,35 +242,6 @@ def _get_pvalue_from_anderson_results(anderson_results) -> float:
         best_pvalue = pvalue
     best_pvalue /= 100
     return best_pvalue
-
-
-def no_constructor_hyperparameter_incompatibility(context: RuleEvaluationContext) -> bool:
-    con_call = context.call_tracer.get_constructor_of(context.call_node)
-    is_compatible = _has_expected_parameters(con_call, context)
-    return is_compatible
-
-
-def no_hyperparameter_incompatibility(context: RuleEvaluationContext) -> bool:
-    is_compatible = _has_expected_parameters(context.call_node, context)
-    return is_compatible
-
-
-def _has_expected_parameters(call_node: astroid.Call, context: RuleEvaluationContext) -> bool:
-    expected_hyperparameters = context.rule.get_variable("expected_hyperparameters")
-    kwargs = extract_call_arguments_from_node(call_node)
-    assert isinstance(expected_hyperparameters, Mapping), "expected_hyperparameters in `variables` is not a mapping."
-    for key, expected in expected_hyperparameters.items():
-        got = kwargs.get_const(key)
-        if isinstance(got, Enum):
-            # TODO: We don't support Enums hyperparameters right now.
-            continue
-        if isinstance(expected, str):
-            if got != expected:
-                return False
-        else:
-            if got not in expected:
-                return False
-    return True
 
 
 def require_within_integer_range(context: RuleEvaluationContext) -> bool:
@@ -308,3 +293,23 @@ def must_have_value(context: RuleEvaluationContext, target: astroid.NodeNG, colu
     value = context.property_helper.get_property_unsafe(target, target_prop, column)
     is_correct_value = value == required_value
     return is_correct_value
+
+
+def no_unseen_classes(context: RuleEvaluationContext) -> bool:
+    target = context.rule.get_variable("target")
+    target = context.kwargs.get(target)
+    other = context.rule.get_variable("other")
+    other_call = context.call_tracer.get_last_call_of_type(context.call_node, other)
+    other_kwargs = extract_call_arguments_from_node(other_call)
+    other_target = context.rule.get_variable("other_target")
+    other_target = other_kwargs.get(other_target)
+    my_unique = context.property_helper.get_property_unsafe(target, "unique")
+    other_unique = context.property_helper.get_property_unsafe(other_target, "unique")
+    my_unique = set(my_unique)
+    sym_diff = my_unique.symmetric_difference(other_unique)
+    is_same = len(sym_diff) == 0
+    return is_same
+
+
+def always_fails(_: RuleEvaluationContext) -> bool:
+    return False

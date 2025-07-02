@@ -5,7 +5,10 @@ from typing import Optional, Any, Tuple, TYPE_CHECKING
 
 import astroid
 
-from dille.definitions.prerequisites.evaluate import meets_constructor_requirement, meets_parameter_requirement
+from dille.definitions.prerequisites.evaluate import (
+    meets_constructor_set_to_requirement,
+    meets_parameter_set_to_requirement,
+)
 from dille.guarantees.guarantee import Guarantee
 from dille.tracing.call_tracer import CallTracer
 from dille.util.dynamic_imports import import_object
@@ -28,7 +31,11 @@ class GuaranteeRequest:
     target_column: Optional[str]
 
     def __str__(self):
-        return f"{self.call_node.lineno}: {self.property_name} (idx={self.output_idx})"
+        out = (
+            f"'{self.call_node.repr_name()}' (line {self.call_node.lineno})"
+            + f" for property '{self.property_name}' (idx={self.output_idx}, col={self.target_column})"
+        )
+        return out
 
 
 @dataclass
@@ -49,7 +56,7 @@ class GuaranteeCalculator:
         # Find method guarantees
         func_id = get_function_id_from_call(request.call_node)
         if func_id not in self._guarantees:
-            logger.warning(f'Function "{func_id}" has no guarantees.')
+            logger.warning(f'Function "{func_id}" has no guarantees to resolve {request}.')
             return False, None
         guarantees = self._guarantees[func_id]
 
@@ -61,9 +68,9 @@ class GuaranteeCalculator:
             for guarantee in guarantees
             if guarantee.applies_not_to is None or request.property_name not in guarantee.applies_not_to
         ]
-        guarantees = [ele for ele in guarantees if meets_parameter_requirement(ele, request.call_node)]
+        guarantees = [ele for ele in guarantees if meets_parameter_set_to_requirement(ele, request.call_node)]
         guarantees = [
-            ele for ele in guarantees if meets_constructor_requirement(ele, request.call_node, self._call_tracer)
+            ele for ele in guarantees if meets_constructor_set_to_requirement(ele, request.call_node, self._call_tracer)
         ]
         if len(guarantees) == 0:
             logger.warning(

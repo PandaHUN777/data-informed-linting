@@ -11,6 +11,11 @@ from dille.util.safe_dict import SafeDict
 logger = logging.getLogger(__name__)
 
 
+class NoSuchCallException(Exception):
+    def __init__(self, *args):
+        super().__init__(*args)
+
+
 class CallTracer:
     def __init__(self):
         self._call_trace = SafeDict(default_value=list)
@@ -88,5 +93,5 @@ class CallTracer:
             if func_name in method_name:
                 last_constr = ele
         if last_constr is None:
-            logger.warning(f'Could not find "last call" of type "{method_name}"')
+            raise NoSuchCallException(f'There is no "last call" of type "{method_name}"')
         return last_constr

@@ -19,6 +19,7 @@ from dille.tracing.data_tracer import DataTracer
 from dille.util.astroid.name import _resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
+from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -67,7 +68,7 @@ class DatasetApiConflictChecker(BaseChecker):
         self._call_tracer = CallTracer()
 
         guarantee_reader = JsonDirectoryReader(
-            self._config.guarantee_definition_path, path_filter=filter_underscored_files
+            self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
         guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
         self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, guarantees)
@@ -75,7 +76,9 @@ class DatasetApiConflictChecker(BaseChecker):
         self._property_helper = PropertyHelper(self._data_tracer, self._call_tracer, self._guarantee_evaluator)
 
         # # TODO: Build the directory reader somewhere else and make it configurable.
-        rule_reader = JsonDirectoryReader(self._config.rule_definition_path, path_filter=filter_underscored_files)
+        rule_reader = JsonDirectoryReader(
+            self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
+        )
         self._rules = RuleLoader(rule_reader).load_per_api_endpoint()
         self._rule_evaluator = RuleEvaluator(self._data_tracer, self._call_tracer, self._property_helper, self._rules)
 
@@ -134,7 +137,8 @@ class DatasetApiConflictChecker(BaseChecker):
         elif isinstance(subscript_node.slice, astroid.List):
             cols = subscript_node.slice.elts
         else:
-            logger.warning(f"Cannot resolve subscript {subscript_node.slice} of type {type(subscript_node.slice)}")
+            msg = f"Cannot resolve subscript {subscript_node.slice} " + f"of type {type(subscript_node.slice)}"
+            raise DilleNotImplementedError(msg)
         base_key = _resolve_named_object(subscript_node.value)
         base_node = self._data_tracer.get_trace(subscript_node.value)._node
         for col in cols:

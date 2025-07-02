@@ -18,6 +18,11 @@ def _is_private(name: str) -> bool:
     return is_priv
 
 
+class ObjectProxySerializationException(Exception):
+    def __init__(self, *args):
+        super().__init__(*args)
+
+
 class ObjectProxy:
     """
     Object that serializes the object passed into it and attempts to mimic its interface,
@@ -68,8 +73,9 @@ class ObjectProxy:
                 return
             result[attr] = self._wrap(value)
         except Exception as e:
-            logger.error(f"Failed with attribute {attr}")
-            raise e
+            msg = f"Could not serialize attribute {attr}"
+            our_ex = ObjectProxySerializationException(msg, e)
+            raise our_ex
 
     def _wrap(self, value):
         ObjectProxyType = self.__class__

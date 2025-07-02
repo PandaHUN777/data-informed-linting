@@ -4,6 +4,8 @@ from typing import Optional, TypeVar
 
 T = TypeVar("T")
 
+_FULL_ENDPOINT_FORMAT = "{api}.{endpoint}"
+
 
 @dataclass(frozen=True, kw_only=True)
 class Definition:
@@ -20,8 +22,22 @@ class Definition:
         var = self.variables[key]
         return var
 
+    def safe_get_variable(self, key: str, default: T) -> T:
+        if self.variables is None or key not in self.variables:
+            return default
+        var = self.variables[key]
+        return var
+
     def has_variable(self, key: str) -> bool:
         if self.variables is None:
             return False
         has_var = key in self.variables
         return has_var
+
+    def get_full_endpoint(self) -> str:
+        """
+        Returns the full endpoint, combining the
+        definition's API and endpoint fields.
+        """
+        full_endpoint = _FULL_ENDPOINT_FORMAT.format(api=self.api, endpoint=self.endpoint)
+        return full_endpoint

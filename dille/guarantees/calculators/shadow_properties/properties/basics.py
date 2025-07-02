@@ -18,6 +18,17 @@ def shape(data: DataFrame | Series):
     return data.shape
 
 
+@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
+def row_count(data: DataFrame | Series):
+    # TODO: This is currently based on the sample, which is always lower than the actual amount.
+    return data.shape[0]
+
+
+@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
+def column_count(data: DataFrame | Series):
+    return data.shape[1]
+
+
 @shadow_property()
 def dtype(data: Series):
     return data.dtype.name
@@ -26,6 +37,11 @@ def dtype(data: Series):
 @shadow_property()
 def nunique(data: Series):
     return data.nunique()
+
+
+@shadow_property()
+def unique(data: Series):
+    return data.unique()
 
 
 @shadow_property()
@@ -43,6 +59,21 @@ def value_counts(data: Series):
 @shadow_property(is_numerical=True)
 def mean(data: Series):
     return data.mean()
+
+
+@shadow_property(is_numerical=True)
+def median(data: Series):
+    return data.median()
+
+
+@shadow_property(is_numerical=True)
+def q25(data: Series):
+    return data.quantile(0.25)
+
+
+@shadow_property(is_numerical=True)
+def q75(data: Series):
+    return data.quantile(0.75)
 
 
 @shadow_property(is_numerical=True)
