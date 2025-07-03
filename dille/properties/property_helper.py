@@ -10,6 +10,7 @@ from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeRequest
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.tracing.call_tracer import CallTracer
 from dille.util.astroid.name import _resolve_named_object, SUBSCRIPT_NAME_FORMAT
+from dille.util.astroid.stringify import stringify
 from dille.util.command_helper.astroid_command_helper import AstroidCommandHelper
 from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
@@ -207,7 +208,8 @@ class PropertyHelper:
         request = GuaranteeRequest(call_node, self, context.property_name, context.node_idx, context.column_name)
         success, prop = self._guarantee_calculator.calculate(request)
         if not success:
-            return NoSuchProperty(f"Failed property calculation for {call_node} and {request}")
+            s_call = stringify(call_node)
+            return NoSuchProperty(f"Failed property calculation for {s_call} and {request}")
         return prop
 
     def _calculate_property_for_astroid_subscript(

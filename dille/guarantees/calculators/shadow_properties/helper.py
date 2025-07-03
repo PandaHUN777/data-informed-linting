@@ -1,5 +1,5 @@
 import pandas
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import OrdinalEncoder, LabelEncoder
 
 
 def preprocess_for_numerical_operation(shadow_series: pandas.Series) -> pandas.Series:
@@ -8,5 +8,6 @@ def preprocess_for_numerical_operation(shadow_series: pandas.Series) -> pandas.S
     is_parseable_to_numeric = ~shadow_numeric.isna().all()
     if not is_parseable_to_numeric:
         label_encoder = LabelEncoder()
-        shadow_numeric = pandas.Series(label_encoder.fit_transform(shadow_numeric))
+        shadow_numeric = label_encoder.fit_transform(shadow_series)
+        shadow_numeric = pandas.Series(shadow_numeric)
     return shadow_numeric

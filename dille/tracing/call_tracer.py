@@ -1,10 +1,16 @@
 from collections.abc import Sequence
 import logging
+from typing import Optional
 
 import astroid
 
 from dille.util.astroid.name import _resolve_named_object, get_timestamp_from
-from dille.util.astroid.call_interface import is_constructor_call, get_function_id_from_call
+from dille.util.astroid.call_interface import (
+    is_constructor_call,
+    get_function_id_from_call,
+    extract_call_arguments_from_node,
+    Kwargs
+)
 from dille.util.command_helper.astroid_command_helper import AstroidCommandHelper
 from dille.util.safe_dict import SafeDict
 
@@ -19,11 +25,13 @@ class NoSuchCallException(Exception):
 class CallTracer:
     def __init__(self):
         self._call_trace = SafeDict(default_value=list)
-        self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
+        self._add_trace = AstroidCommandHelper(
+            self, command_prefix="_add_trace_for_")
 
     def _add_trace_for_call(self, call_node: astroid.Call):
         try:
-            source_node = get_function_id_from_call(call_node, search_globals=False, cache_result=False)
+            source_node = get_function_id_from_call(
+                call_node, search_globals=False, cache_result=False)
         except ValueError as e:
             logger.error(f"Failed tracing call {call_node}: {e}")
         obj_name = source_node.split(".")
@@ -54,13 +62,14 @@ class CallTracer:
             logger.warning(f"Could not add trace for {node}")
 
     def get_trace(self, call_node: astroid.Call) -> Sequence[astroid.NodeNG]:
-        source_node = get_function_id_from_call(call_node, search_globals=False, cache_result=False)
+        source_node = get_function_id_from_call(
+            call_node, search_globals=False, cache_result=False)
         obj_name = source_node.split(".")
         key = (*obj_name[:-1],)
         trace = self._call_trace[key]
         return trace
 
-    def get_constructor_of(self, call_node: astroid.Call) -> astroid.NodeNG | None:
+    def get_constructor_of(self, call_node: astroid.Call) -> Optional[astroid.NodeNG]:
         if is_constructor_call(call_node):
             return call_node
         trace = self.get_trace(call_node)
@@ -75,7 +84,25 @@ class CallTracer:
                 last_constr = ele
         return last_constr
 
-    def get_last_call_of_type(self, call_node: astroid.Call, method_name: str | Sequence[str]) -> astroid.NodeNG | None:
+    def get_constructor_kwargs_of(
+            self,
+            call_node: astroid.Call
+    ) -> Optional[Kwargs]:
+        """
+        Helper method that calls `get_constructor_of`
+        and immediately extracts its kwargs.
+        """
+        constructor = self.get_constructor_of(call_node)
+        if constructor is None:
+            return None
+        kwargs = extract_call_arguments_from_node(constructor)
+        return kwargs
+
+    def get_last_call_of_type(
+            self,
+            call_node: astroid.Call,
+            method_name: str | Sequence[str]
+    ) -> Optional[astroid.NodeNG]:
         if isinstance(method_name, str):
             method_name = set((method_name,))
         else:
@@ -93,5 +120,21 @@ class CallTracer:
             if func_name in method_name:
                 last_constr = ele
         if last_constr is None:
-            raise NoSuchCallException(f'There is no "last call" of type "{method_name}"')
+            raise NoSuchCallException(
+                f'There is no "last call" of type "{method_name}"')
         return last_constr
+
+    def get_last_call_kwargs_of_type(
+            self,
+            call_node: astroid.Call,
+            method_name: str | Sequence[str]
+    ) -> Optional[Kwargs]:
+        """
+        Helper method that calls `get_last_call_of_type`
+        and immediately extracts its kwargs.
+        """
+        constructor = self.get_last_call_of_type(call_node, method_name)
+        if constructor is None:
+            return None
+        kwargs = extract_call_arguments_from_node(constructor)
+        return kwargs
