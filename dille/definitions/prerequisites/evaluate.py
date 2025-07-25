@@ -10,10 +10,16 @@ from dille.definitions.prerequisites.parameter_prerequisite import (
 )
 from dille.tracing.call_tracer import CallTracer
 from dille.util.astroid.call_interface import extract_call_arguments_from_node, Kwargs
+from dille.util.exceptions.dille_exception import DilleException
 
 # TODO: The naming `set` and `set to` etc. is inconsistent across this script and the definitions.
 # TODO: We probably want  to replace this with something like conjunctive normal form as that's much
 # more flexible; currently, we need to define more rules to allow for OR-clauses.
+
+
+class PrerequisiteEvaluationException(DilleException):
+    pass
+
 
 SUPPORTED_COMPARISONS = {
     "==": operator.eq,
@@ -47,7 +53,7 @@ def meets_constructor_set_to_requirement(
 
     constructor = call_tracer.get_constructor_of(call_node)
     if constructor is None:
-        raise ValueError(f"Call {call_node} has no associated constructor")
+        raise PrerequisiteEvaluationException("No associated constructor for", call_node)
 
     meets_req = _meets_parameter_set_to_requirement(
         constructor, prereq.with_constructor_parameter, prereq.without_constructor_parameter
@@ -116,7 +122,7 @@ def meets_constructor_set_requirement(
         return True
     constructor = call_tracer.get_constructor_of(call_node)
     if constructor is None:
-        raise ValueError(f"Call {call_node} has no associated constructor")
+        raise PrerequisiteEvaluationException("No associated constructor for", call_node)
     meets_req = _meets_parameter_set_requirement(
         constructor, prereq.with_set_constructor_parameter, prereq.without_set_constructor_parameter
     )

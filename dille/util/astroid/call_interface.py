@@ -45,7 +45,7 @@ class Kwargs:
         elif isinstance(kwarg, astroid.Const):
             return kwarg.value
         elif is_astroid_kwarg_entry(kwarg):
-            raise DilleNotImplementedError(f"Cannot resolve astroid object '{type(kwarg)}'")
+            raise DilleNotImplementedError("Resolving astroid objects is not implemented", kwarg)
         else:
             return kwarg
 
@@ -140,7 +140,7 @@ def extract_call_arguments(  # noqa: C901
     if interface.self is not None:
         int_self = call_node.func
         if not isinstance(int_self, astroid.Attribute):
-            raise DilleNotImplementedError(f"Extract self argument from {int_self.__class__}")
+            raise DilleNotImplementedError("Extract self argument type", int_self)
         int_self = int_self.expr
         result[interface.self] = Kwarg(int_self)
 
@@ -150,7 +150,7 @@ def extract_call_arguments(  # noqa: C901
 
 
 def extract_call_arguments_from_node(node: astroid.Call, set_defaults: bool = True) -> Kwargs:
-    assert isinstance(node, astroid.Call), f"Expected astroid.Call, got {type(node)}"
+    assert isinstance(node, astroid.Call), "Expected astroid.Call, got {type(node)}"
     func_id = get_function_id_from_call(node)
     func = import_object(func_id)
     func_interface = get_function_interface(func)
@@ -233,7 +233,7 @@ def get_function_id_from_call(  # noqa: C901
             elif isinstance(global_root, astroid.Call):
                 root_name = _transform_function_call_into_full_return_type_name(global_root)
             else:
-                raise DilleNotImplementedError(f"Extract call name from {global_root.__class__}")
+                raise DilleNotImplementedError("Extract call name type", global_root)
 
             parts = parts[1:]
             parts.insert(0, root_name)
@@ -292,7 +292,7 @@ def _transform_function_call_into_full_return_type_name(global_root: astroid.Cal
     ]
 
     if len(my_imp) != 1:
-        raise DilleNotImplementedError("Choose between multiple possible types when identifying return types.")
+        raise DilleNotImplementedError("Choose between multiple possible types when identifying return types", my_imp)
 
     # If there is only one, we select that to construct the return type name.
     my_imp = my_imp[0]

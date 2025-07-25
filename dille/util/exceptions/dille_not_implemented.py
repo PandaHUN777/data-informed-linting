@@ -1,7 +1,5 @@
-MSG_PREFIX = "Not Implemented in Dille: "
+from dille.util.exceptions.dille_exception import DilleException
 
 
-class DilleNotImplementedError(NotImplementedError):
-    def __init__(self, msg: str, *args):
-        msg = MSG_PREFIX + msg
-        super().__init__(msg, *args)
+class DilleNotImplementedError(DilleException, NotImplementedError):
+    pass

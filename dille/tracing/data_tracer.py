@@ -6,6 +6,7 @@ import astroid
 
 from dille.util.astroid.name import get_timestamp_from, _resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.command_helper.astroid_command_helper import AstroidCommandHelper
+from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
 
 logger = logging.getLogger(__name__)
@@ -84,9 +85,7 @@ class DataTracer:
     def add_trace(
         self, target_node: astroid.Name | astroid.AssignName | astroid.Subscript | astroid.Tuple
     ) -> DataTrace | None:
-        success, trace = self._add_trace.safe_call(target_node)
-        if not success:
-            logger.warning(f"Could not add data for node {type(target_node)}")
+        trace = self._add_trace.call(target_node)
         return trace
 
     def _get_trace_of_name(self, name: astroid.Name) -> DataTrace:
@@ -108,12 +107,12 @@ class DataTracer:
             base_key = _resolve_named_object(subscript.value)
             keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
             trace = {key: self._data[key] for key in keys}
+        else:
+            raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
 
     def get_trace(self, node: astroid.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
-        success, trace = self._get_trace.safe_call(node)
-        if not success:
-            logger.warning(f"Could not add data for node {type(node)}")
+        trace = self._get_trace.call(node)
         return trace
 
     def get_trace_from_key(self, key: str | Tuple[str]) -> DataTrace | None:
