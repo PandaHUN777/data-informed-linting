@@ -18,8 +18,11 @@ class Kwarg:
     is_default: bool = False
 
 
+KwargMapping = Mapping[str, Kwarg | Sequence[Kwarg]]
+
+
 class Kwargs:
-    def __init__(self, kwargs: Mapping[str, Kwarg | Sequence[Kwarg]]):
+    def __init__(self, kwargs: KwargMapping):
         self._kwargs = kwargs
         assert all(isinstance(key, str) for key in kwargs.keys()), "kwargs must be string indexed"
 
@@ -45,6 +48,7 @@ class Kwargs:
         elif isinstance(kwarg, astroid.Const):
             return kwarg.value
         elif is_astroid_kwarg_entry(kwarg):
+            # NOTE: ConstantHelper.get_const is dependent on this specific exception.
             raise DilleNotImplementedError("Resolving astroid objects is not implemented", kwarg)
         else:
             return kwarg

@@ -40,6 +40,9 @@ class DataTrace:
         trace = self._trace[last_t]
         return trace
 
+    def get_node(self) -> astroid.NodeNG:
+        return self._node
+
 
 class DataTracer:
     def __init__(self):
