@@ -5,13 +5,13 @@ import logging
 
 import astroid
 
+from dille.astroid.call_name_resolver import CallNameResolver
 from dille.rules.rule import Rule
 from dille.properties.property_helper import PropertyHelper
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.util.astroid.call_interface import get_function_id_from_call
-from dille.tracing.enriched_kwargs import extract_call_arguments_from_node, EnrichedKwargs
+from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
 from dille.util.exceptions.dille_exception import DilleException
 
@@ -57,10 +57,11 @@ class RuleEvaluator:
         self._rules = rules
         self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
         self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
+        self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
 
     def evaluate_rules_for_call(self, call_node: astroid.Call) -> Sequence[Rule]:
         try:
-            func_id = get_function_id_from_call(call_node)
+            func_id = self._name_resolver.resolve(call_node)
         except Exception as ex:
             # TODO: This happens when e.g., the varable that's being called was
             # assigned from a subscript earlier. e.g., `x = df['x']; x.head()`.
@@ -90,7 +91,7 @@ class RuleEvaluator:
 
     def evaluate(self, node: astroid.Call, rule: Rule) -> RuleEvalState:
         eval_method = import_object(rule.evaluator_function)
-        kwargs = extract_call_arguments_from_node(node, self._data_tracer)
+        kwargs = extract_call_arguments_from_call(node, self._data_tracer)
         context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)
         try:
             passed = eval_method(context)

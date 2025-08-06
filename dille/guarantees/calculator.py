@@ -9,9 +9,8 @@ from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.guarantees.guarantee import Guarantee
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.util.astroid.call_interface import get_function_id_from_call
-from dille.tracing.enriched_kwargs import extract_call_arguments_from_node, EnrichedKwargs
-from dille.util.astroid.stringify import stringify
+from dille.astroid.call_name_resolver import CallNameResolver
+from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
 from dille.util.exceptions.dille_exception import DilleException
 
@@ -37,7 +36,7 @@ class GuaranteeRequest:
 
     def __str__(self):
         out = (
-            f"{stringify(self.call_node)} for property '{self.property_name}' "
+            f"{self.call_node} for property '{self.property_name}' "
             + f"(idx={self.output_idx}, col={self.target_column})"
         )
         return out
@@ -49,6 +48,7 @@ class GuaranteeCalculationContext(GuaranteeRequest):
     data_tracer: DataTracer
     guarantee: Guarantee
     kwargs: EnrichedKwargs
+    name_resolver: CallNameResolver
 
 
 class GuaranteeCalculator:
@@ -59,10 +59,11 @@ class GuaranteeCalculator:
         self._data_tracer = data_tracer
         self._guarantees = guarantees
         self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
+        self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
 
     def calculate(self, request: GuaranteeRequest) -> Any:
         # Find method guarantees
-        func_id = get_function_id_from_call(request.call_node)
+        func_id = self._name_resolver.resolve(request.call_node)
         if func_id not in self._guarantees:
             raise GuaranteeCalculationException("Could not find any guarantees", request)
         guarantees = self._guarantees[func_id]
@@ -98,7 +99,7 @@ class GuaranteeCalculator:
 
         # Return from calculated variable
         calculate: GuaranteeCalculator.CalcMethod = import_object(guarantee.calculator)
-        kwargs = extract_call_arguments_from_node(request.call_node, self._data_tracer)
+        kwargs = extract_call_arguments_from_call(request.call_node, self._data_tracer)
         context = GuaranteeCalculationContext(
             request.call_node,
             request.property_helper,
@@ -109,6 +110,7 @@ class GuaranteeCalculator:
             self._data_tracer,
             guarantee,
             kwargs,
+            self._name_resolver,
         )
         try:
             prop = calculate(context)

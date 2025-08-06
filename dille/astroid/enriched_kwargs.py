@@ -2,12 +2,12 @@ import logging
 
 import astroid
 
+from dille.astroid.kwargs import Kwargs, KwargMapping
+from dille.astroid.call_arguments import extract_call_arguments
+from dille.astroid.call_name_resolver import CallNameResolver
+from dille.astroid.function_interface import get_function_interface
 from dille.tracing.data_tracer import DataTracer, DataTrace
-from dille.util.astroid.call_interface import (
-    Kwargs,
-    KwargMapping,
-    extract_call_arguments_from_node as simple_extract_call_arguments_from_node,
-)
+from dille.util.dynamic_imports import import_object
 from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
@@ -63,10 +63,15 @@ class EnrichedKwargs(Kwargs):
         return const
 
 
-def extract_call_arguments_from_node(
+def extract_call_arguments_from_call(
     node: astroid.Call, data_tracer: DataTracer, set_defaults: bool = True
 ) -> EnrichedKwargs:
     """Factory method to load `EnrichedKwargs` intead of `Kwargs` objects."""
-    kwargs = simple_extract_call_arguments_from_node(node, set_defaults)
+    # TODO: We can't utilize caching here right now, so it's disabled, but it would be better if we did.
+    resolver = CallNameResolver(data_tracer, use_cache=False)
+    func_id = resolver.resolve(node)
+    func = import_object(func_id)
+    func_interface = get_function_interface(func)
+    kwargs = extract_call_arguments(node, func_interface, set_defaults)
     kwargs = EnrichedKwargs(kwargs=kwargs, data_tracer=data_tracer)
     return kwargs
