@@ -4,8 +4,11 @@ from typing import Tuple
 
 import astroid
 
-from dille.util.astroid.name import get_timestamp_from, _resolve_named_object, SUBSCRIPT_NAME_FORMAT
-from dille.util.command_helper.astroid_command_helper import AstroidCommandHelper
+# TODO: remove the use of `SUBSCRIPT_NAME_FORMAT` here and move the formatting to the name module `name` instead.
+from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
+from dille.astroid.node_timestamp import get_timestamp_from
+from dille.astroid.astroid_command_helper import AstroidCommandHelper
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
 
 logger = logging.getLogger(__name__)
@@ -39,6 +42,9 @@ class DataTrace:
         trace = self._trace[last_t]
         return trace
 
+    def get_node(self) -> astroid.NodeNG:
+        return self._node
+
 
 class DataTracer:
     def __init__(self):
@@ -69,7 +75,7 @@ class DataTracer:
         return trace
 
     def _add_trace_for_subscript(self, subscript_node: astroid.Subscript) -> DataTrace:
-        key = _resolve_named_object(subscript_node)
+        key = resolve_named_object(subscript_node)
         trace = self.add_trace_from_key(key, subscript_node)
         self._add_properties_at(subscript_node)
         return trace
@@ -84,9 +90,7 @@ class DataTracer:
     def add_trace(
         self, target_node: astroid.Name | astroid.AssignName | astroid.Subscript | astroid.Tuple
     ) -> DataTrace | None:
-        success, trace = self._add_trace.safe_call(target_node)
-        if not success:
-            logger.warning(f"Could not add data for node {type(target_node)}")
+        trace = self._add_trace.call(target_node)
         return trace
 
     def _get_trace_of_name(self, name: astroid.Name) -> DataTrace:
@@ -101,19 +105,19 @@ class DataTracer:
 
     def _get_trace_of_subscript(self, subscript: astroid.Subscript) -> DataTrace | Mapping[Tuple[str], DataTrace]:
         if isinstance(subscript.slice, astroid.Const):
-            key = _resolve_named_object(subscript)
+            key = resolve_named_object(subscript)
             trace = self._data[key]
         elif isinstance(subscript.slice, astroid.List):
             assert all(isinstance(ele, astroid.Const) for ele in subscript.slice.elts)
-            base_key = _resolve_named_object(subscript.value)
+            base_key = resolve_named_object(subscript.value)
             keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
             trace = {key: self._data[key] for key in keys}
+        else:
+            raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
 
     def get_trace(self, node: astroid.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
-        success, trace = self._get_trace.safe_call(node)
-        if not success:
-            logger.warning(f"Could not add data for node {type(node)}")
+        trace = self._get_trace.call(node)
         return trace
 
     def get_trace_from_key(self, key: str | Tuple[str]) -> DataTrace | None:

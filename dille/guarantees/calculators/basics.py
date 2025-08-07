@@ -1,6 +1,10 @@
 from typing import Any
+import logging
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+
+logger = logging.getLogger(__name__)
 
 
 def train_test_split_inherit_all_features(context: GuaranteeCalculationContext) -> Any:
@@ -18,3 +22,7 @@ def inherit_property(context: GuaranteeCalculationContext) -> Any:
         inherited_from, context.property_name, column_name=context.target_column
     )
     return prop
+
+
+def not_implemented_stub(context: GuaranteeCalculationContext) -> Any:
+    raise DilleNotImplementedError("not_implemented_stub")

@@ -33,8 +33,6 @@ _GENERATORS: Mapping[str, "DataGenerator"] | None = None
 class DataGeneratorException(Exception):
     """Custom exception for generator errors."""
 
-    pass
-
 
 @dataclass(frozen=True)
 class DataGenerator:
@@ -107,9 +105,9 @@ def _soft_generate_dataset(generator: DataGenerator):
 
     try:
         _ = generator.generator_function(output_path=generator.file_path)
-    except Exception as e:
-        logger.error(f"Failed to generate dataset {generator}: {e}")
-        raise DataGeneratorException(e)
+    except Exception as ex:
+        logger.error(f"Failed to generate dataset {generator}: {ex}")
+        raise DataGeneratorException(ex)
 
 
 def get_dataset_path(

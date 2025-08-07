@@ -3,6 +3,8 @@ import sys
 from typing import Any
 import logging
 
+from dille.exceptions.dille_exception import DilleException
+
 
 _DATA_TYPE_KEY = "__data_type"
 _PROXY_TYPE_KEY = "__proxy_type"
@@ -18,9 +20,8 @@ def _is_private(name: str) -> bool:
     return is_priv
 
 
-class ObjectProxySerializationException(Exception):
-    def __init__(self, *args):
-        super().__init__(*args)
+class ObjectProxySerializationException(DilleException):
+    pass
 
 
 class ObjectProxy:
@@ -63,19 +64,17 @@ class ObjectProxy:
             if _is_private(attr):
                 return
             try:
-                # We ignore any attribute we can't deal with
-                # (e.g., when they require an uninstalled module)
                 value = getattr(obj, attr)
             except Exception:
+                # We ignore any attribute we can't deal with
+                # (e.g., when they require an uninstalled module)
                 return
             # We ignore methods.
             if callable(value):
                 return
             result[attr] = self._wrap(value)
-        except Exception as e:
-            msg = f"Could not serialize attribute {attr}"
-            our_ex = ObjectProxySerializationException(msg, e)
-            raise our_ex
+        except Exception as ex:
+            raise ObjectProxySerializationException("Could not serialize attribute", attr, ex)
 
     def _wrap(self, value):
         ObjectProxyType = self.__class__

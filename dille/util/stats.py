@@ -1,7 +1,15 @@
-from typing import Tuple
+from typing import Tuple, Any
 from scipy import stats
 import numpy
 from numbers import Number
+
+
+def safe_is_nan(ele: Any) -> bool:
+    try:
+        isnan = numpy.isnan(ele)
+        return isnan
+    except Exception:
+        return False
 
 
 def aggregate_t_test(

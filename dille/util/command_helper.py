@@ -5,12 +5,15 @@ import inspect
 
 import logging
 
+from dille.exceptions.dille_exception import DilleException
+
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
 
-class CommandResolverException(Exception):
+class CommandResolverException(DilleException):
     """
     Exception raised when the command resolver fails to resolve a key.
     """
@@ -27,6 +30,7 @@ class CommandHelper:
     def __init__(
         self,
         subject: Any,
+        # TODO: Set default prefix to `visit_` to make it consistent with `ASTWalker` and `NodeVisitor`
         command_prefix: str,
         command_resolver: Callable[[T], str] | None = None,
         pass_key_to_command: bool = False,
@@ -49,6 +53,7 @@ class CommandHelper:
         try:
             method = self.get_command(command)
         except KeyError:
+            logger.warning(f'Command handler "{self._command_prefix}" does not exist for {command}')
             return False, None
         res = self._call_method(method, command, **kwargs)
         return True, res
@@ -61,6 +66,8 @@ class CommandHelper:
     def get_command(self, command: str | T) -> Callable:
         if self._command_resolver is not None:
             command = self._resolve_key(command)
+        if command not in self._methods:
+            raise CommandResolverException("Could not find command", command)
         method = self._methods[command]
         return method
 
@@ -77,6 +84,6 @@ class CommandHelper:
         """
         try:
             key = self._command_resolver(key)
-        except Exception as e:
-            raise CommandResolverException(e)
+        except Exception as ex:
+            raise CommandResolverException("Failed resolving command key", key, ex)
         return key

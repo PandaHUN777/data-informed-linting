@@ -2,11 +2,9 @@ from dataclasses import dataclass
 import logging
 from pathlib import Path
 
-
 import astroid
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
-
 
 from dille.guarantees.loading import GuaranteeLoader
 from dille.guarantees.calculator import GuaranteeCalculator
@@ -16,10 +14,9 @@ from dille.rules.evaluator import RuleEvaluator
 from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.util.astroid.name import _resolve_named_object, SUBSCRIPT_NAME_FORMAT
+from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
-from dille.util.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -33,11 +30,18 @@ RULE_ID_FORMAT = "dille-{id}-{name}"
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
+    # TODO: This is currently not being used anywhere meaningful.
     data_backend: str = "rapid_csv"
-    store_final_state: bool = False
-    store_intermediary_results: bool = False
 
+    # Data storage
+    # TODO: This is currently not implemented
+    store_final_state: bool = False
     data_state_storage_path: Path = Path(__file__).parent.parent.joinpath("data").joinpath("state_storage")
+
+    # Flag config
+    fail_rules_on_dille_exception: bool = False
+
+    # Resources.
     precomputed_properties_path: Path | None = None
     rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
     guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
@@ -65,13 +69,13 @@ class DatasetApiConflictChecker(BaseChecker):
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
         self._config = config if config else DatasetApiConflictCheckerConfig()
         self._data_tracer = DataTracer()
-        self._call_tracer = CallTracer()
+        self._call_tracer = CallTracer(self._data_tracer)
 
         guarantee_reader = JsonDirectoryReader(
             self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
         guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, guarantees)
+        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
 
         self._property_helper = PropertyHelper(self._data_tracer, self._call_tracer, self._guarantee_evaluator)
 
@@ -80,7 +84,13 @@ class DatasetApiConflictChecker(BaseChecker):
             self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
         self._rules = RuleLoader(rule_reader).load_per_api_endpoint()
-        self._rule_evaluator = RuleEvaluator(self._data_tracer, self._call_tracer, self._property_helper, self._rules)
+        self._rule_evaluator = RuleEvaluator(
+            self._data_tracer,
+            self._call_tracer,
+            self._property_helper,
+            self._rules,
+            self._config.fail_rules_on_dille_exception,
+        )
 
         self._set_rules_as_msgs()
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
@@ -117,19 +127,40 @@ class DatasetApiConflictChecker(BaseChecker):
 
     def visit_assign(self, assign_node: astroid.Assign) -> None:
         for target in assign_node.targets:
-            _ = self._data_tracer.add_trace(target)
-        self._call_tracer.add_trace(assign_node)
+            try:
+                _ = self._data_tracer.add_trace(target)
+            except Exception as ex:
+                # NOTE: We're silencing an error here.
+                logger.error(("Failed finding trace with exception", target, ex))
+        try:
+            self._call_tracer.add_trace(assign_node)
+        except Exception as ex:
+            logger.error(("Failed finding trace with exception", assign_node, ex))
 
     def visit_annassign(self, annassign_node: astroid.AnnAssign) -> None:
-        self.visit_assign(annassign_node)
+        try:
+            self._data_tracer.add_trace(annassign_node.target)
+        except Exception as ex:
+            logger.error(("Failed finding trace with exception", annassign_node.target, ex))
+        try:
+            self._call_tracer.add_trace(annassign_node)
+        except Exception as ex:
+            logger.error(("Failed adding trace with exception", annassign_node, ex))
 
     def visit_call(self, call_node: astroid.Call) -> None:
         self._evaluate_rules_on(call_node)
-        self._call_tracer.add_trace(call_node)
+        try:
+            self._call_tracer.add_trace(call_node)
+        except Exception as ex:
+            logger.error(("Failed adding trace with exception", call_node, ex))
 
     def visit_subscript(self, subscript_node: astroid.Subscript) -> None:
         obj = subscript_node.value
-        parent_trace = self._data_tracer.get_trace(obj)
+        try:
+            parent_trace = self._data_tracer.get_trace(obj)
+        except Exception as ex:
+            logger.error(("Failed getting trace with exception", obj, ex))
+            return
         if parent_trace is None:
             return
         if isinstance(subscript_node.slice, astroid.Const):
@@ -137,9 +168,12 @@ class DatasetApiConflictChecker(BaseChecker):
         elif isinstance(subscript_node.slice, astroid.List):
             cols = subscript_node.slice.elts
         else:
-            msg = f"Cannot resolve subscript {subscript_node.slice} " + f"of type {type(subscript_node.slice)}"
-            raise DilleNotImplementedError(msg)
-        base_key = _resolve_named_object(subscript_node.value)
+            # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
+            # happens either. Not supporting these cases might cause silent bugs as we simply skip information
+            # (though, e.g., slices contiain) limited information to begin with.
+            logger.error(("Subscript slice type not supported", subscript_node.slice))
+            return
+        base_key = resolve_named_object(subscript_node.value)
         base_node = self._data_tracer.get_trace(subscript_node.value)._node
         for col in cols:
             if not isinstance(col, astroid.Const):

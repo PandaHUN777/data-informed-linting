@@ -2,12 +2,12 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 import itertools
 import logging
-from typing import TypeVar, Type
+from typing import TypeVar, Type, Optional
 
 
 from dille.definitions.definition import Definition
 from dille.util.json_directory_reader import DirectoryReader
-from dille.util.safe_dict import SafeDict
+from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
 
 
@@ -27,12 +27,13 @@ logger = logging.getLogger(__name__)
 
 
 class DefinitionLoaderException(Exception):
-    def __init__(self, path: str, *args):
-        self.path = path
-        super().__init__(*args)
+    _PREFIX = "Could not load definitions from"
 
-    def __str__(self):
-        return f"Could not load definitions from '{self.path}'"
+    def __init__(self, path: str, inner_ex: Optional[Exception] = None, *args):
+        if inner_ex:
+            super().__init__(DefinitionLoaderException._PREFIX, path, inner_ex, *args)
+        else:
+            super().__init__(DefinitionLoaderException._PREFIX, path, *args)
 
 
 class DefinitionLoader:
