@@ -52,6 +52,11 @@ class DatasetApiConflictCheckerConfig:
         logger.info(self)
 
 
+# TODO: dil-experimentation implements a series of `ast.NodeTransformer`s, we should consider integrating this
+# with dille, such that it preprocesses the tree in the visit_module method, maps new nodes onto old nodes,
+# analyzes the new AST, and reports any issues on that with respect to the old node.
+
+
 class DatasetApiConflictChecker(BaseChecker):
     """
     General checker interface that is responsible for propagating checker interface methods
