@@ -12,7 +12,7 @@ class DefinitionLoaderPerAPIEndpoint(DefinitionLoader):
 
     def load_per_api_endpoint(self) -> Mapping[str, Sequence[TDefinition]]:
         rules: Sequence[TDefinition] = super().load()
-        rules_per_endpoint = SafeDict(default_value=list)
+        rules_per_endpoint = SafeDict[str, list](default_value=list)
         for rule in rules:
             # TODO: This makes an assumption about the format.
             # We should probably replace this with a tuple and resolve the

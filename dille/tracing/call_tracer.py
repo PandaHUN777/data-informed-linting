@@ -23,7 +23,7 @@ class NoSuchCallException(DilleException):
 class CallTracer:
     def __init__(self, data_tracer: DataTracer):
         self._data_tracer = data_tracer
-        self._call_trace = SafeDict(default_value=list)
+        self._call_trace = SafeDict[tuple, list](default_value=list)
         self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
         self._name_resolver = CallNameResolver(self._data_tracer)
 
