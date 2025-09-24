@@ -1,8 +1,10 @@
-from typing import TypeVar, Generic, List, Any, Dict, Callable
+from typing import TypeVar, Generic, List, Any, Dict, Callable, Optional, Type
 
 
 _KT = TypeVar("_KT")
 _VT = TypeVar("_VT")
+
+DefaultValue = Type[_VT] | Callable[..., _VT] | _VT
 
 
 class SafeDict(dict, Generic[_KT, _VT]):
@@ -15,10 +17,10 @@ class SafeDict(dict, Generic[_KT, _VT]):
 
     def __init__(
         self,
-        default_value,
-        default_value_constructor_args: "List[Any] | None" = None,
-        default_value_constructor_kwargs: "Dict[str, Any] | None" = None,
-        initial_mapping: "Dict[_KT, _VT] | None" = None,
+        default_value: DefaultValue,
+        default_value_constructor_args: Optional[List[Any]] = None,
+        default_value_constructor_kwargs: Optional[Dict[str, Any]] = None,
+        initial_mapping: Optional[Dict[_KT, _VT]] = None,
         delete_when_default: bool = False,
         *args,
         **kwargs,
@@ -41,66 +43,69 @@ class SafeDict(dict, Generic[_KT, _VT]):
         if initial_mapping is not None:
             super().__init__(initial_mapping)
 
-        self.__default_value: Any = default_value
-        self.__delete_when_default: bool = delete_when_default
+        self._default_value: Any = default_value
+        self._delete_when_default: bool = delete_when_default
 
         # Sets default constructor arguments.
-        self.__default_value_constructor_args: List[Any] = default_value_constructor_args or []
-        self.__default_value_constructor_kwargs: Dict[str, Any] = default_value_constructor_kwargs or {}
+        self._default_value_constructor_args: List[Any] = default_value_constructor_args or list()
+        self._default_value_constructor_kwargs: Dict[str, Any] = default_value_constructor_kwargs or dict()
 
         # Builds default value method.
-        self.__default_value_method: Callable = self.__build_default_value_method(self.__default_value)
+        self._default_value_method = self._build_default_value_method(self._default_value)
 
         super().__init__(*args, **kwargs)
 
         # Tests the default value method to ensure this is yielded.
         try:
-            self.__get_default_value()
+            self._get_default_value()
         except Exception as ex:
             raise ValueError("Default is invalid", ex)
 
-    def __build_default_value_method(self, default_value: "type | Callable | Any") -> Callable:
+    def _build_default_value_method(self, default_value: DefaultValue) -> Callable[..., _VT]:
         """Simple factory method for supported default value types."""
         if isinstance(default_value, type):
-            self.__delete_when_default = False
+            self._delete_when_default = False
             return _get_default_from_type
         elif isinstance(default_value, Callable):
             return _get_default_from_callable
         else:
             return _get_default_from_primitive
 
-    def __get_default_value(self) -> Any:
+    def _get_default_value(self) -> _VT:
         """Returns the default value."""
-        return self.__default_value_method(
-            self.__default_value,
-            *self.__default_value_constructor_args,
-            **self.__default_value_constructor_kwargs,
+        default = self._default_value_method(
+            self._default_value,
+            *self._default_value_constructor_args,
+            **self._default_value_constructor_kwargs,
         )
+        return default
 
-    def __getitem__(self, __key: _KT) -> None:
-        if __key not in self:
-            value = self.__get_default_value()
-            super().__setitem__(__key, value)
-        return super().__getitem__(__key)
+    def __getitem__(self, key: _KT) -> _VT:
+        if key not in self:
+            value = self._get_default_value()
+            super().__setitem__(key, value)
+        return super().__getitem__(key)
 
-    def __setitem__(self, __key: _KT, __value: _VT) -> None:
-        if self.__delete_when_default and __value == self.__default_value:
-            if __key in self:
-                super().__delitem__(__key)
+    def __setitem__(self, key: _KT, value: _VT) -> None:
+        if self._delete_when_default and value == self._default_value:
+            if key in self:
+                super().__delitem__(key)
         else:
-            super().__setitem__(__key, __value)
+            super().__setitem__(key, value)
 
 
-def _get_default_from_primitive(default: Any, *args, **kwargs) -> Any:
+def _get_default_from_primitive(default: _VT, *args, **kwargs) -> _VT:
     """Returns the value."""
     return default
 
 
-def _get_default_from_callable(default: Callable, *args, **kwargs) -> Any:
+def _get_default_from_callable(default: Callable[..., _VT], *args, **kwargs) -> _VT:
     """Calls the value."""
-    return default(*args, **kwargs)
+    value = default(*args, **kwargs)
+    return value
 
 
-def _get_default_from_type(default: type, *args, **kwargs) -> Any:
+def _get_default_from_type(default: Type[_VT], *args, **kwargs) -> _VT:
     """Creates new instance of the value."""
-    return default(*args, **kwargs)
+    value = default(*args, **kwargs)
+    return value

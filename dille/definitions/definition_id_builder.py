@@ -8,7 +8,7 @@ def _to_acr(word: str) -> str:
 
 class DefintionIDBuilder:
     def __init__(self, id_class: str = ""):
-        self._counters = SafeDict(default_value=1)
+        self._counters = SafeDict[str, int](default_value=1)
         self._id_class = id_class
 
     def build_definition_id(self, api: str) -> str:

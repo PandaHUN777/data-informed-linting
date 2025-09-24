@@ -112,7 +112,7 @@ class DefinitionLoader:
 
         self._id_to_definition_mapping = dict()
         self._inheriting_definitions = list()
-        self._definitions = SafeDict(default_value=list)
+        self._definitions = SafeDict[str, list](default_value=list)
 
     def load(self) -> Sequence[TDefinition]:
         try:
