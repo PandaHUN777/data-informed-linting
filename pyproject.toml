@@ -42,7 +42,7 @@ homepage = "https://github.com/wmeijer221/data-informed-linting"
 keywords = ["machine learning", "software engineering"]
 
 [tool.poetry.dependencies]
-python = "^3.10"                             # Compatible python versions must be declared here
+python = ">=3.10,<4.0"
 toml = "^0.10"
 pylint = { version = "~3.3.1" }
 astroid = { version = "~3.3.5" }
