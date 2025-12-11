@@ -42,17 +42,15 @@ homepage = "https://github.com/wmeijer221/data-informed-linting"
 keywords = ["machine learning", "software engineering"]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<4.0"
-toml = "^0.10"
-pylint = { version = "~3.3.1" }
-astroid = { version = "~3.3.5" }
-mypy = { version = "~0.931" }
-data-science-types = { version = "~0.2.23" }
-pyspark-stubs = { version = "~3.0.0.post3" }
-pandas = "^2.2.3"
-regex = "^2024.11.6"
-scipy = "^1.15.2"
-scikit-learn = "^1.7.0"
+python = ">=3.12,<4.0"
+scikit-learn = "1.7"
+toml = "^0.10.2"
+pylint = "^4.0.4"
+astroid = "^4.0.2"
+mypy = "^1.19.0"
+pandas = "^2.3.3"
+regex = "^2025.11.3"
+scipy = "^1.16.3"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^6.2.5"
