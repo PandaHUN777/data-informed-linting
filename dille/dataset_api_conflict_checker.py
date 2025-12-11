@@ -153,7 +153,10 @@ class DatasetApiConflictChecker(BaseChecker):
             logger.error(("Failed adding trace with exception", annassign_node, ex))
 
     def visit_call(self, call_node: astroid.Call) -> None:
-        self._evaluate_rules_on(call_node)
+        try:
+            self._evaluate_rules_on(call_node)
+        except Exception as ex:
+            logger.error(('Failed evaluating call node', call_node, ex))
         try:
             self._call_tracer.add_trace(call_node)
         except Exception as ex:

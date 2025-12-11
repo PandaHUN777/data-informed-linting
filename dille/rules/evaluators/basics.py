@@ -112,7 +112,7 @@ def require_shape(context: RuleEvaluationContext) -> bool:
         first_col = columns[0]
         length = context.property_helper.get_property_unsafe(var, "shape", first_col)
         shape = (length[0], len(columns))
-        shape = [ele for ele in shape if shape != 1]
+        shape = [ele for ele in shape if ele != 1]
         # TODO: Generalize `shape` to work for complete datasets, not just series.
         right_shape = len(shape) == expected_length
         if not right_shape:
