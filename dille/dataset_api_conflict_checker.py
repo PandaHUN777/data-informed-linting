@@ -1,6 +1,4 @@
-from dataclasses import dataclass
 import logging
-from pathlib import Path
 
 import astroid
 from pylint.checkers import BaseChecker
@@ -17,6 +15,7 @@ from dille.tracing.data_tracer import DataTracer
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
+from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -26,30 +25,6 @@ from dille.util.pylint_id_counter import PylintIDCounter
 logger = logging.getLogger(__name__)
 
 RULE_ID_FORMAT = "dille-{id}-{name}"
-
-
-@dataclass(frozen=True)
-class DatasetApiConflictCheckerConfig:
-    # TODO: This is currently not being used anywhere meaningful.
-    data_backend: str = "rapid_csv"
-
-    # Data storage
-    # TODO: This is currently not implemented
-    store_final_state: bool = False
-    data_state_storage_path: Path = Path(__file__).parent.parent.joinpath("data").joinpath("state_storage")
-
-    # Flag config
-    fail_rules_on_dille_exception: bool = False
-
-    # Resources.
-    precomputed_properties_path: Path | None = None
-    rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
-    guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
-
-    def __post_init__(self):
-        if self.data_backend == "precomputed":
-            assert self.precomputed_properties_path is not None
-        logger.info(self)
 
 
 # TODO: dil-experimentation implements a series of `ast.NodeTransformer`s, we should consider integrating this
@@ -82,7 +57,12 @@ class DatasetApiConflictChecker(BaseChecker):
         guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
         self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
 
-        self._property_helper = PropertyHelper(self._data_tracer, self._call_tracer, self._guarantee_evaluator)
+        self._property_helper = PropertyHelper(
+            data_tracer=self._data_tracer,
+            call_tracer=self._call_tracer,
+            guarantee_calculator=self._guarantee_evaluator,
+            config=self._config,
+        )
 
         # # TODO: Build the directory reader somewhere else and make it configurable.
         rule_reader = JsonDirectoryReader(
@@ -130,7 +110,7 @@ class DatasetApiConflictChecker(BaseChecker):
     #         self._data_context, self._config.data_state_storage_path)
     #     logger.info(f"Stored final data state at '{store_path}'")
 
-    def visit_assign(self, assign_node: astroid.Assign) -> None:
+    def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
         for target in assign_node.targets:
             try:
                 _ = self._data_tracer.add_trace(target)
@@ -142,7 +122,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed finding trace with exception", assign_node, ex))
 
-    def visit_annassign(self, annassign_node: astroid.AnnAssign) -> None:
+    def visit_annassign(self, annassign_node: astroid.nodes.AnnAssign) -> None:
         try:
             self._data_tracer.add_trace(annassign_node.target)
         except Exception as ex:
@@ -152,17 +132,17 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", annassign_node, ex))
 
-    def visit_call(self, call_node: astroid.Call) -> None:
+    def visit_call(self, call_node: astroid.nodes.Call) -> None:
         try:
             self._evaluate_rules_on(call_node)
         except Exception as ex:
-            logger.error(('Failed evaluating call node', call_node, ex))
+            logger.error(("Failed evaluating call node", call_node, ex))
         try:
             self._call_tracer.add_trace(call_node)
         except Exception as ex:
             logger.error(("Failed adding trace with exception", call_node, ex))
 
-    def visit_subscript(self, subscript_node: astroid.Subscript) -> None:
+    def visit_subscript(self, subscript_node: astroid.nodes.Subscript) -> None:
         obj = subscript_node.value
         try:
             parent_trace = self._data_tracer.get_trace(obj)
@@ -171,9 +151,9 @@ class DatasetApiConflictChecker(BaseChecker):
             return
         if parent_trace is None:
             return
-        if isinstance(subscript_node.slice, astroid.Const):
+        if isinstance(subscript_node.slice, astroid.nodes.Const):
             cols = [subscript_node.slice]
-        elif isinstance(subscript_node.slice, astroid.List):
+        elif isinstance(subscript_node.slice, astroid.nodes.List):
             cols = subscript_node.slice.elts
         else:
             # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
@@ -184,18 +164,18 @@ class DatasetApiConflictChecker(BaseChecker):
         base_key = resolve_named_object(subscript_node.value)
         base_node = self._data_tracer.get_trace(subscript_node.value)._node
         for col in cols:
-            if not isinstance(col, astroid.Const):
+            if not isinstance(col, astroid.nodes.Const):
                 continue
             col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
             key = (*base_key, col_name)
             self._data_tracer.add_trace_from_key(key, base_node)
 
-    def _evaluate_rules_on(self, call_node: astroid.Call):
+    def _evaluate_rules_on(self, call_node: astroid.nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
         for rule in failed_rules:
             self._report_failed_contract(call_node, rule)
 
-    def _report_failed_contract(self, call_node: astroid.Call, failed_rule: Rule) -> None:
+    def _report_failed_contract(self, call_node: astroid.nodes.Call, failed_rule: Rule) -> None:
         # TODO: specify confidence level somehow. This is likely
         # rule-dependent, so likely should be propagated to the
         # specific functions.

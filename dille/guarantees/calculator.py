@@ -13,6 +13,8 @@ from dille.astroid.call_name_resolver import CallNameResolver
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_exception import DilleException
+from dille.config_loading import DatasetApiConflictCheckerConfig
+
 
 if TYPE_CHECKING:
     # NOTE: Importing like this is necessary as we have a cyclic
@@ -28,11 +30,12 @@ class GuaranteeCalculationException(DilleException):
 
 @dataclass
 class GuaranteeRequest:
-    call_node: astroid.Call
+    call_node: astroid.nodes.Call
     property_helper: "PropertyHelper"
     property_name: str
     output_idx: Optional[int]
     target_column: Optional[str]
+    config: DatasetApiConflictCheckerConfig
 
     def __str__(self):
         out = (
@@ -101,16 +104,17 @@ class GuaranteeCalculator:
         calculate: GuaranteeCalculator.CalcMethod = import_object(guarantee.calculator)
         kwargs = extract_call_arguments_from_call(request.call_node, self._data_tracer)
         context = GuaranteeCalculationContext(
-            request.call_node,
-            request.property_helper,
-            request.property_name,
-            request.output_idx,
-            request.target_column,
-            self._call_tracer,
-            self._data_tracer,
-            guarantee,
-            kwargs,
-            self._name_resolver,
+            call_node=request.call_node,
+            property_helper=request.property_helper,
+            property_name=request.property_name,
+            output_idx=request.output_idx,
+            target_column=request.target_column,
+            config=request.config,
+            call_tracer=self._call_tracer,
+            data_tracer=self._data_tracer,
+            guarantee=guarantee,
+            kwargs=kwargs,
+            name_resolver=self._name_resolver,
         )
         try:
             prop = calculate(context)

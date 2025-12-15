@@ -40,26 +40,26 @@ class CallNameResolver:
     def __init__(self, data_tracer: DataTracer, use_cache: bool = True):
         assert data_tracer is not None, "data_tracer cannot be none"
         self._data_tracer = data_tracer
-        self._imports: Mapping[str, Sequence[astroid.Import]] | None = None
+        self._imports: Mapping[str, Sequence[astroid.nodes.Import]] | None = None
         self.resolve = self._resolve_cached if use_cache else self._resolve
 
-    def resolve(self, call: astroid.Call):
+    def resolve(self, call: astroid.nodes.Call):
         raise Exception("This method must be overwritten in `__init__`")
 
     @cache
-    def _resolve_cached(self, call: astroid.Call):
+    def _resolve_cached(self, call: astroid.nodes.Call):
         res = self._resolve(call)
         return res
 
-    def _resolve(self, call: astroid.Call):
-        assert isinstance(call.func, (astroid.Attribute, astroid.Name)), "failed sanity check"
+    def _resolve(self, call: astroid.nodes.Call):
+        assert isinstance(call.func, (astroid.nodes.Attribute, astroid.nodes.Name)), "failed sanity check"
         func = call.func
         name = self._get_import_name_of_name(func)
         name = map_to_public_alias(name)
         return name
 
-    def _get_import_name_of_name(self, named: astroid.Attribute | astroid.Name) -> str:
-        assert isinstance(named, (astroid.Name, astroid.Attribute)), "failed sanity check"
+    def _get_import_name_of_name(self, named: astroid.nodes.Attribute | astroid.nodes.Name) -> str:
+        assert isinstance(named, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
         module_parts = self._resolve_attribute_name(named)
         latest_import = self._get_latest_import(module_parts, named)
         latest_assigned_value = self._get_latest_assigned_value(module_parts, named)
@@ -81,29 +81,29 @@ class CallNameResolver:
             module_name = ".".join((module_name, *module_parts[1:]))
             return module_name
 
-    def _resolve_from_latest_assign_value(self, latest_assign_value: astroid.NodeNG):
-        if isinstance(latest_assign_value, astroid.Call):
+    def _resolve_from_latest_assign_value(self, latest_assign_value: astroid.nodes.NodeNG):
+        if isinstance(latest_assign_value, astroid.nodes.Call):
             name = self.resolve(latest_assign_value)
             name = self._identify_return_type(name)
             return name
-        elif isinstance(latest_assign_value, (astroid.Name, astroid.Attribute)):
+        elif isinstance(latest_assign_value, (astroid.nodes.Name, astroid.nodes.Attribute)):
             name = self._get_import_name_of_name(latest_assign_value)
             return name
-        elif isinstance(latest_assign_value, astroid.Subscript):
+        elif isinstance(latest_assign_value, astroid.nodes.Subscript):
             name = self._identify_subscript_return_type(latest_assign_value)
             return name
         else:
             raise DilleNotImplementedError("Resolve from latest assign value for type", latest_assign_value)
 
-    def _resolve_attribute_name(self, attribute: astroid.Attribute) -> str:
+    def _resolve_attribute_name(self, attribute: astroid.nodes.Attribute) -> str:
         parts = list()
         current = attribute
-        while isinstance(current, astroid.Attribute):
+        while isinstance(current, astroid.nodes.Attribute):
             parts.append(current.attrname)
             current = current.expr
         # NOTE: We can make this assumption because the code is preprocessed such that
         # the root of an attribute chain is always a name.
-        assert isinstance(current, astroid.Name), "failed sanity check"
+        assert isinstance(current, astroid.nodes.Name), "failed sanity check"
         parts.append(current.name)
         parts.reverse()
         return parts
@@ -127,22 +127,22 @@ class CallNameResolver:
         if trace is not None:
             properties = trace.get_properties_at(call)
             name = properties.get_node()
-            assert isinstance(name, (astroid.Name, astroid.AssignName)), "failed sanity check"
-            assert isinstance(name.parent, astroid.Assign), "failed sanity check"
+            assert isinstance(name, (astroid.nodes.Name, astroid.nodes.AssignName)), "failed sanity check"
+            assert isinstance(name.parent, astroid.nodes.Assign), "failed sanity check"
             value = name.parent.value
         return value
 
-    def _extract_imports_from_module(self, call: astroid.Call):
+    def _extract_imports_from_module(self, call: astroid.nodes.Call):
         if self._imports is not None:
             return
         current = call
-        while not isinstance(current, astroid.Module):
+        while not isinstance(current, astroid.nodes.Module):
             current = current.parent
-        assert isinstance(current, astroid.Module), "failed sanity check"
+        assert isinstance(current, astroid.nodes.Module), "failed sanity check"
         imports = dict()
         for ele in current.body:
             # NOTE: we can limit this to imports as all scripts are preprocessed.
-            if not isinstance(ele, astroid.Import):
+            if not isinstance(ele, astroid.nodes.Import):
                 continue
             for name in ele.names:
                 import_name = name[0]
@@ -217,10 +217,10 @@ class CallNameResolver:
         return_type = return_types[0]
         return return_type
 
-    def _identify_subscript_return_type(self, subscript: astroid.Subscript):
+    def _identify_subscript_return_type(self, subscript: astroid.nodes.Subscript):
         # NOTE: We can assume a subscript is always directly applied to an attribute or a named object,
         # as we preprocess the code.
-        assert isinstance(subscript.value, (astroid.Name, astroid.Attribute)), "failed sanity check"
+        assert isinstance(subscript.value, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
         subscript_value_name = self._get_import_name_of_name(subscript.value)
         subscript_name = subscript_value_name + "." + "__getitem__"
         try:

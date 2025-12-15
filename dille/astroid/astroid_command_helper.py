@@ -13,21 +13,21 @@ class AstroidCommandHelper(CommandHelper):
     def __init__(self, subject, command_prefix):
         super().__init__(subject, command_prefix, self._astroid_object_to_key, pass_key_to_command=True)
 
-    def safe_call(self, node: astroid.NodeNG, **kwargs):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
+    def safe_call(self, node: astroid.nodes.NodeNG, **kwargs):
+        assert isinstance(node, astroid.nodes.NodeNG), f"Object {node} is not an astroid object"
         return super().safe_call(node, **kwargs)
 
-    def call(self, node: astroid.NodeNG, **kwargs):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
+    def call(self, node: astroid.nodes.NodeNG, **kwargs):
+        assert isinstance(node, astroid.nodes.NodeNG), f"Object {node} is not an astroid object"
         return super().call(node, **kwargs)
 
-    def get_command(self, node: astroid.NodeNG):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
+    def get_command(self, node: astroid.nodes.NodeNG):
+        assert isinstance(node, astroid.nodes.NodeNG), f"Object {node} is not an astroid object"
         return super().get_command(node)
 
-    def _astroid_object_to_key(self, node: astroid.NodeNG):
+    def _astroid_object_to_key(self, node: astroid.nodes.NodeNG):
         # TODO: Use CamelCase such that it's consistent with `NodeVisitor` and `ASTWalker`
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
+        assert isinstance(node, astroid.nodes.NodeNG), f"Object {node} is not an astroid object"
         clz = node.__class__.__name__.lower()
         method_key = f"{self._command_prefix}{clz}"
         return method_key

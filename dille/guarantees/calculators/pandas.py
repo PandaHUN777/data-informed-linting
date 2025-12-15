@@ -50,7 +50,7 @@ def calculate_hasna_property(context: GuaranteeCalculationContext) -> Any:
             raise DilleNotImplementedError("hasna with " + context.property_name, context)
 
 
-def _hasna_nunique(df_self: astroid.NodeNG, nunique: int, context: GuaranteeCalculationContext) -> int:
+def _hasna_nunique(df_self: astroid.nodes.NodeNG, nunique: int, context: GuaranteeCalculationContext) -> int:
     val = context.kwargs.get_const("value")
     value_counts = context.property_helper.get_property_unsafe(df_self, "value_counts", context.target_column)
     if val not in value_counts:
@@ -58,7 +58,9 @@ def _hasna_nunique(df_self: astroid.NodeNG, nunique: int, context: GuaranteeCalc
     return nunique
 
 
-def _hasna_value_counts(df_self: astroid.NodeNG, value_counts: Mapping, context: GuaranteeCalculationContext) -> int:
+def _hasna_value_counts(
+    df_self: astroid.nodes.NodeNG, value_counts: Mapping, context: GuaranteeCalculationContext
+) -> int:
     val = context.kwargs.get_const("value")
     shape = context.property_helper.get_property_unsafe(df_self, "shape", context.target_column)
     not_na = sum(value_counts)
@@ -70,7 +72,7 @@ def _hasna_value_counts(df_self: astroid.NodeNG, value_counts: Mapping, context:
     return value_counts
 
 
-def _hasna_l2_norm(df_self: astroid.NodeNG, l2_norm: float, context: GuaranteeCalculationContext) -> float:
+def _hasna_l2_norm(df_self: astroid.nodes.NodeNG, l2_norm: float, context: GuaranteeCalculationContext) -> float:
     val = context.kwargs.get_const("value")
     value_counts = context.property_helper.get_property_unsafe(df_self, "value_counts", context.target_column)
     not_na = sum(value_counts)
@@ -78,13 +80,13 @@ def _hasna_l2_norm(df_self: astroid.NodeNG, l2_norm: float, context: GuaranteeCa
     return new_l2_norm
 
 
-def _hasna_min(_: astroid.NodeNG, mn: Number, context: GuaranteeCalculationContext) -> Number:
+def _hasna_min(_: astroid.nodes.NodeNG, mn: Number, context: GuaranteeCalculationContext) -> Number:
     val = context.kwargs.get_const("value")
     new_min = min(val, mn)
     return new_min
 
 
-def _hasna_max(_: astroid.NodeNG, mx: Number, context: GuaranteeCalculationContext) -> Number:
+def _hasna_max(_: astroid.nodes.NodeNG, mx: Number, context: GuaranteeCalculationContext) -> Number:
     val = context.kwargs.get_const("value")
     new_min = max(val, mx)
     return new_min

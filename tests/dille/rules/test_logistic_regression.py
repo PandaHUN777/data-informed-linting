@@ -21,7 +21,7 @@ class TestSklearnLogisticRegression(pylint.testutils.CheckerTestCase):
         ast = load_data_based_script_as_ast("simple_logit", ["spearman_correlated_data"])
         self.walk(ast)
 
-        fit_node: astroid.Call = ast.body[9].value
+        fit_node: astroid.nodes.Call = ast.body[9].value
         expected_msg_corr = RegexMessageTest(
             msg_id_pattern=NO_HIGH_CORRELATION_NAME,
             node=fit_node,

@@ -15,18 +15,18 @@ logger = logging.getLogger(__name__)
 
 
 class DataTrace:
-    def __init__(self, node: astroid.NodeNG):
+    def __init__(self, node: astroid.nodes.NodeNG):
         self._node = node
         self._trace = dict()
 
-    def add_timestamp(self, node: astroid.NodeNG):
+    def add_timestamp(self, node: astroid.nodes.NodeNG):
         timestamp = get_timestamp_from(node)
         if timestamp in self._trace:
             raise ValueError(f"Duplicate timestamp {timestamp}.")
         self._trace[timestamp] = PropertyContainer(node)
 
-    def get_properties_at(self, node: astroid.NodeNG) -> PropertyContainer:
-        if isinstance(node, astroid.AssignName):
+    def get_properties_at(self, node: astroid.nodes.NodeNG) -> PropertyContainer:
+        if isinstance(node, astroid.nodes.AssignName):
             e = 1
         else:
             e = 0
@@ -42,7 +42,7 @@ class DataTrace:
         trace = self._trace[last_t]
         return trace
 
-    def get_node(self) -> astroid.NodeNG:
+    def get_node(self) -> astroid.nodes.NodeNG:
         return self._node
 
 
@@ -52,7 +52,9 @@ class DataTracer:
         self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
         self._get_trace = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
 
-    def add_trace_from_key(self, key: str | Tuple[str], node: astroid.NodeNG, overwrite: bool = False) -> DataTrace:
+    def add_trace_from_key(
+        self, key: str | Tuple[str], node: astroid.nodes.NodeNG, overwrite: bool = False
+    ) -> DataTrace:
         if isinstance(key, str):
             key = (key,)
         if key in self._data and not overwrite:
@@ -61,7 +63,7 @@ class DataTracer:
         self._data[key] = trace
         return trace
 
-    def _add_trace_for_name(self, name_node: astroid.Name):
+    def _add_trace_for_name(self, name_node: astroid.nodes.Name):
         # NOTE: We assume there's only one. i.e., we ignore `del` clauses for now.
         _name = name_node.name
         if _name in self._data:
@@ -70,17 +72,17 @@ class DataTracer:
         self._add_properties_at(name_node)
         return trace
 
-    def _add_trace_for_assignname(self, assign_name_node: astroid.AssignName) -> DataTrace:
+    def _add_trace_for_assignname(self, assign_name_node: astroid.nodes.AssignName) -> DataTrace:
         trace = self._add_trace_for_name(assign_name_node)
         return trace
 
-    def _add_trace_for_subscript(self, subscript_node: astroid.Subscript) -> DataTrace:
+    def _add_trace_for_subscript(self, subscript_node: astroid.nodes.Subscript) -> DataTrace:
         key = resolve_named_object(subscript_node)
         trace = self.add_trace_from_key(key, subscript_node)
         self._add_properties_at(subscript_node)
         return trace
 
-    def _add_trace_for_tuple(self, tuple: astroid.Tuple):
+    def _add_trace_for_tuple(self, tuple: astroid.nodes.Tuple):
         traces = list()
         for ele in tuple.elts:
             res = self._add_trace.call(ele)
@@ -88,27 +90,27 @@ class DataTracer:
         return traces
 
     def add_trace(
-        self, target_node: astroid.Name | astroid.AssignName | astroid.Subscript | astroid.Tuple
+        self, target_node: astroid.nodes.Name | astroid.nodes.AssignName | astroid.nodes.Subscript | astroid.nodes.Tuple
     ) -> DataTrace | None:
         trace = self._add_trace.call(target_node)
         return trace
 
-    def _get_trace_of_name(self, name: astroid.Name) -> DataTrace:
+    def _get_trace_of_name(self, name: astroid.nodes.Name) -> DataTrace:
         name = name.name
         key = (name,)
         trace = self._data[key]
         return trace
 
-    def _get_trace_of_assignname(self, assign_name: astroid.AssignName):
+    def _get_trace_of_assignname(self, assign_name: astroid.nodes.AssignName):
         trace = self._get_trace_of_name(assign_name)
         return trace
 
-    def _get_trace_of_subscript(self, subscript: astroid.Subscript) -> DataTrace | Mapping[Tuple[str], DataTrace]:
-        if isinstance(subscript.slice, astroid.Const):
+    def _get_trace_of_subscript(self, subscript: astroid.nodes.Subscript) -> DataTrace | Mapping[Tuple[str], DataTrace]:
+        if isinstance(subscript.slice, astroid.nodes.Const):
             key = resolve_named_object(subscript)
             trace = self._data[key]
-        elif isinstance(subscript.slice, astroid.List):
-            assert all(isinstance(ele, astroid.Const) for ele in subscript.slice.elts)
+        elif isinstance(subscript.slice, astroid.nodes.List):
+            assert all(isinstance(ele, astroid.nodes.Const) for ele in subscript.slice.elts)
             base_key = resolve_named_object(subscript.value)
             keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
             trace = {key: self._data[key] for key in keys}
@@ -116,7 +118,7 @@ class DataTracer:
             raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
 
-    def get_trace(self, node: astroid.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
+    def get_trace(self, node: astroid.nodes.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
         trace = self._get_trace.call(node)
         return trace
 
@@ -128,6 +130,6 @@ class DataTracer:
         trace = self._data[key]
         return trace
 
-    def _add_properties_at(self, node: astroid.NodeNG):
+    def _add_properties_at(self, node: astroid.nodes.NodeNG):
         trace: DataTrace = self._get_trace.call(node)
         trace.add_timestamp(node)

@@ -73,7 +73,7 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext) -> bool:
     return is_between
 
 
-def _has_expected_parameters(call_node: astroid.Call, context: RuleEvaluationContext) -> bool:
+def _has_expected_parameters(call_node: astroid.nodes.Call, context: RuleEvaluationContext) -> bool:
     expected_hyperparameters = context.rule.get_variable("expected_hyperparameters")
     kwargs = extract_call_arguments_from_call(call_node, context.data_tracer)
     assert isinstance(expected_hyperparameters, Mapping), "expected_hyperparameters in `variables` is not a mapping."
@@ -93,7 +93,7 @@ def _has_expected_parameters(call_node: astroid.Call, context: RuleEvaluationCon
 
 @dataframe_rule()
 def property_less_than_constructor_hyperparameter(
-    context: RuleEvaluationContext, target: astroid.NodeNG, column: str
+    context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str
 ) -> bool:
     constr_call = context.call_tracer.get_constructor_of(context.call_node)
     constr_kwargs = extract_call_arguments_from_call(constr_call, context.data_tracer)
@@ -112,7 +112,7 @@ def property_less_than_constructor_hyperparameter(
 
 @dataframe_rule()
 def property_greater_than_constructor_hyperparameter(
-    context: RuleEvaluationContext, target: astroid.NodeNG, column: str
+    context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str
 ) -> bool:
     # TODO: Replace these methods with operators, like we're doing in `_evaluate_comparison` for the prerequisites.
     constr_call = context.call_tracer.get_constructor_of(context.call_node)
