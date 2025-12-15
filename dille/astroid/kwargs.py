@@ -36,7 +36,7 @@ class Kwargs:
             kwarg = kwarg.value
         return kwarg
 
-    def get(self, key: str) -> astroid.NodeNG | Sequence[astroid.NodeNG]:
+    def get(self, key: str) -> astroid.nodes.NodeNG | Sequence[astroid.nodes.NodeNG]:
         assert isinstance(key, str), "Passed key must be a string"
         kwarg = self._get_kwarg_as_value(key)
         assert is_astroid_kwarg_entry(kwarg), "Returned value is not an astroid object."
@@ -47,7 +47,7 @@ class Kwargs:
         kwarg = self._get_kwarg_as_value(key)
         if kwarg is None:
             return kwarg
-        elif isinstance(kwarg, astroid.Const):
+        elif isinstance(kwarg, astroid.nodes.Const):
             return kwarg.value
         elif is_astroid_kwarg_entry(kwarg):
             # NOTE: ConstantHelper.get_const is dependent on this specific exception.
@@ -66,15 +66,15 @@ class Kwargs:
 
 
 def is_astroid_kwarg_entry(val):
-    _is_astroid_kwarg_entry = isinstance(val, astroid.NodeNG) or (
-        isinstance(val, Sequence) and all(isinstance(ele, astroid.NodeNG) for ele in val)
+    _is_astroid_kwarg_entry = isinstance(val, astroid.nodes.NodeNG) or (
+        isinstance(val, Sequence) and all(isinstance(ele, astroid.nodes.NodeNG) for ele in val)
     )
     return _is_astroid_kwarg_entry
 
 
 # TODO: wrap this in a builder class and separate the different stages into separate methods.
 def extract_call_arguments(  # noqa: C901
-    call_node: astroid.Call, interface: FunctionInterface, set_defaults: bool
+    call_node: astroid.nodes.Call, interface: FunctionInterface, set_defaults: bool
 ) -> Kwargs:
     result = dict()
 
@@ -107,7 +107,7 @@ def extract_call_arguments(  # noqa: C901
     # Set `self` keyword if there is one.
     if interface.self is not None:
         int_self = call_node.func
-        if not isinstance(int_self, astroid.Attribute):
+        if not isinstance(int_self, astroid.nodes.Attribute):
             raise DilleNotImplementedError("Extract self argument type", int_self)
         int_self = int_self.expr
         result[interface.self] = Kwarg(int_self)

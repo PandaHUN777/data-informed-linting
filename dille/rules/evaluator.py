@@ -27,7 +27,7 @@ class RuleEvalState(Enum):
 @dataclass
 class RuleEvaluationContext:
     property_helper: PropertyHelper
-    call_node: astroid.Call
+    call_node: astroid.nodes.Call
     call_tracer: CallTracer
     data_tracer: DataTracer
     rule: Rule
@@ -59,7 +59,7 @@ class RuleEvaluator:
         self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
         self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
 
-    def evaluate_rules_for_call(self, call_node: astroid.Call) -> Sequence[Rule]:
+    def evaluate_rules_for_call(self, call_node: astroid.nodes.Call) -> Sequence[Rule]:
         try:
             func_id = self._name_resolver.resolve(call_node)
         except Exception as ex:
@@ -87,7 +87,7 @@ class RuleEvaluator:
             logger.info(f'Call to "{func_id}" violated {len(failed_rules)} rules')
         return failed_rules
 
-    def evaluate(self, node: astroid.Call, rule: Rule) -> RuleEvalState:
+    def evaluate(self, node: astroid.nodes.Call, rule: Rule) -> RuleEvalState:
         eval_method = import_object(rule.evaluator_function)
         kwargs = extract_call_arguments_from_call(node, self._data_tracer)
         context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)

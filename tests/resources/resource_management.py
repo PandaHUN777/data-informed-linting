@@ -198,7 +198,7 @@ def load_data_based_script(
     return formatted_script
 
 
-def load_data_based_script_as_ast(script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]) -> astroid.Module:
+def load_data_based_script_as_ast(script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]) -> astroid.nodes.Module:
     script = load_data_based_script(script_key, dataset_keys)
     body = astroid.parse(script)
     return body
@@ -206,7 +206,7 @@ def load_data_based_script_as_ast(script_key: str, dataset_keys: Sequence[str] |
 
 def load_data_based_script_as_ast_body(
     script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]
-) -> Sequence[astroid.NodeNG]:
+) -> Sequence[astroid.nodes.NodeNG]:
     """
     Load a script that references configurable dataset paths.
     Wrapper function of `load_data_based_script`.
@@ -243,7 +243,7 @@ def load_data_based_script_as_ast_body(
 
     Returns
     -------
-    astroid.NodeNG
+    astroid.nodes.NodeNG
         The body of the parsed script as an AST (Abstract Syntax Tree).
     """
     script = load_data_based_script(script_key, dataset_keys)

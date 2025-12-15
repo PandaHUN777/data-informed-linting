@@ -27,18 +27,18 @@ class CallTracer:
         self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
         self._name_resolver = CallNameResolver(self._data_tracer)
 
-    def _add_trace_for_call(self, call_node: astroid.Call):
+    def _add_trace_for_call(self, call_node: astroid.nodes.Call):
         obj_name = _get_name_from_call(call_node)
         key = (*obj_name[:-1],)
         self._call_trace[key].append(call_node)
 
-    def _add_trace_for_assign(self, assign_node: astroid.Assign):
+    def _add_trace_for_assign(self, assign_node: astroid.nodes.Assign):
         call_node = assign_node.value
-        if not isinstance(call_node, astroid.Call):
+        if not isinstance(call_node, astroid.nodes.Call):
             return
         for target in assign_node.targets:
 
-            if isinstance(target, astroid.Tuple):
+            if isinstance(target, astroid.nodes.Tuple):
                 real_targets = target.elts
             else:
                 real_targets = [target]
@@ -47,22 +47,22 @@ class CallTracer:
                 key = resolve_named_object(targ)
                 self._call_trace[key].append(call_node)
 
-    def _add_trace_for_annassign(self, ann_assign_node: astroid.AnnAssign):
+    def _add_trace_for_annassign(self, ann_assign_node: astroid.nodes.AnnAssign):
         self._add_trace_for_assign(ann_assign_node)
 
-    def add_trace(self, node: astroid.Call | astroid.Assign | astroid.AnnAssign):
+    def add_trace(self, node: astroid.nodes.Call | astroid.nodes.Assign | astroid.nodes.AnnAssign):
         trace = self._add_trace.call(node)
         return trace
 
-    def get_trace(self, call_node: astroid.Call) -> Sequence[astroid.NodeNG]:
+    def get_trace(self, call_node: astroid.nodes.Call) -> Sequence[astroid.nodes.NodeNG]:
         obj_name = _get_name_from_call(call_node)
         key = (*obj_name[:-1],)
         trace = self._call_trace[key]
         return trace
 
-    def get_constructor_of(self, call_node: astroid.Call) -> Optional[astroid.NodeNG]:
-        def _is_constructor_call(ele: astroid.Call):
-            if not isinstance(ele, astroid.Call):
+    def get_constructor_of(self, call_node: astroid.nodes.Call) -> Optional[astroid.nodes.NodeNG]:
+        def _is_constructor_call(ele: astroid.nodes.Call):
+            if not isinstance(ele, astroid.nodes.Call):
                 return False
             try:
                 inferred = ele.func.infer()
@@ -71,7 +71,7 @@ class CallTracer:
                 return False
             if inferred is None:
                 return False
-            is_constr = isinstance(inferred, astroid.ClassDef)
+            is_constr = isinstance(inferred, astroid.nodes.ClassDef)
             return is_constr
 
         if _is_constructor_call(call_node):
@@ -88,7 +88,7 @@ class CallTracer:
                 last_constr = ele
         return last_constr
 
-    def get_constructor_kwargs_of(self, call_node: astroid.Call) -> Optional[EnrichedKwargs]:
+    def get_constructor_kwargs_of(self, call_node: astroid.nodes.Call) -> Optional[EnrichedKwargs]:
         """
         Helper method that calls `get_constructor_of`
         and immediately extracts its kwargs.
@@ -100,8 +100,8 @@ class CallTracer:
         return kwargs
 
     def get_last_call_of_type(
-        self, call_node: astroid.Call, method_name: str | Sequence[str]
-    ) -> Optional[astroid.NodeNG]:
+        self, call_node: astroid.nodes.Call, method_name: str | Sequence[str]
+    ) -> Optional[astroid.nodes.NodeNG]:
         if isinstance(method_name, str):
             method_name = set((method_name,))
         else:
@@ -113,7 +113,7 @@ class CallTracer:
             ele_t = get_timestamp_from(ele)
             if ele_t >= final_t:
                 break
-            if not isinstance(ele, astroid.Call):
+            if not isinstance(ele, astroid.nodes.Call):
                 continue
             func_name = self._name_resolver.resolve(ele)
             if func_name in method_name:
@@ -123,7 +123,7 @@ class CallTracer:
         return last_constr
 
     def get_last_call_kwargs_of_type(
-        self, call_node: astroid.Call, method_name: str | Sequence[str]
+        self, call_node: astroid.nodes.Call, method_name: str | Sequence[str]
     ) -> Optional[EnrichedKwargs]:
         """
         Helper method that calls `get_last_call_of_type`
@@ -136,13 +136,13 @@ class CallTracer:
         return kwargs
 
 
-def _get_name_from_call(call_node: astroid.Call):
+def _get_name_from_call(call_node: astroid.nodes.Call):
     """Helper method to get the root of a call."""
     current = call_node.func
     obj_name = list()
     # NOTE: We can make this assumption because of how we preprocess the code.
-    assert isinstance(current, (astroid.Name, astroid.Attribute)), "failed sanity check"
-    while isinstance(current, astroid.Attribute):
+    assert isinstance(current, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
+    while isinstance(current, astroid.nodes.Attribute):
         obj_name.append(current.attrname)
         current = current.expr
     obj_name.append(current.name)
