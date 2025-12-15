@@ -8,7 +8,7 @@ from typing import Any
 from functools import cache
 import pandas
 
-from dille.data_loading.rapid_csv import get_loader_from_key
+from dille.data_loading.data_loader import get_loader_from_config
 from dille.exceptions.dille_exception import DilleException
 from dille.util.typing import is_standard_object
 from dille.util.serialization.object_proxy import ObjectProxy
@@ -50,12 +50,13 @@ def _get_shadow_dataset(context: GuaranteeCalculationContext):
     if hasattr(context.call_node, SHADOW_DS_KEY):
         shadow_dataset = getattr(context.call_node, SHADOW_DS_KEY)
     else:
-        func_id = context.name_resolver.resolve(context.call_node)
-        loader = get_loader_from_key(func_id)
+        loader = get_loader_from_config(context.config)
         try:
-            shadow_dataset: pandas.DataFrame = loader(context.kwargs)
+            shadow_dataset: pandas.DataFrame = loader(
+                context, context.kwargs)
         except Exception as ex:
-            raise ShadowPropertyException("Loading shadow dataset raised an exception", context, ex)
+            raise ShadowPropertyException(
+                "Loading shadow dataset raised an exception", context, ex)
         setattr(context.call_node, SHADOW_DS_KEY, shadow_dataset)
     return shadow_dataset
 
@@ -63,13 +64,15 @@ def _get_shadow_dataset(context: GuaranteeCalculationContext):
 def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> Any:
     calculators = _load_property_calculators()
     if context.property_name not in calculators:
-        raise ShadowPropertyException("Could not find property calculator", context)
+        raise ShadowPropertyException(
+            "Could not find property calculator", context)
     calculator = calculators[context.property_name]
     shadow_dataset = _get_shadow_dataset(context)
     try:
         prop = calculator(context, shadow_dataset)
     except Exception as ex:
-        raise ShadowPropertyException("Property calculation raised an exception", context, ex)
+        raise ShadowPropertyException(
+            "Property calculation raised an exception", context, ex)
     if not is_standard_object(prop) and not isinstance(prop, ObjectProxy):
         try:
             # NOTE Debugging tip: if it fails due to a recursion thing, just wrap
@@ -77,5 +80,6 @@ def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> An
             # `PandasDataFrameObjectProxy`. After that, idk.
             prop = ObjectProxy(obj=prop)
         except Exception as ex:
-            raise ShadowPropertyException("Wrapping property raised an exception", context, prop, ex)
+            raise ShadowPropertyException(
+                "Wrapping property raised an exception", context, prop, ex)
     return prop

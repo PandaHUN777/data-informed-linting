@@ -7,7 +7,7 @@ from scipy.stats import chisquare
 from dille.astroid.kwargs import extract_call_arguments
 from dille.astroid.function_interface import get_function_interface
 from dille.util.dynamic_imports import import_object
-from dille.data_loading.rapid_csv import pandas_read_csv
+from dille.data_loading.rapid_csv import PandasReadCSVLoader
 from dille.data_loading.sampling.rapid_csv_sampler import RapidCsvSampler
 
 from tests.resources.resource_management import (
@@ -40,11 +40,13 @@ class TestTestDatasetRead:
         func = import_object("pandas.read_csv")
         func_interface = get_function_interface(func)
         kwargs = extract_call_arguments(call, func_interface, True)
-        df = pandas_read_csv(kwargs)
+        sample_size = 385
+        csv_loader = PandasReadCSVLoader(sample_size)
+        df = csv_loader.pandas_read_csv(context=None, kwargs=kwargs)
         all_data_is_numeric = all(pd.api.types.is_numeric_dtype(t) for t in df.dtypes)
         assert all_data_is_numeric
         margin_of_error = 10
-        assert df.shape[0] >= 385 - margin_of_error
+        assert df.shape[0] >= sample_size - margin_of_error
         assert df.shape[1] == 100
 
     def test_read_csv_returned_distribution(self):
