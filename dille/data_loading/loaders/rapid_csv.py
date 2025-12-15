@@ -5,14 +5,14 @@ from io import StringIO
 import pandas as pd
 
 from dille.astroid.kwargs import Kwargs
-from dille.data_loading.sampling.rapid_csv_sampler import RapidCsvSampler
+from dille.data_loading.loaders.sampling.rapid_csv_sampler import RapidCsvSampler
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
 logger = logging.getLogger(__name__)
 
 
-class PandasReadCSVLoader:
+class PandasReadCSVSampledLoader:
     def __init__(self, sample_size: int):
         self._sample_size = sample_size
 
