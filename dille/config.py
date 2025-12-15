@@ -44,7 +44,8 @@ def initialize(preloaded_config: Mapping[str, Any] | None = None, config_path: s
     global _config
 
     if _config is not None:
-        raise AlreadyInitializedError("Trying to initialize dille for a second time.")
+        raise AlreadyInitializedError(
+            "Trying to initialize dille for a second time.")
 
     if preloaded_config is None:
         if config_path is None:
@@ -57,11 +58,21 @@ def initialize(preloaded_config: Mapping[str, Any] | None = None, config_path: s
     else:
         loaded_config = preloaded_config
 
-    config = deepcopy(_DEFAULT_CONFIG)
-    __overwrite_config(config, loaded_config)
+    config = build_config(loaded_config)
 
     _logger.info(f"{json.dumps(config)=}")
     _config = to_read_only_dict(config)
+
+
+def build_config(preloaded_config: dict | None = None):
+    """
+    Helper method that allows you to load the default
+    config and overwrite whatever fields you want.
+    """
+    config = deepcopy(_DEFAULT_CONFIG)
+    if preloaded_config is not None:
+        __overwrite_config(config, preloaded_config)
+    return config
 
 
 def load_config_from_file(path: Path) -> Mapping[str, Any]:
@@ -83,7 +94,8 @@ def load_config_from_file(path: Path) -> Mapping[str, Any]:
 
 def get_config() -> ReadOnlyDict[str, Any]:
     if _config is None:
-        raise RuntimeError("Trying to access dille configuration while it has not been loaded yet.")
+        raise RuntimeError(
+            "Trying to access dille configuration while it has not been loaded yet.")
     return _config
 
 
@@ -98,7 +110,8 @@ def __overwrite_config(target: Mapping, source: Mapping):
         if key not in target:
             raise KeyError(f"Key '{key}' is not a valid dille config setting.")
         if isinstance(value, Mapping) != isinstance(target[key], Mapping):
-            raise ValueError(f"Cannot load config {key} as source and target are not both dictionaries.")
+            raise ValueError(
+                f"Cannot load config {key} as source and target are not both dictionaries.")
         elif isinstance(value, Mapping) and isinstance(target[key], Mapping):
             __overwrite_config(target[key], value)
         else:
