@@ -15,11 +15,13 @@ _CONFIG_PATH_ENV_KEY = "DILLE_CONFIG"
 _DEFAULT_CONFIG_PATH = "./pyproject.toml"
 
 
-def load_config(preloaded_config: Mapping[str, Any] | None = None, config_path: str | None = None) -> DatasetApiConflictCheckerConfig:
+def load_config(
+    preloaded_config: Mapping[str, Any] | None = None, config_path: str | None = None
+) -> DatasetApiConflictCheckerConfig:
     """
     Builds a new config by using the preloaded_config if present. If it is not,
     we load a config from either the specified config_path, the config path specified
-    in the environment variables, or the default config path location. If none are 
+    in the environment variables, or the default config path location. If none are
     specified, we use default settings. Using these, we build a
     DatasetApiConflictCheckerConfig object.
     """

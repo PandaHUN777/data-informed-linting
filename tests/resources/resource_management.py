@@ -198,7 +198,9 @@ def load_data_based_script(
     return formatted_script
 
 
-def load_data_based_script_as_ast(script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]) -> astroid.nodes.Module:
+def load_data_based_script_as_ast(
+    script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]
+) -> astroid.nodes.Module:
     script = load_data_based_script(script_key, dataset_keys)
     body = astroid.parse(script)
     return body

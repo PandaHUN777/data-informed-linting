@@ -1,6 +1,5 @@
 import logging
 from pathlib import Path
-from io import StringIO
 
 import pandas as pd
 
@@ -17,12 +16,12 @@ class PandasReadCSVCompleteDatasetLoader:
 
         if context:
             func_id = context.name_resolver.resolve(context.call_node)
-            if func_id != 'pandas.read_csv':
-                raise NotImplementedError(
-                    "There is no RapidCSV implementation for anything other than pandas.read_csv")
+            if func_id != "pandas.read_csv":
+                raise NotImplementedError("There is no RapidCSV implementation for anything other than pandas.read_csv")
         else:
             logger.error(
-                "`PandasReadCSVLoader `is being used without `GuaranteeCalculationContext`; That should not happen.")
+                "`PandasReadCSVLoader `is being used without `GuaranteeCalculationContext`; That should not happen."
+            )
 
         kwargs = kwargs if kwargs else context.kwargs
         filepath = kwargs.get_const(key="filepath_or_buffer")

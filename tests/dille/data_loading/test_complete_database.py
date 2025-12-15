@@ -17,8 +17,7 @@ class TestCompleteDatabaseLoader:
     """Class which test hainIndexingPandasChecker."""
 
     def test_pandas_read_csv_returned_shape(self):
-        pycode = load_data_based_script(
-            "pd_load_data", ["numeric_uniform_dataset"])
+        pycode = load_data_based_script("pd_load_data", ["numeric_uniform_dataset"])
         tree = astroid.parse(pycode)
         call = tree.body[1].value
         func = import_object("pandas.read_csv")
@@ -26,8 +25,7 @@ class TestCompleteDatabaseLoader:
         kwargs = extract_call_arguments(call, func_interface, True)
         csv_loader = PandasReadCSVCompleteDatasetLoader()
         df = csv_loader.pandas_read_csv(context=None, kwargs=kwargs)
-        all_data_is_numeric = all(
-            pd.api.types.is_numeric_dtype(t) for t in df.dtypes)
+        all_data_is_numeric = all(pd.api.types.is_numeric_dtype(t) for t in df.dtypes)
         assert all_data_is_numeric
         assert df.shape[0] == 10000
         assert df.shape[1] == 100

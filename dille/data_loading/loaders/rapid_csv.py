@@ -21,12 +21,12 @@ class PandasReadCSVSampledLoader:
 
         if context:
             func_id = context.name_resolver.resolve(context.call_node)
-            if func_id != 'pandas.read_csv':
-                raise NotImplementedError(
-                    "There is no RapidCSV implementation for anything other than pandas.read_csv")
+            if func_id != "pandas.read_csv":
+                raise NotImplementedError("There is no RapidCSV implementation for anything other than pandas.read_csv")
         else:
             logger.error(
-                "`PandasReadCSVLoader `is being used without `GuaranteeCalculationContext`; That should not happen.")
+                "`PandasReadCSVLoader `is being used without `GuaranteeCalculationContext`; That should not happen."
+            )
 
         kwargs = kwargs if kwargs else context.kwargs
         filepath = kwargs.get_const(key="filepath_or_buffer")
@@ -36,8 +36,7 @@ class PandasReadCSVSampledLoader:
         estimated_rows = rapid_csv.get_estimated_rows()
         sample_size = self._sample_size
         if estimated_rows > sample_size:
-            sample = rapid_csv.sample_csv(
-                sample_size, parse_to_csv=False, sample_less_if_necessary=True)
+            sample = rapid_csv.sample_csv(sample_size, parse_to_csv=False, sample_less_if_necessary=True)
             # TODO: refactor this to something more efficient that doesn't join the string first.
             data = StringIO("\n".join(sample))
             df = pd.read_csv(data, header=0)
@@ -49,7 +48,6 @@ class PandasReadCSVSampledLoader:
             df = pd.read_csv(filepath)
 
         if len(df) != sample_size:
-            logger.warning(
-                f"The requested and received sample size are different ({sample_size} != {len(df)}).")
+            logger.warning(f"The requested and received sample size are different ({sample_size} != {len(df)}).")
 
         return df

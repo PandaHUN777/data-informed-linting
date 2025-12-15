@@ -58,7 +58,9 @@ def _hasna_nunique(df_self: astroid.nodes.NodeNG, nunique: int, context: Guarant
     return nunique
 
 
-def _hasna_value_counts(df_self: astroid.nodes.NodeNG, value_counts: Mapping, context: GuaranteeCalculationContext) -> int:
+def _hasna_value_counts(
+    df_self: astroid.nodes.NodeNG, value_counts: Mapping, context: GuaranteeCalculationContext
+) -> int:
     val = context.kwargs.get_const("value")
     shape = context.property_helper.get_property_unsafe(df_self, "shape", context.target_column)
     not_na = sum(value_counts)

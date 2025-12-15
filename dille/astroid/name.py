@@ -8,7 +8,13 @@ from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
 SUBSCRIPT_NAME_FORMAT = "[{}]"
 
-NameType = astroid.nodes.Subscript | astroid.nodes.Name | astroid.nodes.AssignName | astroid.nodes.AssignAttr | astroid.nodes.Attribute
+NameType = (
+    astroid.nodes.Subscript
+    | astroid.nodes.Name
+    | astroid.nodes.AssignName
+    | astroid.nodes.AssignAttr
+    | astroid.nodes.Attribute
+)
 
 
 def _get_named_object(node: NameType) -> Generator[str, None, None]:

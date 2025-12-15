@@ -18,22 +18,18 @@ class DatasetApiConflictCheckerConfig:
     # Data storage
     # TODO: This is currently not implemented
     store_final_state: bool = False
-    data_state_storage_path: Path = Path(
-        __file__).parent.parent.joinpath("data").joinpath("state_storage")
+    data_state_storage_path: Path = Path(__file__).parent.parent.joinpath("data").joinpath("state_storage")
 
     # Flag config
     fail_rules_on_dille_exception: bool = False
 
     # Resources.
     precomputed_properties_path: Path | None = None
-    rule_definition_path: Path = Path(__file__).parent.joinpath(
-        "rules").joinpath("definitions")
-    guarantee_definition_path: Path = Path(__file__).parent.joinpath(
-        "guarantees").joinpath("definitions")
+    rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
+    guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
 
     def __post_init__(self):
-        assert self.data_backend in {
-            'rapid_csv', 'precomputed', 'complete_dataset'}
+        assert self.data_backend in {"rapid_csv", "precomputed", "complete_dataset"}
         if self.data_backend == "precomputed":
             assert self.precomputed_properties_path is not None
         assert self.sample_size is None or self.sample_size > 0, "If sample size is set, it must be > 0"

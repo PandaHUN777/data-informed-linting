@@ -8,8 +8,10 @@ from dille.data_loading.loaders.rapid_csv import PandasReadCSVSampledLoader
 from dille.data_loading.loaders.complete_dataset import PandasReadCSVCompleteDatasetLoader
 
 
-def get_loader_from_config(config: DatasetApiConflictCheckerConfig) -> Callable[[GuaranteeCalculationContext], pd.DataFrame]:
-    match(config.data_backend):
+def get_loader_from_config(
+    config: DatasetApiConflictCheckerConfig,
+) -> Callable[[GuaranteeCalculationContext], pd.DataFrame]:
+    match (config.data_backend):
         case "rapid_csv":
             loader = PandasReadCSVSampledLoader(config.sample_size)
             return loader.pandas_read_csv
@@ -20,5 +22,4 @@ def get_loader_from_config(config: DatasetApiConflictCheckerConfig) -> Callable[
             loader = PandasReadCSVCompleteDatasetLoader()
             return loader.pandas_read_csv
         case _:
-            raise NotImplementedError(
-                f"Could not find data backend for {config.data_backend}")
+            raise NotImplementedError(f"Could not find data backend for {config.data_backend}")

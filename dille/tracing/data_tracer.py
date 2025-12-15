@@ -52,7 +52,9 @@ class DataTracer:
         self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
         self._get_trace = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
 
-    def add_trace_from_key(self, key: str | Tuple[str], node: astroid.nodes.NodeNG, overwrite: bool = False) -> DataTrace:
+    def add_trace_from_key(
+        self, key: str | Tuple[str], node: astroid.nodes.NodeNG, overwrite: bool = False
+    ) -> DataTrace:
         if isinstance(key, str):
             key = (key,)
         if key in self._data and not overwrite:
