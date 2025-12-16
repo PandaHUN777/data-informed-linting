@@ -9,6 +9,8 @@ from dille.definitions.prerequisites.parameter_prerequisite import (
 )
 
 
+from dille.exceptions.dille_exception import DilleException
+
 @dataclass(frozen=True, kw_only=True)
 class Guarantee(Definition, ConstructorParameterPrerequisite, CallParameterPrerequisite):
     applies_to: Sequence[str]
@@ -18,8 +20,10 @@ class Guarantee(Definition, ConstructorParameterPrerequisite, CallParameterPrere
     description: Optional[str] = None
 
     def __post_init__(self):
-        assert not (self.calculator is None and self.value is None), "Must define either calculator or value"
-        assert self.calculator is None or self.value is None, "Cannot define both value and calculator"
+        if self.calculator is None and self.value is None:
+            raise DilleException("Must define either calculator or value")
+        if self.calculator is not None and self.value is not None:
+            raise DilleException("Cannot define both value and calculator")
 
     def __str__(self):
         return f"{self.get_full_endpoint()} ({self.id}): {self.calculator or self.value}"

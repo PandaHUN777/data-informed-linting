@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from dille.exceptions.dille_exception import DilleException
+
 
 @dataclass(frozen=True, kw_only=True)
 class CallParameterPrerequisite:
@@ -17,10 +19,14 @@ class CallParameterPrerequisite:
     without_call_parameter: Optional[dict[str, Any]] = None
 
     def __post_init__(self):
-        assert self.with_set_call_parameter is None or isinstance(self.with_set_call_parameter, list)
-        assert self.without_set_call_parameter is None or isinstance(self.without_set_call_parameter, list)
-        assert self.with_call_parameter is None or isinstance(self.with_call_parameter, dict)
-        assert self.without_call_parameter is None or isinstance(self.without_call_parameter, dict)
+        if self.with_set_call_parameter is not None and not isinstance(self.with_set_call_parameter, list):
+            raise DilleException("with_set_call_parameter must be None or a list")
+        if self.without_set_call_parameter is not None and not isinstance(self.without_set_call_parameter, list):
+            raise DilleException("without_set_call_parameter must be None or a list")
+        if self.with_call_parameter is not None and not isinstance(self.with_call_parameter, dict):
+            raise DilleException("with_call_parameter must be None or a dict")
+        if self.without_call_parameter is not None and not isinstance(self.without_call_parameter, dict):
+            raise DilleException("without_call_parameter must be None or a dict")
         if hasattr(super(), "__post_init__"):
             super().__post_init__()
 
@@ -40,11 +46,13 @@ class ConstructorParameterPrerequisite:
     without_constructor_parameter: Optional[dict[str, Any]] = None
 
     def __post_init__(self):
-        assert self.with_set_constructor_parameter is None or isinstance(self.with_set_constructor_parameter, list)
-        assert self.without_set_constructor_parameter is None or isinstance(
-            self.without_set_constructor_parameter, list
-        )
-        assert self.with_constructor_parameter is None or isinstance(self.with_constructor_parameter, dict)
-        assert self.without_constructor_parameter is None or isinstance(self.without_constructor_parameter, dict)
+        if self.with_set_constructor_parameter is not None and not isinstance(self.with_set_constructor_parameter, list):
+            raise DilleException("with_set_constructor_parameter must be None or a list")
+        if self.without_set_constructor_parameter is not None and not isinstance(self.without_set_constructor_parameter, list):
+            raise DilleException("without_set_constructor_parameter must be None or a list")
+        if self.with_constructor_parameter is not None and not isinstance(self.with_constructor_parameter, dict):
+            raise DilleException("with_constructor_parameter must be None or a dict")
+        if self.without_constructor_parameter is not None and not isinstance(self.without_constructor_parameter, dict):
+            raise DilleException("without_constructor_parameter must be None or a dict")
         if hasattr(super(), "__post_init__"):
             super().__post_init__()

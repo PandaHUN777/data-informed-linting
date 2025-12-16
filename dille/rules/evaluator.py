@@ -34,12 +34,19 @@ class RuleEvaluationContext:
     kwargs: EnrichedKwargs
 
     def __post_init__(self):
-        assert self.property_helper is not None
-        assert self.call_node is not None
-        assert self.call_tracer is not None
-        assert self.data_tracer is not None
-        assert self.rule is not None
-        assert self.kwargs is not None
+
+        if self.property_helper is None:
+            raise DilleException("property_helper cannot be None")
+        if self.call_node is None:
+            raise DilleException("call_node cannot be None")
+        if self.call_tracer is None:
+            raise DilleException("call_tracer cannot be None")
+        if self.data_tracer is None:
+            raise DilleException("data_tracer cannot be None")
+        if self.rule is None:
+            raise DilleException("rule cannot be None")
+        if self.kwargs is None:
+            raise DilleException("kwargs cannot be None")
 
 
 class RuleEvaluator:

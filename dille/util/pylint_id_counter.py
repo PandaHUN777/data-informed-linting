@@ -3,12 +3,14 @@ _VALID_NUMBER_RANGE = (0, 9999)
 _FILL_LENGTH = 4
 
 
+from dille.exceptions.dille_exception import DilleException
+
 class PylintIDCounter:
     def __init__(self, id_type: str, id_number: int = 0):
-        assert id_type in _VALID_ID_TYPES, f"ID type '{id_type}' is invalid"
-        assert (
-            id_number >= _VALID_NUMBER_RANGE[0] and id_number <= _VALID_NUMBER_RANGE[1]
-        ), f"ID starting number {id_number} is invalid"
+        if id_type not in _VALID_ID_TYPES:
+            raise DilleException(f"ID type '{id_type}' is invalid")
+        if id_number < _VALID_NUMBER_RANGE[0] or id_number > _VALID_NUMBER_RANGE[1]:
+            raise DilleException(f"ID starting number {id_number} is invalid")
         self._id_type = id_type
         self._id_number = id_number
 

@@ -6,6 +6,7 @@ import pandas
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation
+from dille.exceptions.dille_exception import DilleException
 
 IS_PROP_CALCULATOR_FLAG = "_is_property_calculator"
 
@@ -27,16 +28,17 @@ def shadow_property(
     with_context: bool = False,
     with_dataset: bool = False,
 ) -> PropertyCalculator:
-    assert not is_numerical or (
-        is_numerical and rule_type == CalculatorType.Series
-    ), f"You cannot set {is_numerical=} when {rule_type=}"
+    if is_numerical and rule_type != CalculatorType.Series:
+        raise DilleException(f"You cannot set {is_numerical=} when {rule_type=}")
 
     def decorator(property_calculator: PropertyCalculator):
         def wrapper(context: GuaranteeCalculationContext, data: Data) -> bool:
             if rule_type == CalculatorType.DataFrame:
-                assert context.target_column is None, f"When {rule_type=}, target column cannot be set"
+                if context.target_column is not None:
+                    raise DilleException(f"When {rule_type=}, target column cannot be set")
             elif rule_type == CalculatorType.Series:
-                assert context.target_column is not None, f"When {rule_type=}, target column must be set"
+                if context.target_column is None:
+                    raise DilleException(f"When {rule_type=}, target column must be set")
             # Preprocessing
             dataset = data
             if rule_type == CalculatorType.Series and isinstance(data, pandas.DataFrame):

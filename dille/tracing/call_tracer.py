@@ -141,7 +141,8 @@ def _get_name_from_call(call_node: astroid.nodes.Call):
     current = call_node.func
     obj_name = list()
     # NOTE: We can make this assumption because of how we preprocess the code.
-    assert isinstance(current, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
+    if not isinstance(current, (astroid.nodes.Name, astroid.nodes.Attribute)):
+        raise DilleException("Failed sanity check: current is not Name or Attribute")
     while isinstance(current, astroid.nodes.Attribute):
         obj_name.append(current.attrname)
         current = current.expr

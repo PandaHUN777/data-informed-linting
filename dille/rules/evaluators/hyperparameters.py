@@ -7,6 +7,7 @@ import astroid
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.rules.decorators import dataframe_rule
+from dille.exceptions.dille_exception import DilleException
 
 
 def parameter_must_be_specified(context: RuleEvaluationContext) -> bool:
@@ -62,9 +63,8 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext) -> bool:
     if not isinstance(setting, Number):
         raise False
     threshold = context.rule.get_variable("bounds")
-    assert (
-        isinstance(threshold, Sequence) and len(threshold) == 2
-    ), "Bounds must be a list of two elements specifying the lower and upper bound."
+    if not (isinstance(threshold, Sequence) and len(threshold) == 2):
+        raise DilleException("Bounds must be a list of two elements specifying the lower and upper bound.")
     lower, upper = threshold
     if context.rule.safe_get_variable("inclusive", False):
         is_between = setting >= lower and setting <= upper
@@ -76,7 +76,8 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext) -> bool:
 def _has_expected_parameters(call_node: astroid.nodes.Call, context: RuleEvaluationContext) -> bool:
     expected_hyperparameters = context.rule.get_variable("expected_hyperparameters")
     kwargs = extract_call_arguments_from_call(call_node, context.data_tracer)
-    assert isinstance(expected_hyperparameters, Mapping), "expected_hyperparameters in `variables` is not a mapping."
+    if not isinstance(expected_hyperparameters, Mapping):
+        raise DilleException("expected_hyperparameters in `variables` is not a mapping.")
     for key, expected in expected_hyperparameters.items():
         got = kwargs.get_const(key)
         if isinstance(got, Enum):
