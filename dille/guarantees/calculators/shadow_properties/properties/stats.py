@@ -27,6 +27,11 @@ def anderson(data: Series):
     return stats.anderson(data)
 
 
+@shadow_property(is_numerical=True)
+def normaltest(data: Series):
+    return stats.normaltest(data)
+
+
 @shadow_property(is_numerical=True, with_dataset=True)
 def pearson(data: Series, dataset: DataFrame):
     prop = dict()

@@ -9,6 +9,7 @@ from scipy import stats
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.rules.decorators import dataframe_rule
+from dille.rules.evaluators.outliers import max_iqr
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
 
@@ -221,16 +222,19 @@ def input_must_be_matrix(context: RuleEvaluationContext) -> bool:
 
 @dataframe_rule()
 def is_normally_distributed(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
-    # First check using Shapiro-Wilk test.
-    shapiro_stats = context.property_helper.get_property_unsafe(node, "shapiro", column)
-    p_value = shapiro_stats[1]
+    # First check using normal test.
+    normaltest_stats = context.property_helper.get_property_unsafe(node, "normaltest", column)
+    norm_p_value = normaltest_stats[1]
     max_p_value = context.rule.get_variable("max_p_value")
-    is_normal = p_value <= max_p_value
+    is_normal = norm_p_value <= max_p_value
     if is_normal:
-        # Second check using Anderson-Darling test.
-        anderson_stats = context.property_helper.get_property_unsafe(node, "anderson", column)
-        p_value = _get_pvalue_from_anderson_results(anderson_stats)
-        is_normal = p_value <= max_p_value
+        has_outliers = max_iqr(context, node, column)
+        if not has_outliers:
+            # Second check using Anderson-Darling test, if there are no outliers.
+            anderson_stats = context.property_helper.get_property_unsafe(node, "anderson", column)
+            and_p_value = _get_pvalue_from_anderson_results(anderson_stats)
+            # Applying bonferroni correction as we're doing two tests on the same data.
+            is_normal = and_p_value <= (max_p_value / 2) and norm_p_value <= (max_p_value / 2)
     return is_normal
 
 
