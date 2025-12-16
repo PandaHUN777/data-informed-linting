@@ -38,7 +38,8 @@ class CallNameResolver:
     """
 
     def __init__(self, data_tracer: DataTracer, use_cache: bool = True):
-        assert data_tracer is not None, "data_tracer cannot be none"
+        if data_tracer is None:
+            raise DilleException("data_tracer cannot be none")
         self._data_tracer = data_tracer
         self._imports: Mapping[str, Sequence[astroid.nodes.Import]] | None = None
         self.resolve = self._resolve_cached if use_cache else self._resolve
@@ -52,14 +53,16 @@ class CallNameResolver:
         return res
 
     def _resolve(self, call: astroid.nodes.Call):
-        assert isinstance(call.func, (astroid.nodes.Attribute, astroid.nodes.Name)), "failed sanity check"
+        if not isinstance(call.func, (astroid.nodes.Attribute, astroid.nodes.Name)):
+            raise DilleException(f"Failed sanity check. Call function must be Attribute or Name, got {type(call.func)}")
         func = call.func
         name = self._get_import_name_of_name(func)
         name = map_to_public_alias(name)
         return name
 
     def _get_import_name_of_name(self, named: astroid.nodes.Attribute | astroid.nodes.Name) -> str:
-        assert isinstance(named, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
+        if not isinstance(named, (astroid.nodes.Name, astroid.nodes.Attribute)):
+            raise DilleException(f"Failed sanity check. Named node must be Attribute or Name, got {type(named)}")
         module_parts = self._resolve_attribute_name(named)
         latest_import = self._get_latest_import(module_parts, named)
         latest_assigned_value = self._get_latest_assigned_value(module_parts, named)
@@ -103,7 +106,8 @@ class CallNameResolver:
             current = current.expr
         # NOTE: We can make this assumption because the code is preprocessed such that
         # the root of an attribute chain is always a name.
-        assert isinstance(current, astroid.nodes.Name), "failed sanity check"
+        if not isinstance(current, astroid.nodes.Name):
+            raise DilleException(f"Failed sanity check. Root of attribute chain must be Name, got {type(current)}")
         parts.append(current.name)
         parts.reverse()
         return parts
@@ -127,8 +131,10 @@ class CallNameResolver:
         if trace is not None:
             properties = trace.get_properties_at(call)
             name = properties.get_node()
-            assert isinstance(name, (astroid.nodes.Name, astroid.nodes.AssignName)), "failed sanity check"
-            assert isinstance(name.parent, astroid.nodes.Assign), "failed sanity check"
+            if not isinstance(name, (astroid.nodes.Name, astroid.nodes.AssignName)):
+                raise DilleException(f"Failed sanity check. Trace node must be Name or AssignName, got {type(name)}")
+            if not isinstance(name.parent, astroid.nodes.Assign):
+                raise DilleException(f"Failed sanity check. Trace node parent must be Assign, got {type(name.parent)}")
             value = name.parent.value
         return value
 
@@ -138,7 +144,8 @@ class CallNameResolver:
         current = call
         while not isinstance(current, astroid.nodes.Module):
             current = current.parent
-        assert isinstance(current, astroid.nodes.Module), "failed sanity check"
+        if not isinstance(current, astroid.nodes.Module):
+            raise DilleException(f"Failed sanity check. Could not find Module parent, stopped at {type(current)}")
         imports = dict()
         for ele in current.body:
             # NOTE: we can limit this to imports as all scripts are preprocessed.
@@ -220,7 +227,10 @@ class CallNameResolver:
     def _identify_subscript_return_type(self, subscript: astroid.nodes.Subscript):
         # NOTE: We can assume a subscript is always directly applied to an attribute or a named object,
         # as we preprocess the code.
-        assert isinstance(subscript.value, (astroid.nodes.Name, astroid.nodes.Attribute)), "failed sanity check"
+        if not isinstance(subscript.value, (astroid.nodes.Name, astroid.nodes.Attribute)):
+            raise DilleException(
+                f"Failed sanity check. Subscript value must be Name or Attribute, got {type(subscript.value)}"
+            )
         subscript_value_name = self._get_import_name_of_name(subscript.value)
         subscript_name = subscript_value_name + "." + "__getitem__"
         try:

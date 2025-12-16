@@ -9,6 +9,7 @@ from dille.definitions.definition import Definition
 from dille.util.json_directory_reader import DirectoryReader
 from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
+from dille.exceptions.dille_exception import DilleException
 
 
 TDefinition = TypeVar("TDefinition", bound=Definition)
@@ -98,7 +99,8 @@ class DefinitionLoader:
         inherits_key: str = DEFAULT_INHERITS_KEY,
         id_key: str = DEFAULT_ID_KEY,
     ):
-        assert issubclass(definition_type, Definition)
+        if not issubclass(definition_type, Definition):
+            raise DilleException("definition_type must be a subclass of Definition")
 
         self._definition_type = definition_type
         self._directory_reader = directory_reader

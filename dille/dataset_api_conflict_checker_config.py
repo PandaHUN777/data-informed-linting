@@ -3,6 +3,9 @@ from pathlib import Path
 import logging
 from typing import Any
 
+from dille.exceptions.dille_exception import DilleException
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -29,11 +32,14 @@ class DatasetApiConflictCheckerConfig:
     guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
 
     def __post_init__(self):
-        assert self.data_backend in {"rapid_csv", "precomputed", "complete_dataset"}
-        if self.data_backend == "precomputed":
-            assert self.precomputed_properties_path is not None
-        assert self.sample_size is None or self.sample_size > 0, "If sample size is set, it must be > 0"
-        assert self.p_value >= 0 and self.p_value <= 1, "P-value must be in [0, 1]"
+        if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset"}:
+            raise DilleException(f"Invalid data_backend: {self.data_backend}")
+        if self.data_backend == "precomputed" and self.precomputed_properties_path is None:
+            raise DilleException("precomputed_properties_path must be set when data_backend is 'precomputed'")
+        if self.sample_size is not None and self.sample_size <= 0:
+            raise DilleException("If sample size is set, it must be > 0")
+        if self.p_value < 0 or self.p_value > 1:
+            raise DilleException("P-value must be in [0, 1]")
         logger.info(self)
 
     @classmethod

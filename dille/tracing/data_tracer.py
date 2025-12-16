@@ -10,6 +10,7 @@ from dille.astroid.node_timestamp import get_timestamp_from
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
+from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +111,8 @@ class DataTracer:
             key = resolve_named_object(subscript)
             trace = self._data[key]
         elif isinstance(subscript.slice, astroid.nodes.List):
-            assert all(isinstance(ele, astroid.nodes.Const) for ele in subscript.slice.elts)
+            if any(not isinstance(ele, astroid.nodes.Const) for ele in subscript.slice.elts):
+                raise DilleException("All elements in subscript list must be Const")
             base_key = resolve_named_object(subscript.value)
             keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
             trace = {key: self._data[key] for key in keys}

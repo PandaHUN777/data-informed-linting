@@ -161,8 +161,10 @@ class PropertyHelper:
 
         # Finds the trace that's relevant to this node.
         if isinstance(trace, Mapping):
-            assert context.column_name is not None
-            assert isinstance(subscript_node, astroid.nodes.Subscript)
+            if context.column_name is None:
+                raise DilleException("context.column_name cannot be None when trace is Mapping")
+            if not isinstance(subscript_node, astroid.nodes.Subscript):
+                raise DilleException(f"Expected astroid.nodes.Subscript, got {type(subscript_node)}")
             base_key = resolve_named_object(subscript_node.value)
             key = SUBSCRIPT_NAME_FORMAT.format(context.column_name)
             key = (*base_key, key)
@@ -245,9 +247,8 @@ class PropertyHelper:
         if isinstance(subscript_node.slice, astroid.nodes.List) and context.column_name is not None:
             if not all(isinstance(ele, astroid.nodes.Const) for ele in subscript_node.slice.elts):
                 raise DilleNotImplementedError("Slice element is not Const", subscript_node.slice)
-            assert any(
-                context.column_name == ele.value for ele in subscript_node.slice.elts
-            ), "Specified column is not present in slice."
+            if all(context.column_name != ele.value for ele in subscript_node.slice.elts):
+                raise DilleException("Specified column is not present in slice.")
             column = context.column_name
         elif (
             isinstance(subscript_node.slice, astroid.nodes.List)
@@ -261,7 +262,8 @@ class PropertyHelper:
         elif isinstance(subscript_node.slice, astroid.nodes.Const):
             column = subscript_node.slice.value
         elif context.column_name is None and isinstance(subscript_node.slice, astroid.nodes.List):
-            assert all(isinstance(ele, astroid.nodes.Const) for ele in subscript_node.slice.elts)
+            if any(not isinstance(ele, astroid.nodes.Const) for ele in subscript_node.slice.elts):
+                raise DilleException("Combined slice elements must be Const")
             # TODO: I'm not sure if adding edge-cases like is the right thing to do.
             # Limiting it to columns is probably alright as that's intrinsic to the astroid object.
             if context.property_name == "columns":

@@ -10,6 +10,7 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.rules.decorators import dataframe_rule
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.exceptions.dille_exception import DilleException
 
 
 def preserve_column_order(context: RuleEvaluationContext) -> bool:
@@ -103,7 +104,8 @@ def require_shape(context: RuleEvaluationContext) -> bool:
     target_var = context.rule.get_variable("target")
     expected_length = context.rule.get_variable("length")
     if isinstance(expected_length, Sequence):
-        assert len(expected_length) in {1, 2}
+        if len(expected_length) not in {1, 2}:
+            raise DilleException(f"Expected_length sequence must have len 1 or 2, got {len(expected_length)}")
     if not isinstance(target_var, Sequence):
         target_var = [target_var]
     for var in target_var:
@@ -278,7 +280,8 @@ def require_less_than(context: RuleEvaluationContext, node: astroid.nodes.NodeNG
 def require_between(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
     prop_key = context.rule.get_variable("property")
     bounds = context.rule.get_variable("threshold")
-    assert len(bounds) == 2, "Variable threshold must specify lower and upper bound as an array."
+    if len(bounds) != 2:
+        raise DilleException("Variable threshold must specify lower and upper bound as an array.")
     lower, upper = bounds
     prop = context.property_helper.get_property_unsafe(node, prop_key, column)
     low_enough = prop > lower and prop < upper

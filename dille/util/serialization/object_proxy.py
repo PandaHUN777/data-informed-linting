@@ -31,7 +31,8 @@ class ObjectProxy:
     """
 
     def __init__(self, *, obj: object | None = None, data: Mapping | None = None, max_depth: int = -1, _depth: int = 0):
-        assert (obj is None) != (data is None), "You must set either one of `obj` and `data`."
+        if (obj is None) == (data is None):
+            raise DilleException("You must set either one of `obj` and `data`.")
         if max_depth <= 0:
             max_depth = sys.getrecursionlimit()
         self._max_depth = max_depth

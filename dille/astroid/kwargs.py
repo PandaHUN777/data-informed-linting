@@ -6,6 +6,7 @@ from typing import Any
 import astroid
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.exceptions.dille_exception import DilleException
 
 
 @dataclass
@@ -26,7 +27,8 @@ class Kwargs:
 
     def __init__(self, kwargs: KwargMapping):
         self._kwargs = kwargs
-        assert all(isinstance(key, str) for key in kwargs.keys()), "kwargs must be string indexed"
+        if any(not isinstance(key, str) for key in kwargs.keys()):
+            raise DilleException("Allkwargs must be string indexed")
 
     def _get_kwarg_as_value(self, key: str) -> Kwarg:
         kwarg = self._kwargs.get(key)
@@ -37,13 +39,16 @@ class Kwargs:
         return kwarg
 
     def get(self, key: str) -> astroid.nodes.NodeNG | Sequence[astroid.nodes.NodeNG]:
-        assert isinstance(key, str), "Passed key must be a string"
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)
-        assert is_astroid_kwarg_entry(kwarg), "Returned value is not an astroid object."
+        if not is_astroid_kwarg_entry(kwarg):
+            raise DilleException("Returned value is not an astroid object.")
         return kwarg
 
     def get_const(self, key: str) -> Any:
-        assert isinstance(key, str), "Passed key must be a string"
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)
         if kwarg is None:
             return kwarg
@@ -56,7 +61,8 @@ class Kwargs:
             return kwarg
 
     def has(self, key: str):
-        assert isinstance(key, str), "Passed key must be a string"
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         has_key = key in self._kwargs
         return has_key
 
