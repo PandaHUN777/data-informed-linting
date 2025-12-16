@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from pathlib import Path
 import logging
 from typing import Any
@@ -11,7 +11,6 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
-    # TODO: This is currently not being used anywhere meaningful.
     data_backend: str = "rapid_csv"
 
     # Sampling-based backend configs.
@@ -50,3 +49,10 @@ class DatasetApiConflictCheckerConfig:
         """
         new_config = DatasetApiConflictCheckerConfig(**dictionary)
         return new_config
+
+    def to_dict(self) -> dict[str, Any]:
+        dict_ = asdict(self)
+        paths = ["data_state_storage_path","rule_definition_path" , "guarantee_definition_path"]
+        for p in paths: 
+            dict_[p] = str(dict_[p]) if dict_[p] is not None else None
+        return dict_
