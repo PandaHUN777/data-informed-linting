@@ -42,12 +42,12 @@ class DatasetApiConflictCheckerConfig:
         logger.info(self)
 
     @classmethod
-    def from_dict(dictionary: dict[str, Any]) -> "DatasetApiConflictCheckerConfig":
+    def from_dict(cls, dictionary: dict[str, Any]) -> "DatasetApiConflictCheckerConfig":
         """
         Factory method that allows you to build a DatasetApiConflictCheckerConfig
         with pre-specified config parameters
         """
-        new_config = DatasetApiConflictCheckerConfig(**dictionary)
+        new_config = cls(**dictionary)
         return new_config
 
     def to_dict(self) -> dict[str, Any]:
