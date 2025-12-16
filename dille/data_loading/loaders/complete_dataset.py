@@ -27,6 +27,7 @@ class PandasReadCSVCompleteDatasetLoader:
         filepath = kwargs.get_const(key="filepath_or_buffer")
         filepath = Path(filepath).absolute()
 
-        df = pd.read_csv(filepath)
+        # We assume there's a header.
+        df = pd.read_csv(filepath, header=0)
 
         return df

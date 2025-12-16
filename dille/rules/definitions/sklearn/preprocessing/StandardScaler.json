@@ -68,7 +68,8 @@
                             "evaluator_function": "dille.rules.evaluators.basics.is_normally_distributed",
                             "description": "The input features must be approximately normally distributed.",
                             "variables": {
-                                "max_p_value": 0.05
+                                "max_p_value": 0.05,
+                                "iqr_ratio": 1.5
                             }
                         }
                     ]
@@ -97,7 +98,8 @@
                             "evaluator_function": "dille.rules.evaluators.basics.is_normally_distributed",
                             "description": "The input features must be approximately normally distributed.",
                             "variables": {
-                                "max_p_value": 0.05
+                                "max_p_value": 0.05,
+                                "iqr_ratio": 1.5
                             }
                         }
                     ]

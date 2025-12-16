@@ -9,7 +9,7 @@ from scipy import stats
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.rules.decorators import dataframe_rule
-from dille.rules.evaluators.outliers import max_iqr
+from dille.rules.evaluators.outliers import max_iqr_helper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
 
@@ -228,7 +228,7 @@ def is_normally_distributed(context: RuleEvaluationContext, node: astroid.nodes.
     max_p_value = context.rule.get_variable("max_p_value")
     is_normal = norm_p_value <= max_p_value
     if is_normal:
-        has_outliers = max_iqr(context, node, column)
+        has_outliers = max_iqr_helper(context, node, column)
         if not has_outliers:
             # Second check using Anderson-Darling test, if there are no outliers.
             anderson_stats = context.property_helper.get_property_unsafe(node, "anderson", column)

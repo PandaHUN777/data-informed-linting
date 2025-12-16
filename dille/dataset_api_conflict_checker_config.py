@@ -11,7 +11,10 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
-    data_backend: str = "rapid_csv"
+    data_backend: str = "sampled_dataset"
+
+    # random state that _can_ be used for random processes in this tool's subsystems.
+    random_state: int | None = None
 
     # Sampling-based backend configs.
     sample_size: int = 400
@@ -31,7 +34,7 @@ class DatasetApiConflictCheckerConfig:
     guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
 
     def __post_init__(self):
-        if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset"}:
+        if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:
             raise DilleException(f"Invalid data_backend: {self.data_backend}")
         if self.data_backend == "precomputed" and self.precomputed_properties_path is None:
             raise DilleException("precomputed_properties_path must be set when data_backend is 'precomputed'")

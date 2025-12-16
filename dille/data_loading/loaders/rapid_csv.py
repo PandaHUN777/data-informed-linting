@@ -7,11 +7,12 @@ import pandas as pd
 from dille.astroid.kwargs import Kwargs
 from dille.data_loading.loaders.sampling.rapid_csv_sampler import RapidCsvSampler
 from dille.guarantees.calculator import GuaranteeCalculationContext
-
+from dille.util.depricated import dille_deprecated
 
 logger = logging.getLogger(__name__)
 
-
+# TODO: delete this.
+@dille_deprecated("Use `PandasReadCSVSampledDatasetLoader` instead.")
 class PandasReadCSVSampledLoader:
     def __init__(self, sample_size: int):
         self._sample_size = sample_size
