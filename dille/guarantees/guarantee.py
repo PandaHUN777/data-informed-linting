@@ -11,6 +11,7 @@ from dille.definitions.prerequisites.parameter_prerequisite import (
 
 from dille.exceptions.dille_exception import DilleException
 
+
 @dataclass(frozen=True, kw_only=True)
 class Guarantee(Definition, ConstructorParameterPrerequisite, CallParameterPrerequisite):
     applies_to: Sequence[str]

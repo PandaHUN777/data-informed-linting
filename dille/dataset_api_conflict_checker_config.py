@@ -3,9 +3,10 @@ from pathlib import Path
 import logging
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
 from dille.exceptions.dille_exception import DilleException
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)

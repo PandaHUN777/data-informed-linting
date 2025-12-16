@@ -228,7 +228,9 @@ class CallNameResolver:
         # NOTE: We can assume a subscript is always directly applied to an attribute or a named object,
         # as we preprocess the code.
         if not isinstance(subscript.value, (astroid.nodes.Name, astroid.nodes.Attribute)):
-            raise DilleException(f"Failed sanity check. Subscript value must be Name or Attribute, got {type(subscript.value)}")
+            raise DilleException(
+                f"Failed sanity check. Subscript value must be Name or Attribute, got {type(subscript.value)}"
+            )
         subscript_value_name = self._get_import_name_of_name(subscript.value)
         subscript_name = subscript_value_name + "." + "__getitem__"
         try:

@@ -1,9 +1,10 @@
+from dille.exceptions.dille_exception import DilleException
+
+
 _VALID_ID_TYPES = {"C", "R", "W", "E", "F", "I"}
 _VALID_NUMBER_RANGE = (0, 9999)
 _FILL_LENGTH = 4
 
-
-from dille.exceptions.dille_exception import DilleException
 
 class PylintIDCounter:
     def __init__(self, id_type: str, id_number: int = 0):
