@@ -5,6 +5,8 @@ References:
 - [Ensembles Docs](https://scikit-learn.org/stable/modules/ensemble.html#random-forests-and-other-randomized-tree-ensembles)
 - [Decision Trees Docs](https://scikit-learn.org/stable/modules/tree.html#tree-mathematical-formulation)
 - [Post DT Pruning](https://scikit-learn.org/stable/auto_examples/tree/plot_cost_complexity_pruning.html#sphx-glr-auto-examples-tree-plot-cost-complexity-pruning-py)
+- [Monotonicity](https://scikit-learn.org/stable/auto_examples/ensemble/plot_monotonic_constraints.html#sphx-glr-auto-examples-ensemble-plot-monotonic-constraints-py)
+    - [Monotonicity with ensembles](https://scikit-learn.org/stable/modules/ensemble.html#monotonic-cst-gbdt)
 
 ## Implementation decisions
 
@@ -60,5 +62,17 @@ References:
 - `warm_start=True` (default = False) requires a previous fit call.
 
 - `class_weight`: multi-output weight can have dimensionality of the number of output classes. Single output just expect an array (I guess?), multi-output, expects an array of dicts, where each entry in the array represents an predicted variable, and each key-value element in the dictionary represents the label plus corresponding weight.
-    - this can be either a string of pre-specified values, a dict, or an array array with dicts.
-    - the weights are specified in the 
+    - this can be either a string of pre-specified values (balanced [$n_samples / (n_classes * np.bincount(y))$], or balanced_subsample (same thing but from bootstrap)), a dict (where the keys are the class labels and the values are the weights), or an array with dicts (where each dict is a mapping from class label to weight, and the array represents the multiple output variables; in a multiclass/multilabel setting).
+    - The specified weights MUST be positive.
+
+- `monotonic_cst` - set to enforce monotonicity of the predictions. Can be 'increasing', 'decreasing', or None. Needs to have same shape as input data columns, where valid settings are [-1, 0, 1]
+    - not supported with multiclass or multioutput classifications, and classifications with missing data.
+    - This is wholly dependent on domain knowledge.
+        - Does not enforce monotonicity in globally in the model, it only does so locally.
+    - requires non-categorical data.
+
+- Large datasets should be somewhat managed to prevent long computation time:
+    - Set parameters for controlling the size of trees: max_depth, min_samples_leaf, n_estimators, min_samples_split, min_weight_fraction_leaf, max_leaf_nodes, min_impurity_decrease, bootstrap + max_samples
+
+- `fit(sample_weight)`
+    - Sample weights must have same length as input data. Sample weights must be positive.
