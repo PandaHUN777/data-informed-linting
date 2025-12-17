@@ -1,0 +1,121 @@
+from collections.abc import Set
+from typing import Tuple
+from pathlib import Path
+
+import astroid
+from pylint.testutils.output_line import MessageTest
+
+from dille.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.util.json_directory_reader import DirectoryReader
+
+from tests.resources.resource_management import load_data_based_script_as_ast, DEFAULT_GENERATED_DATASET_DIRECTORY
+from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
+from tests.util.dille_output_definition_ids import get_pattern_for_definition
+
+GLOBAL_PRECOMPUTE_FILE_PATH = Path(
+    DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath('precomputed').joinpath("precomputed_properties.json")
+
+NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")
+
+SETUP_CONFIG = DatasetApiConflictCheckerConfig.from_dict({
+    "data_backend":  "sampled_dataset",
+    "create_precomputed_files_on_close": True,
+    "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+    "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH
+})
+
+EVAL_CONFIG = DatasetApiConflictCheckerConfig.from_dict({
+    "data_backend":  "precomputed",
+    "create_precomputed_files_on_close": False,
+    "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+    "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH
+})
+
+
+class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
+    """Class which test ChainIndexingPandasChecker."""
+
+    CHECKER_CLASS = DatasetApiConflictChecker
+
+    CHECKER_KWARGS = {
+        "config":  SETUP_CONFIG
+    }
+
+    def setup_method(self):
+        self._collected_args: Set[Tuple[str, Tuple[str, ...]]] = set()
+        self._collect_test_args()
+        super().setup_method()
+
+    def _collect_test_args(self):
+        # TODO: This code is duplicated from `test_rule_errors`
+        """Scan all functions in this module to collect unique load_data_based_script_as_ast calls."""
+
+        path = Path(r"tests/dille/rules")
+        reader = DirectoryReader(path)
+        for file_path in reader.load():
+            with open(file_path, "r") as py_path:
+                py_code = py_path.read()
+            tree = astroid.parse(py_code)
+            calls = tree.nodes_of_class(astroid.nodes.Call)
+            for call in calls:
+                if not hasattr(call.func, "name") or call.func.name not in {
+                    "load_data_based_script",
+                    "load_data_based_script_as_ast",
+                    "load_data_based_script_as_ast_body",
+                }:
+                    continue
+
+                script = call.args[0]
+                datasets = call.args[1]
+
+                if (
+                    not isinstance(script, astroid.nodes.Const)
+                    or not isinstance(datasets, (astroid.nodes.List, astroid.nodes.Tuple))
+                    or any(not isinstance(ele, astroid.nodes.Const) for ele in datasets.elts)
+                ):
+                    continue
+
+                script = script.value
+                datasets = tuple(ele.value for ele in datasets.elts)
+
+                self._collected_args.add((file_path, script, datasets))
+        assert len(self._collected_args) > 0, "Did not collect any test cases"
+
+    def test_violate_high_correlation(self):
+        """Message should be added if there is a chain indexing on pandas dataframe."""
+        for _, script, datasets in self._collected_args:
+            self._evaluate_results_of_one_experiment(script, list(datasets))
+        # self._evaluate_results_of_one_experiment(
+        #     "simple_logit", ["spearman_correlated_data"])
+
+    def _are_similar_messages(self, message_a: MessageTest, message_b: MessageTest) -> bool:
+        keys = ['msg_id', 'line', 'end_line',  'col_offset', 'end_col_offset']
+        for key in keys:
+            if getattr(message_a, key) != getattr(message_b, key):
+                return False
+        return True
+
+    def _evaluate_results_of_one_experiment(self, script_name: str, dataset_names: list[str]):
+        # Setup step to have precomputed properties.
+        self.CHECKER_KWARGS['config'] = SETUP_CONFIG
+        ast = load_data_based_script_as_ast(script_name, dataset_names)
+        self.walk(ast)
+        first_messages = self.linter.release_messages()
+        self.checker.close()
+
+        # Eval step, to evaluate said properties.
+        self.CHECKER_KWARGS['config'] = EVAL_CONFIG
+        self.setup_method()
+        ast = load_data_based_script_as_ast(script_name, dataset_names)
+        self.walk(ast)
+        second_messages = self.linter.release_messages()
+        self.checker.close()
+
+        assert len(first_messages) == len(second_messages), \
+            f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
+        assert all(
+            any(self._are_similar_messages(message_a, message_b)
+                for message_a in first_messages)
+            for message_b in second_messages
+        ), f"Could not match all messages. Expected {first_messages}, received {second_messages}"

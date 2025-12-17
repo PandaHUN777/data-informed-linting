@@ -52,20 +52,25 @@ def _get_shadow_dataset(context: GuaranteeCalculationContext):
     else:
         loader = get_loader_from_config(context.config)
         try:
-            shadow_dataset: pandas.DataFrame = loader(context, context.kwargs)
+            shadow_dataset: pandas.DataFrame = loader(context)
         except Exception as ex:
             raise ShadowPropertyException("Loading shadow dataset raised an exception", context, ex)
         setattr(context.call_node, SHADOW_DS_KEY, shadow_dataset)
-        logger.info(f'Loaded shadow dataset with shape {shadow_dataset.shape}')
+        logger.info(f"Loaded new shadow dataset with shape {shadow_dataset.shape}")
     return shadow_dataset
 
 
 def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> Any:
+    # Grab the property from the stored file.
+    shadow_dataset = _get_shadow_dataset(context)
+    if context.config.data_backend == 'precomputed':
+        prop = shadow_dataset(context=context)
+        return prop
+    # Calculate the property.
     calculators = _load_property_calculators()
     if context.property_name not in calculators:
         raise ShadowPropertyException("Could not find property calculator", context)
     calculator = calculators[context.property_name]
-    shadow_dataset = _get_shadow_dataset(context)
     try:
         prop = calculator(context, shadow_dataset)
     except Exception as ex:

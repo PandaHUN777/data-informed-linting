@@ -16,6 +16,7 @@ from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.data_loading.loaders.precomputed import PrecomputeWriter
 
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -55,7 +56,8 @@ class DatasetApiConflictChecker(BaseChecker):
             self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
         guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
+        self._guarantee_evaluator = GuaranteeCalculator(
+            self._call_tracer, self._data_tracer, guarantees)
 
         self._property_helper = PropertyHelper(
             data_tracer=self._data_tracer,
@@ -103,12 +105,16 @@ class DatasetApiConflictChecker(BaseChecker):
         encoded_name = encoded_name.lower().replace(" ", "-")
         return encoded_name
 
-    # def close(self):
-    # super().close()
-    # if self._config.store_final_state:
-    #     store_path = save_data_state_to_file(
-    #         self._data_context, self._config.data_state_storage_path)
-    #     logger.info(f"Stored final data state at '{store_path}'")
+    def close(self):
+        super().close()
+        if not self._config.create_precomputed_files_on_close:
+            return
+        logger.info("Writing precomputed properties to file(s)")
+        writer = PrecomputeWriter(
+            self._data_tracer,
+            self._config.global_precomputed_input_file_path,
+            self._config.local_precomputed_properties_file_name_format)
+        writer.write()
 
     def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
         for target in assign_node.targets:
@@ -116,21 +122,25 @@ class DatasetApiConflictChecker(BaseChecker):
                 _ = self._data_tracer.add_trace(target)
             except Exception as ex:
                 # NOTE: We're silencing an error here.
-                logger.error(("Failed finding trace with exception", target, ex))
+                logger.error(
+                    ("Failed finding trace with exception", target, ex))
         try:
             self._call_tracer.add_trace(assign_node)
         except Exception as ex:
-            logger.error(("Failed finding trace with exception", assign_node, ex))
+            logger.error(
+                ("Failed finding trace with exception", assign_node, ex))
 
     def visit_annassign(self, annassign_node: astroid.nodes.AnnAssign) -> None:
         try:
             self._data_tracer.add_trace(annassign_node.target)
         except Exception as ex:
-            logger.error(("Failed finding trace with exception", annassign_node.target, ex))
+            logger.error(("Failed finding trace with exception",
+                         annassign_node.target, ex))
         try:
             self._call_tracer.add_trace(annassign_node)
         except Exception as ex:
-            logger.error(("Failed adding trace with exception", annassign_node, ex))
+            logger.error(
+                ("Failed adding trace with exception", annassign_node, ex))
 
     def visit_call(self, call_node: astroid.nodes.Call) -> None:
         try:
@@ -159,7 +169,8 @@ class DatasetApiConflictChecker(BaseChecker):
             # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
             # happens either. Not supporting these cases might cause silent bugs as we simply skip information
             # (though, e.g., slices contiain) limited information to begin with.
-            logger.error(("Subscript slice type not supported", subscript_node.slice))
+            logger.error(
+                ("Subscript slice type not supported", subscript_node.slice))
             return
         base_key = resolve_named_object(subscript_node.value)
         base_node = self._data_tracer.get_trace(subscript_node.value)._node

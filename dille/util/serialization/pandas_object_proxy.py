@@ -18,4 +18,4 @@ class PandasSeriesObjectProxy(FilteredObjectProxy):
     """
 
     def _setup(self):
-        self._blacklist = {"T", "at", "iat"}
+        self._blacklist = {"T", "at", "iat", 'axes'}

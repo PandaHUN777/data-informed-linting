@@ -22,22 +22,28 @@ class DatasetApiConflictCheckerConfig:
 
     # Data storage
     # TODO: This is currently not implemented
-    store_final_state: bool = False
-    data_state_storage_path: Path = Path(__file__).parent.parent.joinpath("data").joinpath("state_storage")
+    create_precomputed_files_on_close: bool | str = False
+    global_precomputed_output_file_path: Path = Path(__file__).parent.parent\
+        .joinpath("data")\
+        .joinpath("global_precomputed_properties.json")
 
     # Flag config
     fail_rules_on_dille_exception: bool = False
 
     # Resources.
-    precomputed_properties_path: Path | None = None
-    rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
-    guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
+    global_precomputed_input_file_path: Path | None = None
+    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.json"
+    rule_definition_path: Path = Path(__file__).parent.joinpath(
+        "rules").joinpath("definitions")
+    guarantee_definition_path: Path = Path(__file__).parent.joinpath(
+        "guarantees").joinpath("definitions")
 
     def __post_init__(self):
         if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:
             raise DilleException(f"Invalid data_backend: {self.data_backend}")
-        if self.data_backend == "precomputed" and self.precomputed_properties_path is None:
-            raise DilleException("precomputed_properties_path must be set when data_backend is 'precomputed'")
+        if self.data_backend == "precomputed" and self.local_precomputed_properties_file_name_format is None:
+            raise DilleException(
+                "precomputed_properties_file_format must be set when data_backend is 'precomputed'")
         if self.sample_size is not None and self.sample_size <= 0:
             raise DilleException("If sample size is set, it must be > 0")
         if self.p_value < 0 or self.p_value > 1:
@@ -55,7 +61,12 @@ class DatasetApiConflictCheckerConfig:
 
     def to_dict(self) -> dict[str, Any]:
         dict_ = asdict(self)
-        paths = ["data_state_storage_path","rule_definition_path" , "guarantee_definition_path"]
-        for p in paths: 
+        paths = [
+            "precomputed_properties_path",
+            "rule_definition_path",
+            "guarantee_definition_path",
+            "global_precompute_file_path"
+        ]
+        for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_

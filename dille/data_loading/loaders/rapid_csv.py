@@ -11,6 +11,7 @@ from dille.util.depricated import dille_deprecated
 
 logger = logging.getLogger(__name__)
 
+
 # TODO: delete this.
 @dille_deprecated("Use `PandasReadCSVSampledDatasetLoader` instead.")
 class PandasReadCSVSampledLoader:
