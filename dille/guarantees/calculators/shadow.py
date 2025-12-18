@@ -12,6 +12,7 @@ from dille.data_loading.data_loader import get_loader_from_config
 from dille.exceptions.dille_exception import DilleException
 from dille.util.typing import is_standard_object
 from dille.util.serialization.object_proxy import ObjectProxy
+from dille.util.serialization.pandas_object_proxy import is_supported_pandas_object, build_pandas_object_proxy_from
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import IS_PROP_CALCULATOR_FLAG
 
@@ -54,9 +55,17 @@ def _get_shadow_dataset(context: GuaranteeCalculationContext):
         try:
             shadow_dataset: pandas.DataFrame = loader(context)
         except Exception as ex:
-            raise ShadowPropertyException("Loading shadow dataset raised an exception", context, ex)
+            raise ShadowPropertyException(
+                "Loading shadow dataset raised an exception", context, ex)
         setattr(context.call_node, SHADOW_DS_KEY, shadow_dataset)
-        logger.info(f"Loaded new shadow dataset with shape {shadow_dataset.shape}")
+        if hasattr(shadow_dataset, "shape"):
+            # Logging the size of the used dataset helps contextualizing
+            # what amount of data we're dealing with when reading the logs.
+            logger.info(
+                f"Loaded new shadow dataset with shape {shadow_dataset.shape}")
+        else:
+            logger.info(f"Loaded new shadow dataset {shadow_dataset}")
+
     return shadow_dataset
 
 
@@ -64,23 +73,43 @@ def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> An
     # Grab the property from the stored file.
     shadow_dataset = _get_shadow_dataset(context)
     if context.config.data_backend == 'precomputed':
-        prop = shadow_dataset(context=context)
-        return prop
+        raw_prop = shadow_dataset(context=context)
+    else:
+        raw_prop = _load_from_real_dataframe(context, shadow_dataset)
+    prop = _wrap_up_object(raw_prop)
+    return prop
+
+
+def _load_from_real_dataframe(context, shadow_dataset):
     # Calculate the property.
     calculators = _load_property_calculators()
     if context.property_name not in calculators:
-        raise ShadowPropertyException("Could not find property calculator", context)
+        raise ShadowPropertyException(
+            "Could not find property calculator", context)
     calculator = calculators[context.property_name]
     try:
-        prop = calculator(context, shadow_dataset)
+        raw_prop = calculator(context, shadow_dataset)
+        return raw_prop
     except Exception as ex:
-        raise ShadowPropertyException("Property calculation raised an exception", context, ex)
-    if not is_standard_object(prop) and not isinstance(prop, ObjectProxy):
-        try:
-            # NOTE Debugging tip: if it fails due to a recursion thing, just wrap
-            # the obj in a `PandasSeriesObjectProxy`, if that doesn't work in a
-            # `PandasDataFrameObjectProxy`. After that, idk.
-            prop = ObjectProxy(obj=prop)
-        except Exception as ex:
-            raise ShadowPropertyException("Wrapping property raised an exception", context, prop, ex)
-    return prop
+        raise ShadowPropertyException(
+            "Property calculation raised an exception", context, ex)
+
+
+def _wrap_up_object(raw_prop):
+    # Wrapping the property if necessary.
+    if is_standard_object(raw_prop) or isinstance(raw_prop, ObjectProxy):
+        return raw_prop
+    # Wrapping it as pandas object.
+    if is_supported_pandas_object(obj=raw_prop):
+        prop = build_pandas_object_proxy_from(obj=raw_prop)
+        return prop
+    # Wrapping it as a regular object.
+    try:
+        # NOTE Debugging tip: if it fails due to a recursion thing, just wrap
+        # the obj in a `PandasSeriesObjectProxy`, if that doesn't work in a
+        # `PandasDataFrameObjectProxy`. After that, idk.
+        prop = ObjectProxy(obj=raw_prop)
+        return prop
+    except Exception as ex:
+        raise ShadowPropertyException(
+            "Wrapping property raised an exception", raw_prop, ex)

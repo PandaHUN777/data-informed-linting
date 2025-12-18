@@ -12,7 +12,7 @@ from dille.exceptions.dille_exception import DilleException
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.util.compound_dictionary import CompoundDictionary
-from dille.util.serialization.numpy_encoder import RobustEncoder
+from dille.util.serialization.pandas_and_numpy_type_encoder import PandasAndNumpyTypeEncoder
 from dille.util.serialization.object_proxy import ObjectProxy, to_proxy_if_proxiable
 
 
@@ -50,20 +50,21 @@ class PrecomputedLoader:
         return resolver
 
     def _get_property(self, filepath: str, context: GuaranteeCalculationContext):
-        compound_key = (
+        comp_key = (
             context.property_name,
             context.target_column,
             # HACK: Somewhere this is turned into a string in the stored file; this shouldn't be, but I can't be bothered to figure out why.
             str(context.output_idx)
         )
+        comp_key = _to_non_none_compound_key(comp_key)
         props = self._loaded_props[filepath]
         try:
-            prop = props[compound_key]
+            prop = props[comp_key]
         except KeyError:
             raise DilleException(
-                f"Could not find precomputed properties for {filepath} {compound_key}")
-        prop = to_proxy_if_proxiable(prop)
-        return prop
+                f"Could not find precomputed properties for {filepath} {comp_key}")
+        proxied_prop = to_proxy_if_proxiable(prop)
+        return proxied_prop
 
     def _try_load_from_global(self):
         if self._precomputed_properties_path is None:
@@ -131,8 +132,8 @@ class PrecomputeWriter:
                     target_column, output_idx, propery_name = comp_key
                     # NOTE: We're swapping the order of the index here; make sure this stays consistent with the `PrecomputeReader`.
                     comp_key = (propery_name, target_column, output_idx)
-                    value = value if not isinstance(
-                        value, ObjectProxy) else value.to_dict()
+                    comp_key = _to_non_none_compound_key(comp_key)
+                    value = value if not isinstance(value, ObjectProxy) else value.to_dict()
                     props[comp_key] = value
                 props = props.to_dict()
                 precomp_props[filepath] = props
@@ -143,7 +144,7 @@ class PrecomputeWriter:
             f"Writing global precomputed properties to {self._global_precompute_path}")
         os.makedirs(self._global_precompute_path.parent, exist_ok=True)
         with open(self._global_precompute_path, "w+") as global_precompute_file:
-            j_data = json.dumps(precomputed, cls=RobustEncoder)
+            j_data = json.dumps(precomputed, cls=PandasAndNumpyTypeEncoder)
             global_precompute_file.write(j_data)
 
     def _write_to_local(self, precomputed: dict):
@@ -155,5 +156,13 @@ class PrecomputeWriter:
             logger.info(
                 f"Writing local precomputed properties to {prec_file_name}")
             with open(prec_file_name, "w+") as prec_file:
-                j_data = json.dumps(data, cls=RobustEncoder)
+                j_data = json.dumps(data, cls=PandasAndNumpyTypeEncoder)
                 prec_file.write(j_data)
+
+
+def _to_non_none_compound_key(comp_key: tuple) -> tuple:
+    # We replace `None` entries as they're automatically parsed by
+    # json when they're used as keys. Parsing it ourselves gives us
+    # control over the matter.
+    new_key = tuple(ele if ele is not None else 'None' for ele in comp_key)
+    return new_key

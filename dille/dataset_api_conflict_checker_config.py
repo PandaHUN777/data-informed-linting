@@ -62,10 +62,10 @@ class DatasetApiConflictCheckerConfig:
     def to_dict(self) -> dict[str, Any]:
         dict_ = asdict(self)
         paths = [
-            "precomputed_properties_path",
+            "global_precomputed_output_file_path",
+            "global_precomputed_input_file_path",
             "rule_definition_path",
-            "guarantee_definition_path",
-            "global_precompute_file_path"
+            "guarantee_definition_path"
         ]
         for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None

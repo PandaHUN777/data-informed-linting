@@ -1,6 +1,6 @@
 from collections.abc import Set, Mapping
 import sys
-from typing import Any
+from typing import Any, Type
 import logging
 
 from dille.exceptions.dille_exception import DilleException
@@ -80,8 +80,11 @@ class ObjectProxy:
             raise ObjectProxySerializationException(
                 "Could not serialize attribute", attr, ex)
 
+    def _get_object_proxy_type(self, value) -> Type:
+        return self.__class__
+
     def _wrap(self, value):
-        ObjectProxyType = self.__class__
+        ObjectProxyType = self._get_object_proxy_type(value)
         if isinstance(value, dict) and _DATA_TYPE_KEY in value:
             return ObjectProxyType(data=value, max_depth=self._max_depth, _depth=self._depth + 1)
         elif hasattr(value, "__dict__"):
@@ -147,12 +150,12 @@ class FilteredObjectProxy(ObjectProxy):
         self._blacklist = None
 
 
-def to_proxy_if_proxiable(obj: Any | dict) -> Any | ObjectProxy:
+def to_proxy_if_proxiable(dict_: dict) -> Any | ObjectProxy:
     """
     Attempts to wrap a previously serialized object as
     a proxy if it is a proxyable object. If it's not
     proxyable, we'll return the object itself.
     """
-    if isinstance(obj, dict) and _PROXY_TYPE_KEY in obj:
-        return ObjectProxy(data=obj)
-    return obj
+    if isinstance(dict_, dict) and _PROXY_TYPE_KEY in dict_:
+        return ObjectProxy(data=dict_)
+    return dict_
