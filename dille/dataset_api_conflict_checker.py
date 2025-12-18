@@ -109,12 +109,15 @@ class DatasetApiConflictChecker(BaseChecker):
         if not self._config.create_precomputed_files_on_close:
             return
         logger.info("Writing precomputed properties to file(s)")
-        writer = PrecomputeWriter(
-            self._data_tracer,
-            self._config.global_precomputed_input_file_path,
-            self._config.local_precomputed_properties_file_name_format,
-        )
-        writer.write()
+        try:
+            writer = PrecomputeWriter(
+                self._data_tracer,
+                self._config.global_precomputed_input_file_path,
+                self._config.local_precomputed_properties_file_name_format,
+            )
+            writer.write()
+        except Exception as ex:
+            logger.error(("Failed writing precomputed files", ex))
 
     def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
         for target in assign_node.targets:
