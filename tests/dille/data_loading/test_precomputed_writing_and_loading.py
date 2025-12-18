@@ -14,8 +14,7 @@ from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 
 GLOBAL_PRECOMPUTE_FILE_PATH = (
-    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath(
-        "precomputed").joinpath("precomputed_properties.json")
+    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath("precomputed").joinpath("precomputed_properties.json")
 )
 
 NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")
@@ -109,29 +108,28 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:
             self._evaluate_results_of_one_experiment(
-                script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG)
+                script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG
+            )
 
     def test_equivalent_flags_real_data_and_local_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:
-            self._evaluate_results_of_one_experiment(
-                script, list(datasets), SAMPLED_LOCAL_CONFIG, PRECOMP_LOCAL_CONFIG)
+            self._evaluate_results_of_one_experiment(script, list(datasets), SAMPLED_LOCAL_CONFIG, PRECOMP_LOCAL_CONFIG)
 
-    def _evaluate_results_of_one_experiment(self, script_name: str, dataset_names: list[str], sampled_config: dict, precomp_config: dict):
+    def _evaluate_results_of_one_experiment(
+        self, script_name: str, dataset_names: list[str], sampled_config: dict, precomp_config: dict
+    ):
         # Setup step to have real properties.
-        first_messages = self._run_with_config(
-            script_name, dataset_names, sampled_config)
+        first_messages = self._run_with_config(script_name, dataset_names, sampled_config)
 
         # Setup step to have precomputed properties.
-        second_messages = self._run_with_config(
-            script_name, dataset_names, precomp_config)
+        second_messages = self._run_with_config(script_name, dataset_names, precomp_config)
 
         assert len(first_messages) == len(
             second_messages
         ), f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
         assert all(
-            any(self._are_similar_messages(message_a, message_b)
-                for message_a in first_messages)
+            any(self._are_similar_messages(message_a, message_b) for message_a in first_messages)
             for message_b in second_messages
         ), f"Could not match all messages. Expected {first_messages}, received {second_messages}"
 
