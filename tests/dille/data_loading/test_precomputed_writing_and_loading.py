@@ -14,12 +14,13 @@ from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 
 GLOBAL_PRECOMPUTE_FILE_PATH = (
-    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath("precomputed").joinpath("precomputed_properties.json")
+    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath(
+        "precomputed").joinpath("precomputed_properties.json")
 )
 
 NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")
 
-SAMPLED_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
     {
         "data_backend": "sampled_dataset",
         "create_precomputed_files_on_close": True,
@@ -28,7 +29,7 @@ SAMPLED_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
     }
 )
 
-PRECOMP_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
     {
         "data_backend": "precomputed",
         "create_precomputed_files_on_close": False,
@@ -38,12 +39,31 @@ PRECOMP_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
 )
 
 
+SAMPLED_LOCAL_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+    {
+        "data_backend": "sampled_dataset",
+        "create_precomputed_files_on_close": True,
+        "global_precomputed_output_file_path": None,
+        "global_precomputed_input_file_path": None,
+    }
+)
+
+PRECOMP_LOCAL_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+    {
+        "data_backend": "precomputed",
+        "create_precomputed_files_on_close": False,
+        "global_precomputed_output_file_path": None,
+        "global_precomputed_input_file_path": None,
+    }
+)
+
+
 class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
     """Class which test ChainIndexingPandasChecker."""
 
     CHECKER_CLASS = DatasetApiConflictChecker
 
-    CHECKER_KWARGS = {"config": SAMPLED_CONFIG}
+    CHECKER_KWARGS = {"config": SAMPLED_GLOBAL_CONFIG}
 
     def setup_method(self):
         self._collected_args: Set[Tuple[str, Tuple[str, ...]]] = set()
@@ -85,10 +105,35 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
                 self._collected_args.add((file_path, script, datasets))
         assert len(self._collected_args) > 0, "Did not collect any test cases"
 
-    def test_equivalent_flags_real_data_and_precomputed(self):
+    def test_equivalent_flags_real_data_and_global_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:
-            self._evaluate_results_of_one_experiment(script, list(datasets))
+            self._evaluate_results_of_one_experiment(
+                script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG)
+
+    def test_equivalent_flags_real_data_and_local_precomputed(self):
+        """Message should be added if there is a chain indexing on pandas dataframe."""
+        for _, script, datasets in self._collected_args:
+            self._evaluate_results_of_one_experiment(
+                script, list(datasets), SAMPLED_LOCAL_CONFIG, PRECOMP_LOCAL_CONFIG)
+
+    def _evaluate_results_of_one_experiment(self, script_name: str, dataset_names: list[str], sampled_config: dict, precomp_config: dict):
+        # Setup step to have real properties.
+        first_messages = self._run_with_config(
+            script_name, dataset_names, sampled_config)
+
+        # Setup step to have precomputed properties.
+        second_messages = self._run_with_config(
+            script_name, dataset_names, precomp_config)
+
+        assert len(first_messages) == len(
+            second_messages
+        ), f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
+        assert all(
+            any(self._are_similar_messages(message_a, message_b)
+                for message_a in first_messages)
+            for message_b in second_messages
+        ), f"Could not match all messages. Expected {first_messages}, received {second_messages}"
 
     def _are_similar_messages(self, message_a: MessageTest, message_b: MessageTest) -> bool:
         keys = ["msg_id", "line", "end_line", "col_offset", "end_col_offset"]
@@ -96,21 +141,6 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
             if getattr(message_a, key) != getattr(message_b, key):
                 return False
         return True
-
-    def _evaluate_results_of_one_experiment(self, script_name: str, dataset_names: list[str]):
-        # Setup step to have real properties.
-        first_messages = self._run_with_config(script_name, dataset_names, SAMPLED_CONFIG)
-
-        # Setup step to have precomputed properties.
-        second_messages = self._run_with_config(script_name, dataset_names, PRECOMP_CONFIG)
-
-        assert len(first_messages) == len(
-            second_messages
-        ), f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
-        assert all(
-            any(self._are_similar_messages(message_a, message_b) for message_a in first_messages)
-            for message_b in second_messages
-        ), f"Could not match all messages. Expected {first_messages}, received {second_messages}"
 
     def _run_with_config(self, script_name: str, dataset_names: list[str], config: DatasetApiConflictCheckerConfig):
         self.CHECKER_KWARGS["config"] = config

@@ -66,6 +66,7 @@ class PrecomputedLoader:
 
     def _try_load_from_global(self):
         if self._precomputed_properties_path is None:
+            self._loaded_props = None
             return
         if not os.path.exists(self._precomputed_properties_path):
             raise DilleException(f"Precomputed properties file does not exist: {self._precomputed_properties_path}")
@@ -75,9 +76,9 @@ class PrecomputedLoader:
         self._loaded_props = data
 
     def _try_load_from_local(self, dataset_path: str):
-        dataset_path = Path(dataset_path)
-        precomputed_name = self._precomputed_properties_file_format.format(file_name=dataset_path.name)
-        local_prec_path = dataset_path.parent.with_name(precomputed_name)
+        dataset_path_ = Path(dataset_path)
+        precomputed_name = self._precomputed_properties_file_format.format(file_name=dataset_path_.name)
+        local_prec_path = dataset_path_.with_name(precomputed_name)
         if not os.path.exists(local_prec_path):
             return
         with open(local_prec_path, "r") as local_prec_file:
