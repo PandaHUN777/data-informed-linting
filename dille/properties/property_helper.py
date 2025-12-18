@@ -36,6 +36,12 @@ class CalculatePropertyContext:
     node_idx: Optional[int] = None
     column_name: Optional[str] = None
 
+    def __post_init__(self):
+        if self.property_name is None or len(self.property_name) == 0:
+            raise Exception("Property name cannot be None and must be non-empty.")
+        if self.node_idx is not None and self.node_idx < 0:
+            raise Exception("If node_idx is not None, it must be greater or equal to zero.")
+
     @staticmethod
     def from_context(
         context: "CalculatePropertyContext", node_idx: Optional[int] = None, column_name: Optional[str] = None
@@ -212,7 +218,7 @@ class PropertyHelper:
         if last_prop is None:
             raise NoSuchPropertyException("Could not find properties for node", node, context)
         assign_node = last_prop._node.parent
-        node_idx = -1
+        node_idx = None
         if isinstance(assign_node, astroid.nodes.Tuple):
             node_idx = assign_node.elts.index(last_prop._node)
             assign_node = assign_node.parent

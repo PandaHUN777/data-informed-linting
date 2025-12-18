@@ -16,6 +16,7 @@ from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.data_loading.loaders.precomputed import PrecomputeWriter
 
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -103,12 +104,17 @@ class DatasetApiConflictChecker(BaseChecker):
         encoded_name = encoded_name.lower().replace(" ", "-")
         return encoded_name
 
-    # def close(self):
-    # super().close()
-    # if self._config.store_final_state:
-    #     store_path = save_data_state_to_file(
-    #         self._data_context, self._config.data_state_storage_path)
-    #     logger.info(f"Stored final data state at '{store_path}'")
+    def close(self):
+        super().close()
+        if not self._config.create_precomputed_files_on_close:
+            return
+        logger.info("Writing precomputed properties to file(s)")
+        writer = PrecomputeWriter(
+            self._data_tracer,
+            self._config.global_precomputed_input_file_path,
+            self._config.local_precomputed_properties_file_name_format,
+        )
+        writer.write()
 
     def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
         for target in assign_node.targets:

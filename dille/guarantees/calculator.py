@@ -37,6 +37,12 @@ class GuaranteeRequest:
     target_column: Optional[str]
     config: DatasetApiConflictCheckerConfig
 
+    def __post_init__(self):
+        if self.output_idx is not None and self.output_idx < 0:
+            raise Exception(
+                "output_idx should be -1 (to specify no use of index) or greater than that (to specify the use of index)."
+            )
+
     def __str__(self):
         out = (
             f"{self.call_node} for property '{self.property_name}' "

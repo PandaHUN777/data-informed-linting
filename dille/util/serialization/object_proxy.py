@@ -1,6 +1,6 @@
 from collections.abc import Set, Mapping
 import sys
-from typing import Any
+from typing import Any, Type
 import logging
 
 from dille.exceptions.dille_exception import DilleException
@@ -30,6 +30,8 @@ class ObjectProxy:
     such that any attribute called on the object _should_ be equivalent to the original.
     """
 
+    # TODO: Look at `pandas.DataFrame.asdict()`. Apparently that's the `pandas` native way to deal with this.
+
     def __init__(self, *, obj: object | None = None, data: Mapping | None = None, max_depth: int = -1, _depth: int = 0):
         if (obj is None) == (data is None):
             raise DilleException("You must set either one of `obj` and `data`.")
@@ -47,7 +49,7 @@ class ObjectProxy:
         pass
 
     def _serialize(self, obj):
-        result = {}
+        result = dict()
         obj_type = obj.__class__
         result[_DATA_TYPE_KEY] = f"{obj_type.__module__}.{obj_type.__qualname__}"
         result[_PROXY_TYPE_KEY] = f"{self.__class__.__module__}.{self.__class__.__qualname__}"
@@ -77,8 +79,11 @@ class ObjectProxy:
         except Exception as ex:
             raise ObjectProxySerializationException("Could not serialize attribute", attr, ex)
 
+    def _get_object_proxy_type(self, value) -> Type:
+        return self.__class__
+
     def _wrap(self, value):
-        ObjectProxyType = self.__class__
+        ObjectProxyType = self._get_object_proxy_type(value)
         if isinstance(value, dict) and _DATA_TYPE_KEY in value:
             return ObjectProxyType(data=value, max_depth=self._max_depth, _depth=self._depth + 1)
         elif hasattr(value, "__dict__"):
@@ -139,3 +144,14 @@ class FilteredObjectProxy(ObjectProxy):
 
     def _setup(self):
         self._blacklist = None
+
+
+def to_proxy_if_proxiable(dict_: dict) -> Any | ObjectProxy:
+    """
+    Attempts to wrap a previously serialized object as
+    a proxy if it is a proxyable object. If it's not
+    proxyable, we'll return the object itself.
+    """
+    if isinstance(dict_, dict) and _PROXY_TYPE_KEY in dict_:
+        return ObjectProxy(data=dict_)
+    return dict_
