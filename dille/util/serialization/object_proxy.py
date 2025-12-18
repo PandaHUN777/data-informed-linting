@@ -29,12 +29,12 @@ class ObjectProxy:
     Object that serializes the object passed into it and attempts to mimic its interface,
     such that any attribute called on the object _should_ be equivalent to the original.
     """
+
     # TODO: Look at `pandas.DataFrame.asdict()`. Apparently that's the `pandas` native way to deal with this.
 
     def __init__(self, *, obj: object | None = None, data: Mapping | None = None, max_depth: int = -1, _depth: int = 0):
         if (obj is None) == (data is None):
-            raise DilleException(
-                "You must set either one of `obj` and `data`.")
+            raise DilleException("You must set either one of `obj` and `data`.")
         if max_depth <= 0:
             max_depth = sys.getrecursionlimit()
         self._max_depth = max_depth
@@ -77,8 +77,7 @@ class ObjectProxy:
                 return
             result[attr] = self._wrap(value)
         except Exception as ex:
-            raise ObjectProxySerializationException(
-                "Could not serialize attribute", attr, ex)
+            raise ObjectProxySerializationException("Could not serialize attribute", attr, ex)
 
     def _get_object_proxy_type(self, value) -> Type:
         return self.__class__
@@ -103,15 +102,13 @@ class ObjectProxy:
 
     def __getattr__(self, name):
         if _is_private(name):
-            raise AttributeError(
-                f"Access to private attribute '{name}' is not allowed.")
+            raise AttributeError(f"Access to private attribute '{name}' is not allowed.")
         try:
             return self._data[name]
         except KeyError:
             # Raising the key error would be confusing and incompatible with
             # the semantics of the __getattr__ method.
-            raise AttributeError(
-                f"'{self.__class__.__name__}' object has no attribute '{name}'")
+            raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
 
     def __getitem__(self, key: str):
         if _is_private(key):
@@ -140,8 +137,7 @@ class FilteredObjectProxy(ObjectProxy):
 
     def _handle_attribute(self, obj, attr, result):
         if not isinstance(self._blacklist, Set):
-            raise ValueError(
-                "_blacklist must be set. Forgot to set it in subclass?")
+            raise ValueError("_blacklist must be set. Forgot to set it in subclass?")
         if attr in self._blacklist:
             return
         return super()._handle_attribute(obj, attr, result)

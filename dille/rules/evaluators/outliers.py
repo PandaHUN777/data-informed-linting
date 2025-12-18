@@ -6,8 +6,9 @@ from dille.rules.decorators import dataframe_rule
 
 @dataframe_rule()
 def max_iqr(context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str) -> bool:
-    res = max_max_iqr_helper(context, target, column)
+    res = max_iqr_helper(context, target, column)
     return res
+
 
 def max_iqr_helper(context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str) -> bool:
     iqr_ratio = context.rule.get_variable("iqr_ratio")

@@ -13,24 +13,29 @@ from tests.resources.resource_management import load_data_based_script_as_ast, D
 from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 
-GLOBAL_PRECOMPUTE_FILE_PATH = Path(
-    DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath('precomputed').joinpath("precomputed_properties.json")
+GLOBAL_PRECOMPUTE_FILE_PATH = (
+    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath("precomputed").joinpath("precomputed_properties.json")
+)
 
 NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")
 
-SAMPLED_CONFIG = DatasetApiConflictCheckerConfig.from_dict({
-    "data_backend":  "sampled_dataset",
-    "create_precomputed_files_on_close": True,
-    "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
-    "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH
-})
+SAMPLED_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+    {
+        "data_backend": "sampled_dataset",
+        "create_precomputed_files_on_close": True,
+        "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+        "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+    }
+)
 
-PRECOMP_CONFIG = DatasetApiConflictCheckerConfig.from_dict({
-    "data_backend":  "precomputed",
-    "create_precomputed_files_on_close": False,
-    "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
-    "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH
-})
+PRECOMP_CONFIG = DatasetApiConflictCheckerConfig.from_dict(
+    {
+        "data_backend": "precomputed",
+        "create_precomputed_files_on_close": False,
+        "global_precomputed_output_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+        "global_precomputed_input_file_path": GLOBAL_PRECOMPUTE_FILE_PATH,
+    }
+)
 
 
 class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
@@ -38,9 +43,7 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
 
     CHECKER_CLASS = DatasetApiConflictChecker
 
-    CHECKER_KWARGS = {
-        "config":  SAMPLED_CONFIG
-    }
+    CHECKER_KWARGS = {"config": SAMPLED_CONFIG}
 
     def setup_method(self):
         self._collected_args: Set[Tuple[str, Tuple[str, ...]]] = set()
@@ -88,7 +91,7 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
             self._evaluate_results_of_one_experiment(script, list(datasets))
 
     def _are_similar_messages(self, message_a: MessageTest, message_b: MessageTest) -> bool:
-        keys = ['msg_id', 'line', 'end_line',  'col_offset', 'end_col_offset']
+        keys = ["msg_id", "line", "end_line", "col_offset", "end_col_offset"]
         for key in keys:
             if getattr(message_a, key) != getattr(message_b, key):
                 return False
@@ -96,23 +99,21 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
 
     def _evaluate_results_of_one_experiment(self, script_name: str, dataset_names: list[str]):
         # Setup step to have real properties.
-        first_messages = self._run_with_config(
-            script_name, dataset_names, SAMPLED_CONFIG)
+        first_messages = self._run_with_config(script_name, dataset_names, SAMPLED_CONFIG)
 
         # Setup step to have precomputed properties.
-        second_messages = self._run_with_config(
-            script_name, dataset_names, PRECOMP_CONFIG)
+        second_messages = self._run_with_config(script_name, dataset_names, PRECOMP_CONFIG)
 
-        assert len(first_messages) == len(second_messages), \
-            f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
+        assert len(first_messages) == len(
+            second_messages
+        ), f"The number of returned messages is different. Expected {first_messages}, received {second_messages}"
         assert all(
-            any(self._are_similar_messages(message_a, message_b)
-                for message_a in first_messages)
+            any(self._are_similar_messages(message_a, message_b) for message_a in first_messages)
             for message_b in second_messages
         ), f"Could not match all messages. Expected {first_messages}, received {second_messages}"
 
     def _run_with_config(self, script_name: str, dataset_names: list[str], config: DatasetApiConflictCheckerConfig):
-        self.CHECKER_KWARGS['config'] = config
+        self.CHECKER_KWARGS["config"] = config
         self.setup_method()
         ast = load_data_based_script_as_ast(script_name, dataset_names)
         self.walk(ast)

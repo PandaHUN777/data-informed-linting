@@ -1,5 +1,3 @@
-
-from pathlib import Path
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 
 
@@ -10,7 +8,7 @@ def test_to_dict():
         sample_size=100,
         p_value=0.1,
         create_precomputed_files_on_close=True,
-        fail_rules_on_dille_exception=True
+        fail_rules_on_dille_exception=True,
     )
 
     # Act
@@ -29,8 +27,8 @@ def test_to_dict():
         "global_precomputed_output_file_path",
         "global_precomputed_input_file_path",
         "rule_definition_path",
-        "guarantee_definition_path"
+        "guarantee_definition_path",
     ]
     for p in paths:
         assert p in config_dict, f"{p} is missing from dict"
-        assert isinstance(config_dict[p], (str | None)), f'{p} is not a string or None'
+        assert isinstance(config_dict[p], (str | None)), f"{p} is not a string or None"

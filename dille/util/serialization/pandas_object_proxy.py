@@ -2,7 +2,6 @@ from collections.abc import Mapping
 from typing import Type, Any
 
 from pandas.core.base import PandasObject
-from pandas import Series, DataFrame, Index
 
 from dille.util.serialization.object_proxy import FilteredObjectProxy
 
@@ -31,7 +30,7 @@ class PandasSeriesObjectProxy(PandasObjectProxy):
     """
 
     def _setup(self):
-        self._blacklist = {"T", "at", "iat", 'axes'}
+        self._blacklist = {"T", "at", "iat", "axes"}
 
 
 class PandasIndexObjectProxy(PandasObjectProxy):
@@ -40,15 +39,15 @@ class PandasIndexObjectProxy(PandasObjectProxy):
 
 
 _TYPE_TO_PROXY_MAPPING: Mapping[str, FilteredObjectProxy] = {
-    'pandas.core.frame.DataFrame': PandasDataFrameObjectProxy,
-    'pandas.core.series.Series': PandasSeriesObjectProxy,
-    'pandas.core.indexes.base.Index': PandasIndexObjectProxy
+    "pandas.core.frame.DataFrame": PandasDataFrameObjectProxy,
+    "pandas.core.series.Series": PandasSeriesObjectProxy,
+    "pandas.core.indexes.base.Index": PandasIndexObjectProxy,
 }
 
 
 def _get_type_as_key(obj: Any) -> str:
     obj_type = type(obj)
-    key = f'{obj_type.__module__}.{obj_type.__name__}'
+    key = f"{obj_type.__module__}.{obj_type.__name__}"
     return key
 
 
@@ -61,8 +60,7 @@ def is_supported_pandas_object(obj: Any | PandasObject) -> bool:
 def get_pandas_object_proxy_type(obj: PandasObject):
     key = _get_type_as_key(obj)
     if not is_supported_pandas_object(obj):
-        raise NotImplementedError(
-            f"Passed a non-supported pandas object of type {key}")
+        raise NotImplementedError(f"Passed a non-supported pandas object of type {key}")
     proxy_obj_constr = _TYPE_TO_PROXY_MAPPING[key]
     return proxy_obj_constr
 
@@ -73,8 +71,7 @@ def build_pandas_object_proxy_from(obj: PandasObject):
     Raises `NotImplementedError` when the type is not supported.
     """
     if not is_supported_pandas_object(obj):
-        raise NotImplementedError(
-            f"Passed a non-supported pandas object of type {type(obj)}")
+        raise NotImplementedError(f"Passed a non-supported pandas object of type {type(obj)}")
     proxy_obj_constr = get_pandas_object_proxy_type(obj)
     proxy_obj = proxy_obj_constr(obj=obj)
     return proxy_obj

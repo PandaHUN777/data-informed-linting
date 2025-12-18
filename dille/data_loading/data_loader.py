@@ -18,7 +18,9 @@ def get_loader_from_config(
             loader = PandasReadCSVSampledLoader(config.sample_size)
             return loader.pandas_read_csv
         case "precomputed":
-            loader = PrecomputedLoader(config.global_precomputed_input_file_path, config.local_precomputed_properties_file_name_format)
+            loader = PrecomputedLoader(
+                config.global_precomputed_input_file_path, config.local_precomputed_properties_file_name_format
+            )
             return loader.load_dataset_properties
         case "complete_dataset":
             loader = PandasReadCSVCompleteDatasetLoader()
