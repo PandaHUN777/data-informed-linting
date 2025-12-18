@@ -114,6 +114,7 @@ class PrecomputeWriter:
                 if (
                     not hasattr(trace._node.parent, "value")
                     or not isinstance(trace._node.parent.value, astroid.nodes.Call)
+                    or not hasattr(trace._node.parent.value.func, 'attrname')
                     or trace._node.parent.value.func.attrname != "read_csv"
                 ):
                     continue
