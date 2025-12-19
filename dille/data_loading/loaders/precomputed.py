@@ -69,7 +69,7 @@ class PrecomputedLoader:
             self._loaded_props = None
             return
         if not os.path.exists(self._precomputed_properties_path):
-            raise DilleException(f"Precomputed properties file does not exist: {self._precomputed_properties_path}")
+            raise DilleException(f"Global precomputed properties file does not exist: {self._precomputed_properties_path}")
         with open(self._precomputed_properties_path, "r") as global_prec_file:
             data = json.loads(global_prec_file.read())
         data = {key: CompoundDictionary(initial_dict=sub_dict) for key, sub_dict in data.items()}
@@ -80,7 +80,7 @@ class PrecomputedLoader:
         precomputed_name = self._precomputed_properties_file_format.format(file_name=dataset_path_.name)
         local_prec_path = dataset_path_.with_name(precomputed_name)
         if not os.path.exists(local_prec_path):
-            return
+            raise DilleException(f"Local precomputed properties file does not exist: {local_prec_path}")
         with open(local_prec_path, "r") as local_prec_file:
             data = json.loads(local_prec_file.read())
         data = CompoundDictionary(initial_dict=data)
