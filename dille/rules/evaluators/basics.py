@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+import logging
 from numbers import Number
 
 import astroid
@@ -12,6 +13,9 @@ from dille.rules.decorators import dataframe_rule
 from dille.rules.evaluators.outliers import max_iqr_helper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
+
+
+logger = logging.getLogger(__name__)
 
 
 def preserve_column_order(context: RuleEvaluationContext) -> bool:
@@ -320,3 +324,19 @@ def no_unseen_classes(context: RuleEvaluationContext) -> bool:
 
 def always_fails(_: RuleEvaluationContext) -> bool:
     return False
+
+
+def always_passes(_: RuleEvaluationContext) -> bool:
+    return True
+
+
+def not_implemented_yet(context_: RuleEvaluationContext) -> bool:
+    logger.warning(f"Evaluating rule {context_.rule.id}, which has no implemented evaluator yet.")
+    return True
+
+
+def stub(_: RuleEvaluationContext) -> bool:
+    raise DilleException(
+        "Invalid rule evaluation. You're running the empty stub."
+        "Are you sure you do not want to use `not_implemented_yet` instead?"
+    )

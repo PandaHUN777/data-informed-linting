@@ -9,6 +9,7 @@ import pkgutil
 import shutil
 
 import astroid
+import astroid.nodes as nodes
 
 from tests.resources.data_generators.data_generator_decorator import (
     IS_GENERATOR_FLAG,
@@ -19,6 +20,9 @@ from tests.resources.data_generators.data_generator_decorator import (
 
 logger = logging.getLogger(__name__)
 
+# TODO: Replace all this "raw" data generation with precomputed files, and test using those.
+# As long as we can show that behaviour is equivalent between raw data and precomputed files,
+# the output should be the same, while the runtime performance is significantly better.
 
 DEFAULT_GENERATOR_PACKAGE = "tests.resources.data_generators"
 DEFAULT_RESOURCE_DIRECTORY = Path(__file__).parent.absolute()
@@ -198,9 +202,7 @@ def load_data_based_script(
     return formatted_script
 
 
-def load_data_based_script_as_ast(
-    script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]
-) -> astroid.nodes.Module:
+def load_data_based_script_as_ast(script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]) -> nodes.Module:
     script = load_data_based_script(script_key, dataset_keys)
     body = astroid.parse(script)
     return body
@@ -208,7 +210,7 @@ def load_data_based_script_as_ast(
 
 def load_data_based_script_as_ast_body(
     script_key: str, dataset_keys: Sequence[str] | Mapping[str, str]
-) -> Sequence[astroid.nodes.NodeNG]:
+) -> Sequence[nodes.NodeNG]:
     """
     Load a script that references configurable dataset paths.
     Wrapper function of `load_data_based_script`.

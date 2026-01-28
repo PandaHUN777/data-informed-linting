@@ -2,14 +2,12 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 import itertools
 import logging
-from typing import TypeVar, Type, Optional
-
+from typing import TypeVar, Callable, Optional, Type, Generic
 
 from dille.definitions.definition import Definition
 from dille.util.json_directory_reader import DirectoryReader
 from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
-from dille.exceptions.dille_exception import DilleException
 
 
 TDefinition = TypeVar("TDefinition", bound=Definition)
@@ -37,7 +35,10 @@ class DefinitionLoaderException(Exception):
             super().__init__(DefinitionLoaderException._PREFIX, path, *args)
 
 
-class DefinitionLoader:
+# TODO: Rethink the whole rule loading system. Currently, it's quite horrible to implement
+# new rules and add new logic/constraints to the definition loader. The whole thing is
+# unnecessarily complex. I'm quite a big fan of using indirect loading of python files for this.
+class DefinitionLoader(Generic[TDefinition]):
     """
     A definition specifies some property of an API.
     In this context, we have concrete and template definitions, such that concrete definitions can inherit templates.
@@ -91,7 +92,9 @@ class DefinitionLoader:
     def __init__(
         self,
         directory_reader: DirectoryReader,
+        definition_factory: Callable[[Mapping], TDefinition],
         definition_type: Type[TDefinition],
+        load_depricated: bool,
         template_key: str = DEFAULT_TEMPLATE_KEY,
         api_key: str = DEFAULT_API_KEY,
         endpoint_key: str = DEFAULT_ENDPOINT_KEY,
@@ -99,11 +102,11 @@ class DefinitionLoader:
         inherits_key: str = DEFAULT_INHERITS_KEY,
         id_key: str = DEFAULT_ID_KEY,
     ):
-        if not issubclass(definition_type, Definition):
-            raise DilleException("definition_type must be a subclass of Definition")
-
+        self._definition_factory = definition_factory
         self._definition_type = definition_type
         self._directory_reader = directory_reader
+
+        self._load_depricated = load_depricated
 
         self._template_key = template_key
         self._api_key = api_key
@@ -116,6 +119,8 @@ class DefinitionLoader:
         self._inheriting_definitions = list()
         self._definitions = SafeDict[str, list](default_value=list)
 
+        self._id_builders = dict()
+
     def load(self) -> Sequence[TDefinition]:
         try:
             return self._load()
@@ -123,7 +128,7 @@ class DefinitionLoader:
             raise DefinitionLoaderException(self._directory_reader._root, ex)
 
     def _load(self) -> Sequence[TDefinition]:
-        loaded_definitions = list()
+        loaded_definitions: Sequence[TDefinition] = list()
         for def_path, raw_definitions in self._directory_reader.load():
             try:
                 for raw_def in raw_definitions:
@@ -132,6 +137,13 @@ class DefinitionLoader:
             except Exception as ex:
                 raise DefinitionLoaderException(def_path, ex)
         logger.info(f"{type(self)} loaded {len(loaded_definitions)} entries.")
+        if (
+            self._load_depricated
+            and len(depr := [definition for definition in loaded_definitions if definition.is_depricated]) > 0
+        ):
+            logger.warning(
+                f"Deprication warning: {len(depr)} out of {len(loaded_definitions)} definitions are depricated."
+            )
         return loaded_definitions
 
     def _parse_definitions(self, raw_definitions: Mapping[Mapping]) -> Sequence[TDefinition]:
@@ -161,8 +173,10 @@ class DefinitionLoader:
         self, raw_api_definitions: Sequence[Mapping], template_definitions: Mapping[str, Mapping]
     ) -> Sequence[TDefinition]:
         id_class = str(self._definition_type.__qualname__).upper()[0]
-        id_builder = DefintionIDBuilder(id_class=id_class)
-        loaded_definitions = list()
+        if id_class not in self._id_builders:
+            self._id_builders[id_class] = DefintionIDBuilder(id_class=id_class)
+        id_builder = self._id_builders[id_class]
+        loaded_definitions: Sequence[TDefinition] = list()
         for api in raw_api_definitions:
             api_params = {key: value for key, value in api.items() if key != self._endpoint_key}
 
@@ -231,7 +245,8 @@ class DefinitionLoader:
                         for key in ignored_keys:
                             del complete_definition[key]
 
-                        new_definition = self._definition_type(**complete_definition)
-                        loaded_definitions.append(new_definition)
+                        new_definition = self._definition_factory(complete_definition)
+                        if self._load_depricated or not new_definition.is_depricated:
+                            loaded_definitions.append(new_definition)
 
         return loaded_definitions

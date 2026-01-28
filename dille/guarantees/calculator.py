@@ -98,7 +98,7 @@ class GuaranteeCalculator:
         if len(guarantees) == 0:
             raise GuaranteeCalculationException(f"Could not find any applicable guarantees for '{func_id}'", request)
         if len(guarantees) > 1:
-            raise GuaranteeCalculationException("Found multiple guarantees", request)
+            raise GuaranteeCalculationException(f"Found multiple guarantees for {request.property_name}", request)
         guarantee = guarantees[0]
 
         # Return from static variable.

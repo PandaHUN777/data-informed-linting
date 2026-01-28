@@ -1,8 +1,9 @@
-from collections.abc import Mapping, Sequence, Generator, Callable
+from collections.abc import Mapping, Sequence, Generator, Callable, Set
 import json
 import logging
 from pathlib import Path
 from typing import Tuple, Optional
+from functools import partial
 
 logger = logging.getLogger(__name__)
 
@@ -81,3 +82,18 @@ class JsonDirectoryReader(DirectoryReader):
 def filter_underscored_files(path: Path) -> bool:
     is_kept = not path.name.startswith("_")
     return is_kept
+
+
+def create_filter_with_filename(
+    blacklist: Optional[Set] = None, whitelist: Optional[Set] = None
+) -> Callable[[Path], bool]:
+    f = partial(filter_with_filename, blacklist=blacklist, whitelist=whitelist)
+    return f
+
+
+def filter_with_filename(path: Path, blacklist: Optional[Set] = None, whitelist: Optional[Set] = None) -> bool:
+    if blacklist is None or path in blacklist:
+        return False
+    if whitelist is not None and path not in whitelist:
+        return False
+    return True

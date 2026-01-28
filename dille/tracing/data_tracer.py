@@ -43,6 +43,13 @@ class DataTrace:
         trace = self._trace[last_t]
         return trace
 
+    def get_node_at(self, node: astroid.nodes.NodeNG) -> astroid.nodes.NodeNG:
+        props = self.get_properties_at(node)
+        if props is None:
+            return None
+        prop_node = props._node
+        return prop_node
+
     def get_node(self) -> astroid.nodes.NodeNG:
         return self._node
 

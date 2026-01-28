@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
-    data_backend: str = "sampled_dataset"
+    data_backend: str = "complete_dataset"
 
     # random state that _can_ be used for random processes in this tool's subsystems.
     random_state: int | None = None
@@ -19,6 +19,9 @@ class DatasetApiConflictCheckerConfig:
     # Sampling-based backend configs.
     sample_size: int = 400
     p_value: float = 0.05
+
+    load_depricated_guarantees: bool = True
+    load_depricated_rules: bool = True
 
     # Data storage
     # TODO: This is currently not implemented

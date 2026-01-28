@@ -81,3 +81,23 @@ def std_scaled_l2_norm(context: GuaranteeCalculationContext):
     transform_std = context.property_helper.get_property_unsafe(transform_data, "std", context.target_column)
     new_l2 = fit_l2 / transform_std
     return new_l2
+
+
+def train_test_split_row_count(context: GuaranteeCalculationContext):
+    test_size = context.kwargs.get_const("test_size")
+    if test_size is None:
+        # This is taken from the sklearn docs.
+        test_size = 0.25
+    train_size = context.kwargs.get_const("train_size")
+    if train_size is None:
+        train_size = 1.0 - test_size
+    if context.output_idx is None:
+        raise ValueError("context.output_idx cannot be None when requesting row_count from train_test_split")
+    source_dataset_idx = context.output_idx // 2
+    is_train = context.output_idx % 2 == 0
+    arrays = context.kwargs.get("arrays")
+    source_dataset = arrays[source_dataset_idx]
+    source_row_count = context.property_helper.get_property_unsafe_from_any_column(source_dataset, "row_count")
+    row_count = source_row_count * train_size if is_train else source_row_count * test_size
+    row_count = int(numpy.ceil(row_count))
+    return row_count
