@@ -6,5 +6,5 @@ pip install poetry
 poetry lock
 poetry install
 
-apt-get update
-apt-get install graphviz
+sudo apt-get update
+sudo apt-get install graphviz -y
