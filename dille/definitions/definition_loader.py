@@ -136,7 +136,7 @@ class DefinitionLoader(Generic[TDefinition]):
                     loaded_definitions.extend(new_defs)
             except Exception as ex:
                 raise DefinitionLoaderException(def_path, ex)
-        logger.info(f"{type(self)} loaded {len(loaded_definitions)} entries.")
+        logger.info(f"{type(self)} loaded {len(loaded_definitions)} definitions.")
         if (
             self._load_depricated
             and len(depr := [definition for definition in loaded_definitions if definition.is_depricated]) > 0
