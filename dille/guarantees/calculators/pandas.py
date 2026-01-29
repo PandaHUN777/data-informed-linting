@@ -215,11 +215,11 @@ def dropna_value_counts(context: GuaranteeCalculationContext):
 def dropna_rows(context: GuaranteeCalculationContext):
     df_name = context.kwargs.get("self")
     hasna, value_counts, shape = context.property_helper.get_properties(
-        df_name, ["hasna", "value_counts", "shape"]
-    )  # type: ignore
+        df_name, ["hasna", "value_counts", "shape"]  # type: ignore
+    )
     if hasna:
         shape = (shape[0], shape[1] - value_counts[None])
-    if not context.property_name in {"row_count", "shape"}:
+    if context.property_name not in {"row_count", "shape"}:
         raise DilleNotImplementedError(f"Cannot perform dropna_rows for property {context.property_name}")
     if context.property_name == "row_count":
         return shape[1]

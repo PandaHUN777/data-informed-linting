@@ -2,7 +2,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import logging
 from typing import Optional, Any, Tuple
-from warnings import warn
 
 import astroid
 import astroid.nodes as nodes
