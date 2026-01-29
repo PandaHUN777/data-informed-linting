@@ -26,7 +26,7 @@ class DataTrace:
             raise ValueError(f"Duplicate timestamp {timestamp}.")
         self._trace[timestamp] = PropertyContainer(node)
 
-    def get_properties_at(self, node: astroid.nodes.NodeNG) -> PropertyContainer:
+    def get_properties_at(self, node: astroid.nodes.NodeNG) -> PropertyContainer | None:
         if isinstance(node, astroid.nodes.AssignName):
             e = 1
         else:
@@ -61,7 +61,7 @@ class DataTracer:
         self._get_trace = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
 
     def add_trace_from_key(
-        self, key: str | Tuple[str], node: astroid.nodes.NodeNG, overwrite: bool = False
+        self, key: str | Tuple[str, ...], node: astroid.nodes.NodeNG, overwrite: bool = False
     ) -> DataTrace:
         if isinstance(key, str):
             key = (key,)
