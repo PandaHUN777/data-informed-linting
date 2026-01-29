@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Tuple
 
 import astroid
+import astroid.nodes as nodes
 import numpy
 from pandas.api.types import is_numeric_dtype
 
@@ -180,3 +181,16 @@ def get_dummies_mean(context: GuaranteeCalculationContext) -> Number:
             break
     mean /= total
     return mean
+
+
+def dataframe_drop_columns(context: GuaranteeCalculationContext):
+    ds_name = context.kwargs.get("self")
+    if not isinstance(ds_name, nodes.NodeNG):
+        raise ValueError("ds_name is not `nodes.NodeNG`")
+    orig_cols = context.property_helper.get_properties(ds_name, "columns")
+    dropped_cols = context.kwargs.get_const("columns")
+    if dropped_cols is None:
+        return orig_cols
+    dropped_cols = set(dropped_cols)
+    new_cols = [col for col in orig_cols if col not in dropped_cols]
+    return new_cols

@@ -90,7 +90,9 @@ class PrecomputedLoader:
 
 
 class PrecomputeWriter:
-    def __init__(self, data_tracer: DataTracer, global_precompute_path: Path | None, precomputed_properties_file_format: str):
+    def __init__(
+        self, data_tracer: DataTracer, global_precompute_path: Path | None, precomputed_properties_file_format: str
+    ):
         self._data_tracer = data_tracer
         self._global_precompute_path = global_precompute_path
         self._precomputed_properties_file_format = precomputed_properties_file_format

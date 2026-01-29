@@ -2,8 +2,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import logging
 from typing import Optional, Any, Tuple
+from warnings import warn
 
 import astroid
+import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeRequest
 from dille.tracing.data_tracer import DataTracer, DataTrace
@@ -13,6 +15,7 @@ from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
 from dille.config_loading import DatasetApiConflictCheckerConfig
+from dille.util.depricated import dille_deprecated
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +69,56 @@ class PropertyHelper:
         self._property_resolver = AstroidCommandHelper(self, command_prefix="_resolve_property_for_astroid_")
         self._config = config
 
+    def get_properties(
+        self,
+        node: nodes.NodeNG,
+        properties: str | Sequence[str],
+        column_name: Optional[str] = None,
+        suppress_exception: bool = False,
+    ) -> Any | Sequence[Any]:
+        """
+        Implements the main logic to retrieve properties through the control/data flow.
+        The `node` is the object for which the properties are retrieved, `properties` specifies
+        what single/multiple properties you want to retrieve, `column_name` for which feature
+        in the dataset you want to retrieve the property (if None, we pick the first feature of
+        the dataset), and `suppress_exception` allows you to ignore any errors, and just retrieve,
+        `None` instead when the retrieval process fails.
+        """
+
+        def _get_property(context: CalculatePropertyContext):
+            """Helper method to standardize the try-except template."""
+            try:
+                columns = self._property_resolver.call(node, context=context)
+            except (NoSuchPropertyException, DilleNotImplementedError) as ex:
+                if suppress_exception:
+                    logger.error(("Property calculation raised an exception", context, node, ex))
+                    return None
+                else:
+                    raise CalculatePropertyException("Getting columns raised an exception", node, context, ex)
+            return columns
+
+        if column_name is None:
+            # We're getting the property with an arbitrary column.
+            col_context = CalculatePropertyContext("columns", column_name=None)
+            columns: Sequence[str] = _get_property(col_context)  # type: ignore
+            column_name = columns[0]
+
+        # Calculated the actual property
+        if isinstance(properties, str):
+            # Singleton property
+            context = CalculatePropertyContext(properties)
+            property = _get_property(context)
+            return property
+        else:
+            # List of properties
+            all_properties = [None] * len(properties)
+            for i, name in enumerate(properties):
+                context = CalculatePropertyContext(name)
+                property = _get_property(context)
+                all_properties[i] = property
+            return all_properties
+
+    @dille_deprecated("Use get_prop() instead")
     def get_property(self, node: astroid.nodes.NodeNG, prop_name: str) -> Tuple[bool, Any]:
         """
         Implements an error-safe way to access properties,
@@ -80,7 +133,8 @@ class PropertyHelper:
             logger.error(("Property calculation raised an exception", context, node, ex))
             return False, None
 
-    def get_property_unsafe(self, node: astroid.nodes.NodeNG, prop_name: str, column_name: str | None = None) -> Any:
+    @dille_deprecated("Use get_prop() instead")
+    def get_property_unsafe(self, node: nodes.NodeNG, prop_name: str, column_name: str | None = None) -> Any:
         context = CalculatePropertyContext(prop_name, column_name=column_name)
         try:
             prop = self._property_resolver.call(node, context=context)
@@ -88,7 +142,8 @@ class PropertyHelper:
             raise CalculatePropertyException("Get property unsafe raised an exception", node, context, ex)
         return prop
 
-    def get_property_unsafe_from_any_column(self, node: astroid.nodes.NodeNG, prop_name: str) -> Any:
+    @dille_deprecated("Use get_prop() instead")
+    def get_property_unsafe_from_any_column(self, node: nodes.NodeNG, prop_name: str) -> Any:
         """
         Helper method for the case where the property can be extracted from
         any column (most commonly the number of rows).
@@ -108,8 +163,9 @@ class PropertyHelper:
             )
         return prop
 
+    @dille_deprecated("Use get_prop() instead")
     def get_many_properties_unsafe(
-        self, node: astroid.nodes.NodeNG, prop_names: Sequence[str], column_name: Optional[str] = None
+        self, node: nodes.NodeNG, prop_names: Sequence[str], column_name: Optional[str] = None
     ) -> Sequence[Any]:
         props = [self.get_property_unsafe(node, prop_name, column_name) for prop_name in prop_names]
         return props

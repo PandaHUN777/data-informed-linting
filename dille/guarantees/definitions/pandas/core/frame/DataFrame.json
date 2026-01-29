@@ -60,6 +60,17 @@
                             }
                         }
                     ]
+                },
+                {
+                    "endpoint": "drop",
+                    "concrete_definitions": [
+                        {
+                            "applies_to": [
+                                "columns"
+                            ],
+                            "calculator": "dille.guarantees.calculators.pandas.dataframe_drop_columns"
+                        }
+                    ]
                 }
             ]
         }

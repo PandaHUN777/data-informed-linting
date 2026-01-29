@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import astroid
+import astroid.nodes as nodes
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
@@ -38,13 +39,13 @@ class Kwargs:
             kwarg = kwarg.value
         return kwarg
 
-    def get(self, key: str) -> astroid.nodes.NodeNG | Sequence[astroid.nodes.NodeNG]:
+    def get(self, key: str) -> nodes.NodeNG | Sequence[nodes.NodeNG]:
         if not isinstance(key, str):
             raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)
         if not is_astroid_kwarg_entry(kwarg):
             raise DilleException("Returned value is not an astroid object.")
-        return kwarg
+        return kwarg  # type: ignore
 
     def get_const(self, key: str) -> Any:
         if not isinstance(key, str):

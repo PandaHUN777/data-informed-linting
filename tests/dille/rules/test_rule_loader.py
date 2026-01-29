@@ -150,4 +150,6 @@ class TestRuleLoaderNoDepricated(TestRuleLoader):
 
     def test_no_depricated_loaded(self):
         rules: Sequence[Rule] = self.rule_reader.load()
-        assert not any(rule.is_depricated for rule in rules), "A depricated rule was loaded while load_depricated is set to False"
+        assert not any(
+            rule.is_depricated for rule in rules
+        ), "A depricated rule was loaded while load_depricated is set to False"
