@@ -1,6 +1,6 @@
 import logging
 
-import astroid
+import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
 
@@ -118,7 +118,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed writing precomputed files", ex))
 
-    def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
+    def visit_assign(self, assign_node: nodes.Assign) -> None:
         for target in assign_node.targets:
             try:
                 _ = self._data_tracer.add_trace(target)
@@ -130,7 +130,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed finding trace with exception", assign_node, ex))
 
-    def visit_annassign(self, annassign_node: astroid.nodes.AnnAssign) -> None:
+    def visit_annassign(self, annassign_node: nodes.AnnAssign) -> None:
         try:
             self._data_tracer.add_trace(annassign_node.target)
         except Exception as ex:
@@ -140,7 +140,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", annassign_node, ex))
 
-    def visit_call(self, call_node: astroid.nodes.Call) -> None:
+    def visit_call(self, call_node: nodes.Call) -> None:
         try:
             self._evaluate_rules_on(call_node)
         except Exception as ex:
@@ -150,7 +150,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", call_node, ex))
 
-    def visit_subscript(self, subscript_node: astroid.nodes.Subscript) -> None:
+    def visit_subscript(self, subscript_node: nodes.Subscript) -> None:
         obj = subscript_node.value
         try:
             parent_trace = self._data_tracer.get_trace(obj)
@@ -159,9 +159,9 @@ class DatasetApiConflictChecker(BaseChecker):
             return
         if parent_trace is None:
             return
-        if isinstance(subscript_node.slice, astroid.nodes.Const):
+        if isinstance(subscript_node.slice, nodes.Const):
             cols = [subscript_node.slice]
-        elif isinstance(subscript_node.slice, astroid.nodes.List):
+        elif isinstance(subscript_node.slice, nodes.List):
             cols = subscript_node.slice.elts
         else:
             # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
@@ -175,18 +175,18 @@ class DatasetApiConflictChecker(BaseChecker):
             raise ValueError("returned base_node is not a DataTrace object")
         base_node = base_node._node
         for col in cols:
-            if not isinstance(col, astroid.nodes.Const):
+            if not isinstance(col, nodes.Const):
                 continue
             col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
             key = (*base_key, col_name)
             self._data_tracer.add_trace_from_key(key, base_node)
 
-    def _evaluate_rules_on(self, call_node: astroid.nodes.Call):
+    def _evaluate_rules_on(self, call_node: nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
         for rule in failed_rules:
             self._report_failed_contract(call_node, rule)
 
-    def _report_failed_contract(self, call_node: astroid.nodes.Call, failed_rule: Rule) -> None:
+    def _report_failed_contract(self, call_node: nodes.Call, failed_rule: Rule) -> None:
         # TODO: specify confidence level somehow. This is likely
         # rule-dependent, so likely should be propagated to the
         # specific functions.

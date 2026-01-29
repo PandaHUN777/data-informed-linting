@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from numbers import Number
 from enum import Enum
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
@@ -73,7 +73,7 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext) -> bool:
     return is_between
 
 
-def _has_expected_parameters(call_node: astroid.nodes.Call, context: RuleEvaluationContext) -> bool:
+def _has_expected_parameters(call_node: nodes.Call, context: RuleEvaluationContext) -> bool:
     expected_hyperparameters = context.rule.get_variable("expected_hyperparameters")
     kwargs = extract_call_arguments_from_call(call_node, context.data_tracer)
     if not isinstance(expected_hyperparameters, Mapping):
@@ -94,7 +94,7 @@ def _has_expected_parameters(call_node: astroid.nodes.Call, context: RuleEvaluat
 
 @dataframe_rule()
 def property_less_than_constructor_hyperparameter(
-    context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str
+    context: RuleEvaluationContext, target: nodes.NodeNG, column: str
 ) -> bool:
     constr_call = context.call_tracer.get_constructor_of(context.call_node)
     constr_kwargs = extract_call_arguments_from_call(constr_call, context.data_tracer)
@@ -113,7 +113,7 @@ def property_less_than_constructor_hyperparameter(
 
 @dataframe_rule()
 def property_greater_than_constructor_hyperparameter(
-    context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str
+    context: RuleEvaluationContext, target: nodes.NodeNG, column: str
 ) -> bool:
     # TODO: Replace these methods with operators, like we're doing in `_evaluate_comparison` for the prerequisites.
     constr_call = context.call_tracer.get_constructor_of(context.call_node)

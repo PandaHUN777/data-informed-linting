@@ -5,7 +5,7 @@ from functools import reduce
 import logging
 import operator
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.astroid.call_name_resolver import CallNameResolver
 from dille.rules.rule import Rule, BasicRule, CompositeRule
@@ -68,7 +68,7 @@ class RuleEvalState(Enum):
 @dataclass
 class RuleEvaluationContext:
     property_helper: PropertyHelper
-    call_node: astroid.nodes.Call
+    call_node: nodes.Call
     call_tracer: CallTracer
     data_tracer: DataTracer
     rule: BasicRule
@@ -107,7 +107,7 @@ class RuleEvaluator:
         self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
         self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
 
-    def evaluate_rules_for_call(self, call_node: astroid.nodes.Call) -> Sequence[Rule]:
+    def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
         """
         Identifies what rule(s) should be evaluated, tests their prerequisites,
         and performs the evaluation, returning its results.
@@ -142,12 +142,12 @@ class RuleEvaluator:
             logger.info(f'Call to "{func_id}" violated {len(failed_rules)} rules: {str_rules}')
         return failed_rules
 
-    def evaluate(self, node: astroid.nodes.Call, rule: Rule) -> RuleEvalState:
+    def evaluate(self, node: nodes.Call, rule: Rule) -> RuleEvalState:
         if isinstance(rule, CompositeRule):
             return self.composite(node, rule)
         return self._evaluate_basic_rule(node, rule)
 
-    def _evaluate_basic_rule(self, node: astroid.nodes.Call, rule: BasicRule) -> RuleEvalState:
+    def _evaluate_basic_rule(self, node: nodes.Call, rule: BasicRule) -> RuleEvalState:
         eval_method = import_object(rule.evaluator_function)
         kwargs = extract_call_arguments_from_call(node, self._data_tracer)
         context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)
@@ -163,7 +163,7 @@ class RuleEvaluator:
                 state = RuleEvalState.Error
         return state
 
-    def composite(self, node: astroid.nodes.Call, rule: CompositeRule) -> RuleEvalState:
+    def composite(self, node: nodes.Call, rule: CompositeRule) -> RuleEvalState:
         # TODO: Validate this when loading the rules.
         op = rule.variables["operator"]
         if op not in _OPERATOR_MAP:

@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-import astroid
+import astroid.nodes as nodes
 import pandas as pd
 
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
@@ -117,7 +117,7 @@ class PrecomputeWriter:
                 # from a method, and that method is read_csv.
                 if (
                     not hasattr(trace._node.parent, "value")
-                    or not isinstance(trace._node.parent.value, astroid.nodes.Call)
+                    or not isinstance(trace._node.parent.value, nodes.Call)
                     or not hasattr(trace._node.parent.value.func, "attrname")
                     or trace._node.parent.value.func.attrname != "read_csv"
                 ):

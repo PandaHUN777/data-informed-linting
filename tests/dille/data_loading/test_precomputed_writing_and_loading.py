@@ -3,6 +3,7 @@ from typing import Tuple
 from pathlib import Path
 
 import astroid
+import astroid.nodes as nodes
 from pylint.testutils.output_line import MessageTest
 
 from dille.dataset_api_conflict_checker import DatasetApiConflictChecker
@@ -79,7 +80,7 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
             with open(file_path, "r") as py_path:
                 py_code = py_path.read()
             tree = astroid.parse(py_code)
-            calls = tree.nodes_of_class(astroid.nodes.Call)
+            calls = tree.nodes_of_class(nodes.Call)
             for call in calls:
                 if not hasattr(call.func, "name") or call.func.name not in {
                     "load_data_based_script",
@@ -92,9 +93,9 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
                 datasets = call.args[1]
 
                 if (
-                    not isinstance(script, astroid.nodes.Const)
-                    or not isinstance(datasets, (astroid.nodes.List, astroid.nodes.Tuple))
-                    or any(not isinstance(ele, astroid.nodes.Const) for ele in datasets.elts)
+                    not isinstance(script, nodes.Const)
+                    or not isinstance(datasets, (nodes.List, nodes.Tuple))
+                    or any(not isinstance(ele, nodes.Const) for ele in datasets.elts)
                 ):
                     continue
 
