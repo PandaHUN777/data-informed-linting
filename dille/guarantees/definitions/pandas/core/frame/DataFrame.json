@@ -19,6 +19,7 @@
                         {
                             "applies_to": [
                                 "columns",
+                                "column_count",
                                 "shape"
                             ],
                             "calculator": "dille.guarantees.calculators.basics.inherit_property",
@@ -69,6 +70,68 @@
                                 "columns"
                             ],
                             "calculator": "dille.guarantees.calculators.pandas.dataframe_drop_columns"
+                        }
+                    ]
+                },
+                {
+                    "endpoint": "copy",
+                    "concrete_definitions": [
+                        {
+                            "applies_to": [
+                                "*"
+                            ],
+                            "calculator": "dille.guarantees.calculators.basics.inherit_property",
+                            "variables": {
+                                "from_input": "self"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "endpoint": "dropna",
+                    "concrete_definitions": [
+                        {
+                            "applies_to": [
+                                "hasna"
+                            ],
+                            "value": false
+                        },
+                        {
+                            "__comment": "This is only the case because we ignore NaNs in the calculations of these features already.",
+                            "applies_to": [
+                                "columns",
+                                "column_count",
+                                "l2_norm",
+                                "min",
+                                "max",
+                                "spearman",
+                                "pearson",
+                                "kendall",
+                                "variance"
+                            ],
+                            "calculator": "dille.guarantees.calculators.basics.inherit_property",
+                            "variables": {
+                                "from_input": "self"
+                            }
+                        },
+                        {
+                            "applies_to": [
+                                "nunique"
+                            ],
+                            "calculator": "dille.guarantees.calculators.pandas.dropna_nunique"
+                        },
+                        {
+                            "applies_to": [
+                                "value_counts"
+                            ],
+                            "calculator": "dille.guarantees.calculators.pandas.dropna_value_counts"
+                        },
+                        {
+                            "applies_to": [
+                                "row_count",
+                                "shape"
+                            ],
+                            "calculator": "dille.guarantees.calculators.pandas.dropna_rows"
                         }
                     ]
                 }

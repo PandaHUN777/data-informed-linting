@@ -15,6 +15,9 @@ class FunctionInterface:
 
 
 def get_function_interface(func: Union[FunctionType, MethodType]) -> FunctionInterface:
+    # TODO: This raises `ValueError('no signature found for builtin <built-in function array>')` when
+    # using built-in methods; for example, when using `np.array`. Try looking into alternatives for
+    # `inspect.signature`
     sig = inspect.signature(func)
     interface = FunctionInterface()
 

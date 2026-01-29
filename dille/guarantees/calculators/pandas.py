@@ -194,3 +194,33 @@ def dataframe_drop_columns(context: GuaranteeCalculationContext):
     dropped_cols = set(dropped_cols)
     new_cols = [col for col in orig_cols if col not in dropped_cols]
     return new_cols
+
+
+def dropna_nunique(context: GuaranteeCalculationContext):
+    df_name = context.kwargs.get("self")
+    hasna, nunique = context.property_helper.get_properties(df_name, ["hasna", "nunique"])  # type: ignore
+    if hasna:
+        nunique -= 1
+    return nunique
+
+
+def dropna_value_counts(context: GuaranteeCalculationContext):
+    df_name = context.kwargs.get("self")
+    hasna, value_counts = context.property_helper.get_properties(df_name, ["hasna", "value_counts"])  # type: ignore
+    if hasna:
+        del value_counts[None]
+    return value_counts
+
+
+def dropna_rows(context: GuaranteeCalculationContext):
+    df_name = context.kwargs.get("self")
+    hasna, value_counts, shape = context.property_helper.get_properties(
+        df_name, ["hasna", "value_counts", "shape"]
+    )  # type: ignore
+    if hasna:
+        shape = (shape[0], shape[1] - value_counts[None])
+    if not context.property_name in {"row_count", "shape"}:
+        raise DilleNotImplementedError(f"Cannot perform dropna_rows for property {context.property_name}")
+    if context.property_name == "row_count":
+        return shape[1]
+    return shape
