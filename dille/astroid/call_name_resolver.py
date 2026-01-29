@@ -54,7 +54,9 @@ class CallNameResolver:
 
     def _resolve(self, call: nodes.Call) -> str:
         if not isinstance(call.func, (nodes.Attribute, nodes.Name)):
-            raise DilleException(f"Failed sanity check. Call function must be Attribute or Name, got {type(call.func)}")
+            raise DilleNotImplementedError(
+                f"Unsupported call.func type {type(call.func)}; supported are astroid.nodes.Attribute, astroid.nodes.Name"
+            )
         func = call.func
         name = self._get_import_name_of_name(func)
         name = map_to_public_alias(name)
@@ -62,7 +64,9 @@ class CallNameResolver:
 
     def _get_import_name_of_name(self, named: nodes.Attribute | nodes.Name) -> str:
         if not isinstance(named, (nodes.Name, nodes.Attribute)):
-            raise DilleException(f"Failed sanity check. Named node must be Attribute or Name, got {type(named)}")
+            raise DilleNotImplementedError(
+                f"Unsupported named type {type(named)}; supported are astroid.nodes.Name, astroid.nodes.Attribute"
+            )
         module_parts = self._resolve_attribute_name(named)
         latest_import = self._get_latest_import(module_parts, named)
         latest_assigned_value = self._get_latest_assigned_value(module_parts, named)
@@ -107,7 +111,9 @@ class CallNameResolver:
         # NOTE: We can make this assumption because the code is preprocessed such that
         # the root of an attribute chain is always a name.
         if not isinstance(current, nodes.Name):
-            raise DilleException(f"Failed sanity check. Root of attribute chain must be Name, got {type(current)}")
+            raise DilleNotImplementedError(
+                f"Unsupported root type {type(current)}; supported root types are astroid.nodes.Name."
+            )
         parts.append(current.name)
         parts.reverse()
         return parts
@@ -149,7 +155,9 @@ class CallNameResolver:
         while not isinstance(current, nodes.Module):
             current = current.parent
         if not isinstance(current, nodes.Module):
-            raise DilleException(f"Failed sanity check. Could not find Module parent, stopped at {type(current)}")
+            raise DilleNotImplementedError(
+                f"Unsupported current type {type(current)};" "supported root types are astroid.nodes.Module."
+            )
         imports = dict()
         for ele in current.body:
             # NOTE: we can limit this to imports as all scripts are preprocessed.
@@ -232,8 +240,9 @@ class CallNameResolver:
         # NOTE: We can assume a subscript is always directly applied to an attribute or a named object,
         # as we preprocess the code.
         if not isinstance(subscript.value, (nodes.Name, nodes.Attribute)):
-            raise DilleException(
-                f"Failed sanity check. Subscript value must be Name or Attribute, got {type(subscript.value)}"
+            raise DilleNotImplementedError(
+                f"Unsupported subscript.value type {type(subscript.value)};"
+                "supported root types are astroid.nodes.Name, astroid.nodes.Attribute."
             )
         subscript_value_name = self._get_import_name_of_name(subscript.value)
         subscript_name = subscript_value_name + "." + "__getitem__"
