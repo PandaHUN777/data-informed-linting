@@ -186,9 +186,7 @@ class PropertyHelper:
             raise CalculatePropertyException("Resolve property raised an exception", node, context, ex)
         return prop
 
-    def _resolve_property_for_astroid_name(
-        self, name_node: nodes.Name, context: CalculatePropertyContext
-    ) -> Any:
+    def _resolve_property_for_astroid_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
         # Gets the trace
         trace = self._data_tracer.get_trace(name_node)
         if trace is None:
@@ -284,9 +282,7 @@ class PropertyHelper:
         prop = self._property_calculator.call(assign_node.value, context=inner_context)
         return prop
 
-    def _calculate_property_for_astroid_call(
-        self, call_node: nodes.Call, context: CalculatePropertyContext
-    ) -> Any:
+    def _calculate_property_for_astroid_call(self, call_node: nodes.Call, context: CalculatePropertyContext) -> Any:
         request = GuaranteeRequest(
             call_node=call_node,
             property_helper=self,

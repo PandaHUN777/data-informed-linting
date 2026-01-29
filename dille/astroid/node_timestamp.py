@@ -1,5 +1,6 @@
 import astroid.nodes as nodes
 
+
 def get_timestamp_from(node: nodes.NodeNG) -> int:
     # TODO: This is a very course timestep and causes issues when comparing separate statements on the same line.
     # This is no longer a real risk, though, as we preprocess the scripts.
