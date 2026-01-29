@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 import operator
 from typing import Any
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.definitions.prerequisites.parameter_prerequisite import (
     ConstructorParameterPrerequisite,
@@ -38,7 +38,7 @@ class PrerequisiteEvaluator:
         self._call_tracer = call_tracer
 
     def meets_constructor_set_to_requirement(
-        self, prereq: ConstructorParameterPrerequisite | Any, call_node: astroid.nodes.Call
+        self, prereq: ConstructorParameterPrerequisite | Any, call_node: nodes.Call
     ) -> bool:
         """
         Evaluates whether the constructor prerequisite is met.
@@ -67,7 +67,7 @@ class PrerequisiteEvaluator:
     def meets_parameter_set_to_requirement(
         self,
         prereq: CallParameterPrerequisite | Any,
-        call_node: astroid.nodes.Call,
+        call_node: nodes.Call,
     ) -> bool:
         if not isinstance(prereq, CallParameterPrerequisite):
             return True
@@ -79,7 +79,7 @@ class PrerequisiteEvaluator:
 
     def _meets_parameter_set_to_requirement(
         self,
-        call_node: astroid.nodes.Call,
+        call_node: nodes.Call,
         with_parameter: Mapping[str, Any] | None,
         without_parameter: Mapping[str, Any] | None,
     ) -> bool:
@@ -115,7 +115,7 @@ class PrerequisiteEvaluator:
         return passed
 
     def meets_constructor_set_requirement(
-        self, prereq: ConstructorParameterPrerequisite | Any, call_node: astroid.nodes.Call
+        self, prereq: ConstructorParameterPrerequisite | Any, call_node: nodes.Call
     ) -> bool:
         if not isinstance(prereq, ConstructorParameterPrerequisite):
             return True
@@ -130,7 +130,7 @@ class PrerequisiteEvaluator:
         return meets_req
 
     def meets_parameter_set_requirement(
-        self, prereq: ConstructorParameterPrerequisite | Any, call_node: astroid.nodes.Call
+        self, prereq: ConstructorParameterPrerequisite | Any, call_node: nodes.Call
     ) -> bool:
         if not isinstance(prereq, CallParameterPrerequisite):
             return True
@@ -141,7 +141,7 @@ class PrerequisiteEvaluator:
 
     def _meets_parameter_set_requirement(
         self,
-        call_node: astroid.nodes.Call,
+        call_node: nodes.Call,
         with_parameter: Mapping[str, Any] | None,
         without_parameter: Mapping[str, Any] | None,
     ) -> bool:

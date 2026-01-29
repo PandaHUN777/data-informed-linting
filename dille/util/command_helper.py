@@ -7,7 +7,6 @@ import logging
 
 from dille.exceptions.dille_exception import DilleException
 
-
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")

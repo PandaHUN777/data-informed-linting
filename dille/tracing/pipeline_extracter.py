@@ -9,7 +9,6 @@ import astroid.nodes as nodes
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 
-
 logger = logging.getLogger(__name__)
 
 

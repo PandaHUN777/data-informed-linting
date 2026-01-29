@@ -1,6 +1,6 @@
 import logging
 
-import astroid
+import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
 
@@ -11,13 +11,12 @@ from dille.rules.loading import RuleLoader
 from dille.rules.evaluator import RuleEvaluator
 from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer
+from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.loaders.precomputed import PrecomputeWriter
-
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
@@ -72,7 +71,7 @@ class DatasetApiConflictChecker(BaseChecker):
             self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
         self._rules = RuleLoader(
-            rule_reader, load_depricated=self._config.load_depricated_guarantees
+            rule_reader, load_depricated=self._config.load_depricated_rules
         ).load_per_api_endpoint()
         self._rule_evaluator = RuleEvaluator(
             self._data_tracer,
@@ -97,16 +96,11 @@ class DatasetApiConflictChecker(BaseChecker):
                     # Entry name
                     rule.rule_name,
                     # Entry ID (we use this to reference the entry)
-                    self._rule_to_msg_key(rule),
+                    rule_to_msg_key(rule),
                     # Entry message
                     f"{rule.api}.{rule.endpoint}: {rule.description}",
                 )
         self.msgs = msgs
-
-    def _rule_to_msg_key(self, rule: Rule) -> str:
-        encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
-        encoded_name = encoded_name.lower().replace(" ", "-")
-        return encoded_name
 
     def close(self):
         super().close()
@@ -123,7 +117,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed writing precomputed files", ex))
 
-    def visit_assign(self, assign_node: astroid.nodes.Assign) -> None:
+    def visit_assign(self, assign_node: nodes.Assign) -> None:
         for target in assign_node.targets:
             try:
                 _ = self._data_tracer.add_trace(target)
@@ -135,7 +129,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed finding trace with exception", assign_node, ex))
 
-    def visit_annassign(self, annassign_node: astroid.nodes.AnnAssign) -> None:
+    def visit_annassign(self, annassign_node: nodes.AnnAssign) -> None:
         try:
             self._data_tracer.add_trace(annassign_node.target)
         except Exception as ex:
@@ -145,7 +139,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", annassign_node, ex))
 
-    def visit_call(self, call_node: astroid.nodes.Call) -> None:
+    def visit_call(self, call_node: nodes.Call) -> None:
         try:
             self._evaluate_rules_on(call_node)
         except Exception as ex:
@@ -155,7 +149,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", call_node, ex))
 
-    def visit_subscript(self, subscript_node: astroid.nodes.Subscript) -> None:
+    def visit_subscript(self, subscript_node: nodes.Subscript) -> None:
         obj = subscript_node.value
         try:
             parent_trace = self._data_tracer.get_trace(obj)
@@ -164,9 +158,9 @@ class DatasetApiConflictChecker(BaseChecker):
             return
         if parent_trace is None:
             return
-        if isinstance(subscript_node.slice, astroid.nodes.Const):
+        if isinstance(subscript_node.slice, nodes.Const):
             cols = [subscript_node.slice]
-        elif isinstance(subscript_node.slice, astroid.nodes.List):
+        elif isinstance(subscript_node.slice, nodes.List):
             cols = subscript_node.slice.elts
         else:
             # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
@@ -175,22 +169,32 @@ class DatasetApiConflictChecker(BaseChecker):
             logger.error(("Subscript slice type not supported", subscript_node.slice))
             return
         base_key = resolve_named_object(subscript_node.value)
-        base_node = self._data_tracer.get_trace(subscript_node.value)._node
+        base_node = self._data_tracer.get_trace(subscript_node.value)
+        if not isinstance(base_node, DataTrace):
+            raise ValueError("returned base_node is not a DataTrace object")
+        base_node = base_node._node
         for col in cols:
-            if not isinstance(col, astroid.nodes.Const):
+            if not isinstance(col, nodes.Const):
                 continue
             col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
             key = (*base_key, col_name)
             self._data_tracer.add_trace_from_key(key, base_node)
 
-    def _evaluate_rules_on(self, call_node: astroid.nodes.Call):
+    def _evaluate_rules_on(self, call_node: nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
         for rule in failed_rules:
             self._report_failed_contract(call_node, rule)
 
-    def _report_failed_contract(self, call_node: astroid.nodes.Call, failed_rule: Rule) -> None:
+    def _report_failed_contract(self, call_node: nodes.Call, failed_rule: Rule) -> None:
         # TODO: specify confidence level somehow. This is likely
         # rule-dependent, so likely should be propagated to the
         # specific functions.
-        encoded_name = self._rule_to_msg_key(failed_rule)
+        encoded_name = rule_to_msg_key(failed_rule)
         self.add_message(encoded_name, node=call_node, confidence=UNDEFINED)
+
+
+def rule_to_msg_key(rule: Rule) -> str:
+    """Helper method that transforms a rule into our pylint ID format."""
+    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
+    encoded_name = encoded_name.lower().replace(" ", "-")
+    return encoded_name

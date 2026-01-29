@@ -1,16 +1,16 @@
-import astroid
+import astroid.nodes as nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.decorators import dataframe_rule
 
 
 @dataframe_rule()
-def max_iqr(context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str) -> bool:
+def max_iqr(context: RuleEvaluationContext, target: nodes.NodeNG, column: str) -> bool:
     res = max_iqr_helper(context, target, column)
     return res
 
 
-def max_iqr_helper(context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str) -> bool:
+def max_iqr_helper(context: RuleEvaluationContext, target: nodes.NodeNG, column: str) -> bool:
     iqr_ratio = context.rule.get_variable("iqr_ratio")
     mn, mx, q25, q75 = context.property_helper.get_many_properties_unsafe(target, ["min", "max", "q25", "q75"], column)
     iqr = (q75 - q25) * iqr_ratio

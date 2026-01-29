@@ -1,6 +1,6 @@
 import logging
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.astroid.kwargs import Kwargs, KwargMapping, extract_call_arguments
 from dille.astroid.call_name_resolver import CallNameResolver
@@ -8,7 +8,6 @@ from dille.astroid.function_interface import get_function_interface
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-
 
 logger = logging.getLogger(__name__)
 
@@ -53,9 +52,9 @@ class EnrichedKwargs(Kwargs):
         properties = trace.get_properties_at(node)
         node = properties.get_node()
         # Filters supported.
-        if not isinstance(node.parent, (astroid.nodes.Assign, astroid.nodes.AnnAssign)):
+        if not isinstance(node.parent, (nodes.Assign, nodes.AnnAssign)):
             raise DilleNotImplementedError("Constants can only be extracted from assignments, not type", node.parent)
-        if not isinstance(node.parent.value, astroid.nodes.Const):
+        if not isinstance(node.parent.value, nodes.Const):
             raise DilleNotImplementedError("Extracting constant from type", node.parent.value)
         # Grabs the constant
         const = node.parent.value.value
@@ -63,7 +62,7 @@ class EnrichedKwargs(Kwargs):
 
 
 def extract_call_arguments_from_call(
-    node: astroid.nodes.Call, data_tracer: DataTracer, set_defaults: bool = True
+    node: nodes.Call, data_tracer: DataTracer, set_defaults: bool = True
 ) -> EnrichedKwargs:
     """Factory method to load `EnrichedKwargs` intead of `Kwargs` objects."""
     # TODO: We can't utilize caching here right now, so it's disabled, but it would be better if we did.

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import logging
 from typing import Optional, Any, TYPE_CHECKING
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.guarantees.guarantee import Guarantee
@@ -14,7 +14,6 @@ from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, Enri
 from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_exception import DilleException
 from dille.config_loading import DatasetApiConflictCheckerConfig
-
 
 if TYPE_CHECKING:
     # NOTE: Importing like this is necessary as we have a cyclic
@@ -30,7 +29,7 @@ class GuaranteeCalculationException(DilleException):
 
 @dataclass
 class GuaranteeRequest:
-    call_node: astroid.nodes.Call
+    call_node: nodes.Call
     property_helper: "PropertyHelper"
     property_name: str
     output_idx: Optional[int]

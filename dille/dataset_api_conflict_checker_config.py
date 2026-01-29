@@ -5,7 +5,6 @@ from typing import Any
 
 from dille.exceptions.dille_exception import DilleException
 
-
 logger = logging.getLogger(__name__)
 
 

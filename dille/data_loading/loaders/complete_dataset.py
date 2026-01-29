@@ -6,7 +6,6 @@ import pandas as pd
 from dille.astroid.kwargs import Kwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
-
 logger = logging.getLogger(__name__)
 
 

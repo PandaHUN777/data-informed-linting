@@ -1,6 +1,5 @@
 from typing import TypeVar, Generic, List, Any, Dict, Callable, Optional, Type
 
-
 _KT = TypeVar("_KT")
 _VT = TypeVar("_VT")
 

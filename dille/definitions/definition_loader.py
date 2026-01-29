@@ -9,7 +9,6 @@ from dille.util.json_directory_reader import DirectoryReader
 from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
 
-
 TDefinition = TypeVar("TDefinition", bound=Definition)
 
 DEFAULT_TEMPLATE_KEY = "template_definitions"
@@ -136,7 +135,7 @@ class DefinitionLoader(Generic[TDefinition]):
                     loaded_definitions.extend(new_defs)
             except Exception as ex:
                 raise DefinitionLoaderException(def_path, ex)
-        logger.info(f"{type(self)} loaded {len(loaded_definitions)} entries.")
+        logger.info(f"{type(self)} loaded {len(loaded_definitions)} definitions.")
         if (
             self._load_depricated
             and len(depr := [definition for definition in loaded_definitions if definition.is_depricated]) > 0

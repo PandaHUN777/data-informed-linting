@@ -2,7 +2,7 @@ from collections.abc import Sequence
 import logging
 from numbers import Number
 
-import astroid
+import astroid.nodes as nodes
 import numpy
 from pandas.api.types import is_numeric_dtype
 from scipy import stats
@@ -13,7 +13,6 @@ from dille.rules.decorators import dataframe_rule
 from dille.rules.evaluators.outliers import max_iqr_helper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
-
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +98,7 @@ def no_multi_output_support(context: RuleEvaluationContext) -> bool:
 
 
 @dataframe_rule()
-def no_missing_data(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def no_missing_data(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     # TODO:Input data must not contain NaN, infinity, or missing values. Logistic regression requires complete data.
     hasna = context.property_helper.get_property_unsafe(node, "hasna", column)
     return not hasna
@@ -139,7 +138,7 @@ def require_consistent_sample_size(context: RuleEvaluationContext) -> bool:
 
 
 @dataframe_rule()
-def no_high_cardinality(context: RuleEvaluationContext, source: astroid.nodes.NodeNG, column: str) -> bool:
+def no_high_cardinality(context: RuleEvaluationContext, source: nodes.NodeNG, column: str) -> bool:
     max_cardinality = context.rule.get_variable("max_cardinality")
     nunique = context.property_helper.get_property_unsafe(source, "nunique", column)
     is_small_enough = nunique <= max_cardinality
@@ -161,7 +160,7 @@ def no_high_dimensionality(context: RuleEvaluationContext) -> bool:
 
 @dataframe_rule(mn=None, mx=None)
 def no_unequal_scales(
-    context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str, mn: Number | None, mx: Number | None
+    context: RuleEvaluationContext, node: nodes.NodeNG, column: str, mn: Number | None, mx: Number | None
 ):
     l2_norm = context.property_helper.get_property_unsafe(node, "l2_norm", column)
     mn = l2_norm if mn is None else min(mn, l2_norm)
@@ -174,7 +173,7 @@ def no_unequal_scales(
 
 @dataframe_rule(mn=None, mx=None)
 def no_unequal_ranges(
-    context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str, mn: Number | None, mx: Number | None
+    context: RuleEvaluationContext, node: nodes.NodeNG, column: str, mn: Number | None, mx: Number | None
 ):
     _mn = context.property_helper.get_property_unsafe(node, "min", column)
     _mx = context.property_helper.get_property_unsafe(node, "max", column)
@@ -190,7 +189,7 @@ def predict_data_cannot_be_sparse_when_fit_data_is_dense(context: RuleEvaluation
 
 
 @dataframe_rule()
-def data_is_categorical(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def data_is_categorical(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     dtype = context.property_helper.get_property_unsafe(node, "dtype", column)
     is_numeric = is_numeric_dtype(dtype)
     return not is_numeric
@@ -205,7 +204,7 @@ def no_sparse_data(context: RuleEvaluationContext) -> bool:
 
 
 @dataframe_rule()
-def is_numeric_data(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def is_numeric_data(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     dtype = context.property_helper.get_property_unsafe(node, "dtype", column)
     dtype = numpy.dtype(dtype)
     is_numeric = is_numeric_dtype(dtype)
@@ -225,7 +224,7 @@ def input_must_be_matrix(context: RuleEvaluationContext) -> bool:
 
 
 @dataframe_rule()
-def is_normally_distributed(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def is_normally_distributed(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     # First check using normal test.
     normaltest_stats = context.property_helper.get_property_unsafe(node, "normaltest", column)
     norm_p_value = normaltest_stats[1]
@@ -267,7 +266,7 @@ def require_within_integer_range(context: RuleEvaluationContext) -> bool:
 
 
 @dataframe_rule()
-def require_greater_than(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def require_greater_than(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     prop_key = context.rule.get_variable("property")
     threshold = context.rule.get_variable("threshold")
     prop = context.property_helper.get_property_unsafe(node, prop_key, column)
@@ -276,7 +275,7 @@ def require_greater_than(context: RuleEvaluationContext, node: astroid.nodes.Nod
 
 
 @dataframe_rule()
-def require_less_than(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def require_less_than(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     prop_key = context.rule.get_variable("property")
     threshold = context.rule.get_variable("threshold")
     prop = context.property_helper.get_property_unsafe(node, prop_key, column)
@@ -285,7 +284,7 @@ def require_less_than(context: RuleEvaluationContext, node: astroid.nodes.NodeNG
 
 
 @dataframe_rule()
-def require_between(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, column: str) -> bool:
+def require_between(context: RuleEvaluationContext, node: nodes.NodeNG, column: str) -> bool:
     prop_key = context.rule.get_variable("property")
     bounds = context.rule.get_variable("threshold")
     if len(bounds) != 2:
@@ -297,7 +296,7 @@ def require_between(context: RuleEvaluationContext, node: astroid.nodes.NodeNG, 
 
 
 @dataframe_rule()
-def must_have_value(context: RuleEvaluationContext, target: astroid.nodes.NodeNG, column: str) -> bool:
+def must_have_value(context: RuleEvaluationContext, target: nodes.NodeNG, column: str) -> bool:
     # TODO: Check if this actually works.
     target_prop = context.rule.get_variable("property")
     required_value = context.rule.get_variable("required_value")

@@ -1,13 +1,12 @@
 from collections.abc import Callable, Sequence, Mapping
 from typing import TypeVar, Any, Optional
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
 
-
 T = TypeVar("T")
-RuleMethod = Callable[[RuleEvaluationContext, astroid.nodes.NodeNG, Optional[str]], T]
+RuleMethod = Callable[[RuleEvaluationContext, nodes.NodeNG, Optional[str]], T]
 
 # Specifies the name of the data (as a string) parameter that is targeted.
 TARGET_DF_KEY = "target"
@@ -22,7 +21,7 @@ IGNORE_COLUMNS_KEY = "ignore_columns"
 
 
 def _evaluate_rule_for_columns(
-    context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any], df_name: astroid.nodes.NodeNG
+    context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any], df_name: nodes.NodeNG
 ) -> bool:
     """
     Iterates through the columns of a dataframe and validates whether

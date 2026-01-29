@@ -1,4 +1,4 @@
-import astroid
+import astroid.nodes as nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
@@ -15,7 +15,7 @@ def mean_and_variance_are_similar(context: RuleEvaluationContext) -> bool:
     other_data = context.rule.get_variable("other_target")
     other_source = other_kwargs.get(other_data)
 
-    def __get_mean_std_n(source: astroid.nodes.NodeNG, column: str):
+    def __get_mean_std_n(source: nodes.NodeNG, column: str):
         mean = context.property_helper.get_property_unsafe(source, "mean", column)
         std = context.property_helper.get_property_unsafe(source, "std", column)
         shape = context.property_helper.get_property_unsafe(source, "shape", column)

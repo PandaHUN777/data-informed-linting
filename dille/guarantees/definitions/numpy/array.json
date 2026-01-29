@@ -1,0 +1,25 @@
+{
+    "api_definitions": [
+        {
+            "version": "2.4",
+            "api": "numpy",
+            "endpoint_definitions": [
+                {
+                    "endpoint": "array",
+                    "concrete_definitions": [
+                        {
+                            "__comment": "this is technically not true; columns and such are not inherited.",
+                            "applies_to": [
+                                "*"
+                            ],
+                            "calculator": "dille.guarantees.calculators.basics.inherit_property",
+                            "variables": {
+                                "from_input": "object"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-import astroid
+import astroid.nodes as nodes
 import pandas as pd
 
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
@@ -14,7 +14,6 @@ from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.util.compound_dictionary import CompoundDictionary
 from dille.util.serialization.pandas_and_numpy_type_encoder import PandasAndNumpyTypeEncoder
 from dille.util.serialization.object_proxy import ObjectProxy, to_proxy_if_proxiable
-
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +89,9 @@ class PrecomputedLoader:
 
 
 class PrecomputeWriter:
-    def __init__(self, data_tracer: DataTracer, global_precompute_path: Path, precomputed_properties_file_format: str):
+    def __init__(
+        self, data_tracer: DataTracer, global_precompute_path: Path | None, precomputed_properties_file_format: str
+    ):
         self._data_tracer = data_tracer
         self._global_precompute_path = global_precompute_path
         self._precomputed_properties_file_format = precomputed_properties_file_format
@@ -115,7 +116,7 @@ class PrecomputeWriter:
                 # from a method, and that method is read_csv.
                 if (
                     not hasattr(trace._node.parent, "value")
-                    or not isinstance(trace._node.parent.value, astroid.nodes.Call)
+                    or not isinstance(trace._node.parent.value, nodes.Call)
                     or not hasattr(trace._node.parent.value.func, "attrname")
                     or trace._node.parent.value.func.attrname != "read_csv"
                 ):
