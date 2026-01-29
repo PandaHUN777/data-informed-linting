@@ -4,7 +4,6 @@ import logging
 from dille.definitions.definition_loader import DefinitionLoader, TDefinition
 from dille.util.dicts.safe_dict import SafeDict
 
-
 logger = logging.getLogger(__name__)
 
 

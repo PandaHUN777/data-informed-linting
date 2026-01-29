@@ -14,7 +14,6 @@ from dille.rules.evaluators.outliers import max_iqr_helper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
 
-
 logger = logging.getLogger(__name__)
 
 

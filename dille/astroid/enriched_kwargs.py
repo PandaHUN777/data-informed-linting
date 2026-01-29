@@ -9,7 +9,6 @@ from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
-
 logger = logging.getLogger(__name__)
 
 

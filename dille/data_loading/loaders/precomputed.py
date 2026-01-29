@@ -15,7 +15,6 @@ from dille.util.compound_dictionary import CompoundDictionary
 from dille.util.serialization.pandas_and_numpy_type_encoder import PandasAndNumpyTypeEncoder
 from dille.util.serialization.object_proxy import ObjectProxy, to_proxy_if_proxiable
 
-
 logger = logging.getLogger(__name__)
 
 

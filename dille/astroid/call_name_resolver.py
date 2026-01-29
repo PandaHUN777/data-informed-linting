@@ -17,7 +17,6 @@ from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.util.dynamic_imports import import_object
 
-
 logger = logging.getLogger(__name__)
 
 # TODO: In some cases, when we fail to resolve a (sub-)name, we return the name

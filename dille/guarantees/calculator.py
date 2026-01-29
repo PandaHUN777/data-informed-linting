@@ -15,7 +15,6 @@ from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_exception import DilleException
 from dille.config_loading import DatasetApiConflictCheckerConfig
 
-
 if TYPE_CHECKING:
     # NOTE: Importing like this is necessary as we have a cyclic
     # dependency between `PropertyHelper` and `GuaranteeRequest`

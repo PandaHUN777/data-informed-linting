@@ -5,7 +5,6 @@ import logging
 
 from dille import plugin
 
-
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(lineno)d:%(message)s")
 
 logger = logging.getLogger(__name__)

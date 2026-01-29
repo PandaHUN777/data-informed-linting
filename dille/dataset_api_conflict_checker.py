@@ -18,7 +18,6 @@ from dille.util.pylint_id_counter import PylintIDCounter
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.loaders.precomputed import PrecomputeWriter
 
-
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
 # it does not seem to be very actively used, however.

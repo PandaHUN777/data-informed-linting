@@ -5,7 +5,6 @@ import astroid.nodes as nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
 
-
 T = TypeVar("T")
 RuleMethod = Callable[[RuleEvaluationContext, nodes.NodeNG, Optional[str]], T]
 

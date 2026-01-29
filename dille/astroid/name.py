@@ -5,7 +5,6 @@ import astroid.nodes as nodes
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
-
 SUBSCRIPT_NAME_FORMAT = "[{}]"
 
 NameType = nodes.Subscript | nodes.Name | nodes.AssignName | nodes.AssignAttr | nodes.Attribute

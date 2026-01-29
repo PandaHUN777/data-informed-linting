@@ -9,7 +9,6 @@ from dille.util.json_directory_reader import DirectoryReader
 from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
 
-
 TDefinition = TypeVar("TDefinition", bound=Definition)
 
 DEFAULT_TEMPLATE_KEY = "template_definitions"

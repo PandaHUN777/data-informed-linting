@@ -5,7 +5,6 @@ import logging
 
 from dille.exceptions.dille_exception import DilleException
 
-
 _DATA_TYPE_KEY = "__data_type"
 _PROXY_TYPE_KEY = "__proxy_type"
 
