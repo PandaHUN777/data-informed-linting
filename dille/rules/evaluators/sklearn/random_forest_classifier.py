@@ -9,6 +9,7 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
 from dille.tracing.pipeline_extracter import PipelineExtracter, PipelineNode, PipelineCallNode, get_semantic_node_id
 from dille.util.command_helper import CommandHelper
+from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,9 @@ class PipelineConsistencyEvaluator:
         train_pipeline = pe.extract_for(xtrain)
         test_pipeline = pe.extract_for(xtest)
 
+        if train_pipeline is None or test_pipeline is None:
+            raise DilleException("Could not extract train/test pipelines.")
+
         train_pipeline = train_pipeline.as_mapping()
         test_pipeline = test_pipeline.as_mapping()
 
@@ -341,6 +345,10 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     last_fit = context.call_tracer.get_last_call_of_type(
         context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
     )
+    if last_fit is None:
+        raise DilleException("Could not find a last fit call.")
+    if not isinstance(last_fit, nodes.Call):
+        raise DilleException("Last fit was not a Call object.")
     fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(last_fit, context.data_tracer, set_defaults=False)
     xtrain: nodes.Name = fit_kwargs.get("X")  # type: ignore
     pe = PipelineExtracter(context.data_tracer)
@@ -349,6 +357,8 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     # We're querying its input data; i.e., up until and including the penultimate step.
     train_pipeline = pe.extract_for(xtrain)
     test_pipeline = pe.extract_for(xtest)
+    if train_pipeline is None or test_pipeline is None:
+        raise DilleException("Train and test pipelines cannot be None")
     pe.set_children()
     train_pipeline = train_pipeline.as_mapping()
     test_pipeline = test_pipeline.as_mapping()

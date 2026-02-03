@@ -8,6 +8,7 @@ import astroid.nodes as nodes
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.astroid.node_timestamp import get_timestamp_from
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
+from dille.util.command_helper import CommandResolverException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
 from dille.exceptions.dille_exception import DilleException
@@ -123,8 +124,17 @@ class DataTracer:
             raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
 
-    def get_trace(self, node: nodes.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
-        trace = self._get_trace.call(node)
+    def get_trace(
+        self, node: nodes.NodeNG, raise_on_unsupported_node_type=True
+    ) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
+        try:
+            trace = self._get_trace.call(node)
+        except CommandResolverException as ex:
+            if raise_on_unsupported_node_type:
+                raise ex
+            else:
+                logger.warning(f"Provided node type '{type(node)}' for trace request is not supported.")
+                return None
         return trace
 
     def get_trace_from_key(self, key: str | Tuple[str]) -> DataTrace | None:
