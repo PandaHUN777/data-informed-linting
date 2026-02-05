@@ -10,6 +10,7 @@ import astroid.nodes as nodes
 from dille.astroid.node_timestamp import get_root_timestamp
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,7 @@ class PipelineExtracter:
 
     def extract_for(self, node: nodes.NodeNG) -> PipelineNode | None:
         if not isinstance(node, SupportedNodes):
+            logger.error(f"Reached unsupported node of type {type(node)}, returning None as the sub-pipeline")
             return None
         if self._use_cache:
             pipeline = self._get_from_cache(node)
@@ -199,6 +201,8 @@ class PipelineExtracter:
         return pl
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript):
+        if not isinstance(node.value, SupportedNodes):
+            raise DilleNotImplementedError(f"Subscript with value node of type {type(node.value)} is not supported")
         sub_pipeline = self.extract_for(node.value)
         if sub_pipeline is None:
             raise ValueError("Sub-pipeline of subscript cannot be None")
