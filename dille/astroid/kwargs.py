@@ -39,6 +39,8 @@ class Kwargs:
         return kwarg
 
     def get(self, key: str) -> nodes.NodeNG | Sequence[nodes.NodeNG]:
+        # TODO: consider implementing a helper method that returns either NodeNG or a Sequence
+        # This would make downstream typing easier.
         if not isinstance(key, str):
             raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)

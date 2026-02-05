@@ -116,7 +116,7 @@ class CallTracer:
         kwargs = extract_call_arguments_from_call(constructor, self._data_tracer)
         return kwargs
 
-    def get_last_call_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[nodes.NodeNG]:
+    def get_last_call_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[nodes.Call]:
         """
         Returns the last call to any of the specified methods. If no such
         call exists, it raises an exception. This method generally assumeds
@@ -150,6 +150,8 @@ class CallTracer:
 
         if last_constr is None:
             raise NoSuchCallException(call_node, method_name)
+        if not isinstance(last_constr, nodes.Call):
+            raise ValueError("last_constr must be astroid.nodes.Call")
         return last_constr
 
     def get_last_call_kwargs_of_type(

@@ -16,16 +16,14 @@ def mean_and_variance_are_similar(context: RuleEvaluationContext) -> bool:
     other_source = other_kwargs.get(other_data)
 
     def __get_mean_std_n(source: nodes.NodeNG, column: str):
-        mean = context.property_helper.get_property_unsafe(source, "mean", column)
-        std = context.property_helper.get_property_unsafe(source, "std", column)
-        shape = context.property_helper.get_property_unsafe(source, "shape", column)
+        mean, std, shape = context.property_helper.get_properties(source, ["mean", "std", "shape"], column_name=column)
         n = shape[0]
         return mean, std, n
 
     min_p_value = context.rule.get_variable("min_p_value")
 
-    columns = context.property_helper.get_property_unsafe(my_source, "columns")
-    other_columns = context.property_helper.get_property_unsafe(other_source, "columns")
+    columns = context.property_helper.get_properties(node=my_source, properties="columns")
+    other_columns = context.property_helper.get_properties(node=other_source, properties="columns")
     shared_cols = set(columns).intersection(other_columns)
     for col in shared_cols:
         mean, std, n = __get_mean_std_n(my_source, col)
