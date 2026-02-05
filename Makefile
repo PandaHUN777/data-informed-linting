@@ -2,7 +2,7 @@ build_run: build run
 
 build:
 	poetry build
-	pip install ./dist/dille-0.9.2.tar.gz
+	pip install ./dist/dille-0.9.3.tar.gz
 
 run:
 	pylint --load-plugins=dille --enable=non-unique-returns ./dille/tests/resources/simple_svm.py

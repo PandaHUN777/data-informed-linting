@@ -1,8 +1,8 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.9.2-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.9.2)
-[![Project size](https://img.shields.io/badge/Project_size-6585_LOC,_4641_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.9.3-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.9.3)
+[![Project size](https://img.shields.io/badge/Project_size-6594_LOC,_4647_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
 [![Maintainability index](https://img.shields.io/badge/Maintainability-A_(68.8_±_19.2)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 
 
