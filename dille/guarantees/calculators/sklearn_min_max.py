@@ -1,5 +1,6 @@
 from numbers import Number
 import numpy
+import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
@@ -17,11 +18,15 @@ def point_is_minmax_transform(context: GuaranteeCalculationContext) -> Number:
     fit_data = get_target_from_previous_or_self(context)
     transform_data = context.guarantee.get_variable("target")
     transform_data = context.kwargs.get(transform_data)
-    f_min, f_max = context.property_helper.get_many_properties_unsafe(fit_data, ["min", "max"], context.target_column)
+    if not isinstance(fit_data, nodes.NodeNG):
+        raise ValueError("fit_data must be astroid.nodes.NodeNG")
+    f_min, f_max = context.property_helper.get_properties(
+        node=fit_data, properties=["min", "max"], column_name=context.target_column
+    )
     delta = f_max - f_min
     if delta != 0:
-        transform_prop = context.property_helper.get_property_unsafe(
-            transform_data, context.property_name, context.target_column
+        transform_prop = context.property_helper.get_properties(
+            node=transform_data, properties=context.property_name, column_name=context.target_column
         )
         scaled_prop = (transform_prop - f_min) / delta
     else:
@@ -35,11 +40,17 @@ def point_is_minmax_transform(context: GuaranteeCalculationContext) -> Number:
 
 def l2_minmax_transform(context: GuaranteeCalculationContext) -> Number:
     fit_data = get_target_from_previous_or_self(context)
-    f_min, f_max = context.property_helper.get_many_properties_unsafe(fit_data, ["min", "max"], context.target_column)
+    if not isinstance(fit_data, nodes.NodeNG):
+        raise ValueError("fit_data must be astroid.nodes.NodeNG")
+    f_min, f_max = context.property_helper.get_properties(
+        node=fit_data, properties=["min", "max"], column_name=context.target_column
+    )
     transform_data = context.guarantee.get_variable("target")
     transform_data = context.kwargs.get(transform_data)
-    t_l2, t_row_count, t_sum = context.property_helper.get_many_properties_unsafe(
-        transform_data, ["l2_norm", "row_count", "sum"], context.target_column
+    if not isinstance(transform_data, nodes.NodeNG):
+        raise ValueError("transform_data must be astroid.nodes.NodeNG")
+    t_l2, t_row_count, t_sum = context.property_helper.get_properties(
+        node=transform_data, properties=["l2_norm", "row_count", "sum"], column_name=context.target_column
     )
 
     a, b = _get_feature_range(context)

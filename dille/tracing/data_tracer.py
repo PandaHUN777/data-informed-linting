@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 import logging
-from typing import Tuple
+from typing import Tuple, Optional
 
 import astroid.nodes as nodes
 
@@ -8,6 +8,7 @@ import astroid.nodes as nodes
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.astroid.node_timestamp import get_timestamp_from
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
+from dille.util.command_helper import CommandResolverException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
 from dille.exceptions.dille_exception import DilleException
@@ -23,15 +24,17 @@ class DataTrace:
     def add_timestamp(self, node: nodes.NodeNG):
         timestamp = get_timestamp_from(node)
         if timestamp in self._trace:
+            # TODO: This breaks when assigning to a tuple.
             raise ValueError(f"Duplicate timestamp {timestamp}.")
         self._trace[timestamp] = PropertyContainer(node)
 
-    def get_properties_at(self, node: nodes.NodeNG) -> PropertyContainer | None:
+    def get_properties_at(self, node: nodes.NodeNG, timestamp: Optional[int] = None) -> PropertyContainer | None:
         if isinstance(node, nodes.AssignName):
             e = 1
         else:
             e = 0
-        timestamp = get_timestamp_from(node)
+        if timestamp is None:
+            timestamp = get_timestamp_from(node)
         last_t = None
         for t in self._trace.keys():
             # NOTE: This assumption (>) is highly dependent on the granularity of time.
@@ -43,8 +46,8 @@ class DataTrace:
         trace = self._trace[last_t]
         return trace
 
-    def get_node_at(self, node: nodes.NodeNG) -> nodes.NodeNG:
-        props = self.get_properties_at(node)
+    def get_node_at(self, node: nodes.NodeNG, timestamp: Optional[int] = None) -> nodes.NodeNG | None:
+        props = self.get_properties_at(node, timestamp=timestamp)
         if props is None:
             return None
         prop_node = props._node
@@ -123,8 +126,17 @@ class DataTracer:
             raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
 
-    def get_trace(self, node: nodes.NodeNG) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
-        trace = self._get_trace.call(node)
+    def get_trace(
+        self, node: nodes.NodeNG, raise_on_unsupported_node_type=True
+    ) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
+        try:
+            trace = self._get_trace.call(node)
+        except CommandResolverException as ex:
+            if raise_on_unsupported_node_type:
+                raise ex
+            else:
+                logger.warning(f"Provided node type '{type(node)}' for trace request is not supported.")
+                return None
         return trace
 
     def get_trace_from_key(self, key: str | Tuple[str]) -> DataTrace | None:

@@ -9,6 +9,7 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
 from dille.tracing.pipeline_extracter import PipelineExtracter, PipelineNode, PipelineCallNode, get_semantic_node_id
 from dille.util.command_helper import CommandHelper
+from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +31,11 @@ def _map_max_features_to_number(max_features: str | int | float | None, column_c
 def no_large_max_features(context: RuleEvaluationContext) -> bool:
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_features = hyperparams.get_const("max_features")
-    X = context.kwargs.get("X")
-    column_count = context.property_helper.get_property_unsafe(X, "column_count", None)
+    input_data = context.kwargs.get("X")
+    if not isinstance(input_data, nodes.NodeNG):
+        raise ValueError("input_data must be astroid.nodes.NodeNG")
+    # TODO: column_name=None is redundant.
+    column_count = context.property_helper.get_properties(node=input_data, properties="column_count", column_name=None)
     max_features = _map_max_features_to_number(max_features, column_count)
     if max_features <= 4:
         # This range captures where sqrt(max_features) >= 0.5 * max_features.
@@ -52,8 +56,11 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     max_samples = hyperparams.get_const("max_samples")
     if max_samples is None:
         max_samples = 1.0
-    y = context.kwargs.get("y")
-    row_count = context.property_helper.get_property_unsafe(y, "row_count", None)
+    labels = context.kwargs.get("y")
+    if not isinstance(labels, nodes.NodeNG):
+        raise ValueError("labels must be astroid.nodes.NodeNG")
+    # TODO: column_name=None is redundant.
+    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
     if isinstance(max_samples, float):
         max_samples = max_samples * row_count
     # NOTE: I've got no real evidence for this threshold.
@@ -63,8 +70,12 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
 
 
 def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
-    y = context.kwargs.get("y")
-    nunique, row_count = context.property_helper.get_many_properties_unsafe(y, ["nunique", "row_count"], None)
+    labels = context.kwargs.get("y")
+    if not isinstance(labels, nodes.NodeNG):
+        raise ValueError("labels must be astroid.nodes.NodeNG")
+    nunique, row_count = context.property_helper.get_properties(
+        node=labels, properties=["nunique", "row_count"], column_name=None
+    )
     # These thresholds are based on the sklearn implementation.
     MINIMUM_ROWS_THRESHOLD = 20
     UNIQUENESS_THRESHOLD = 0.5
@@ -74,8 +85,11 @@ def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
 
 
 def active_tree_size_management(context: RuleEvaluationContext) -> bool:
-    y = context.kwargs.get("y")
-    row_count = context.property_helper.get_property_unsafe(y, "row_count", None)
+    labels = context.kwargs.get("y")
+    if not isinstance(labels, nodes.NodeNG):
+        raise ValueError("labels must be astroid.nodes.NodeNG")
+    # TODO: column_name=None is redundant.
+    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
     SOME_THRESHOLD = 100_000
     if row_count < SOME_THRESHOLD:
         return True
@@ -87,8 +101,11 @@ def active_tree_size_management(context: RuleEvaluationContext) -> bool:
 
 
 def proportional_feature_count(context: RuleEvaluationContext) -> bool:
-    y = context.kwargs.get("y")
-    column_count = context.property_helper.get_property_unsafe(y, "column_count", None)
+    labels = context.kwargs.get("y")
+    if not isinstance(labels, nodes.NodeNG):
+        raise ValueError("labels must be astroid.nodes.NodeNG")
+    # TODO: column_name=None is redundant.
+    column_count = context.property_helper.get_properties(node=labels, properties="column_count", column_name=None)
     # NOTE: I've got no real evidence for this threshold.
     SOME_THRESHOLD = 500
     if column_count < SOME_THRESHOLD:
@@ -105,11 +122,12 @@ def proportional_feature_count(context: RuleEvaluationContext) -> bool:
 
 
 def low_feature_correlation(context: RuleEvaluationContext) -> bool:
-    x = context.kwargs.get("X")
+    data = context.kwargs.get("X")
     corr_matrix = dict()
-    columns = context.property_helper.get_property_unsafe(x, "columns", None)
+    # TODO: column_name= None is redundant
+    columns = context.property_helper.get_properties(node=data, properties="columns", column_name=None)
     for feature in columns:
-        corr = context.property_helper.get_property_unsafe(x, "spearman", feature)
+        corr = context.property_helper.get_properties(node=data, properties="spearman", column_name=feature)
         corr_matrix[feature] = corr
     # NOTE: I've got no real evidence for this threshold.
     SOME_THRESHOLD = 0.8
@@ -194,6 +212,9 @@ class PipelineConsistencyEvaluator:
         # We're querying its input data; i.e., up until and including the penultimate step.
         train_pipeline = pe.extract_for(xtrain)
         test_pipeline = pe.extract_for(xtest)
+
+        if train_pipeline is None or test_pipeline is None:
+            raise DilleException("Could not extract train/test pipelines.")
 
         train_pipeline = train_pipeline.as_mapping()
         test_pipeline = test_pipeline.as_mapping()
@@ -341,6 +362,10 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     last_fit = context.call_tracer.get_last_call_of_type(
         context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
     )
+    if last_fit is None:
+        raise DilleException("Could not find a last fit call.")
+    if not isinstance(last_fit, nodes.Call):
+        raise DilleException("Last fit was not a Call object.")
     fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(last_fit, context.data_tracer, set_defaults=False)
     xtrain: nodes.Name = fit_kwargs.get("X")  # type: ignore
     pe = PipelineExtracter(context.data_tracer)
@@ -349,6 +374,8 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     # We're querying its input data; i.e., up until and including the penultimate step.
     train_pipeline = pe.extract_for(xtrain)
     test_pipeline = pe.extract_for(xtest)
+    if train_pipeline is None or test_pipeline is None:
+        raise DilleException("Train and test pipelines cannot be None")
     pe.set_children()
     train_pipeline = train_pipeline.as_mapping()
     test_pipeline = test_pipeline.as_mapping()

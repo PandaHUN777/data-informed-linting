@@ -25,7 +25,7 @@ class DatasetApiConflictCheckerConfig:
     # Data storage
     # TODO: This is currently not implemented
     create_precomputed_files_on_close: bool | str = False
-    global_precomputed_output_file_path: Path = (
+    global_precomputed_output_file_path: Path | None = (
         Path(__file__).parent.parent.joinpath("data").joinpath("global_precomputed_properties.json")
     )
 

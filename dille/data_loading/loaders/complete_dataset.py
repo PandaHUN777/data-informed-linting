@@ -5,6 +5,7 @@ import pandas as pd
 
 from dille.astroid.kwargs import Kwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,11 @@ class PandasReadCSVCompleteDatasetLoader:
         filepath = kwargs.get_const(key="filepath_or_buffer")
         filepath = Path(filepath).absolute()
 
-        # We assume there's a header.
-        df = pd.read_csv(filepath, header=0)
+        # TODO: This only works when the csv is UTF-8 encoded. It crashes otherwise.
+        try:
+            # We assume there's a header.
+            df = pd.read_csv(filepath, header=0)
+        except UnicodeDecodeError:
+            raise DilleNotImplementedError("No support for files with a different encoding than UTF-8.")
 
         return df

@@ -110,7 +110,7 @@ class DatasetApiConflictChecker(BaseChecker):
         try:
             writer = PrecomputeWriter(
                 self._data_tracer,
-                self._config.global_precomputed_input_file_path,
+                self._config.global_precomputed_output_file_path,
                 self._config.local_precomputed_properties_file_name_format,
             )
             writer.write()

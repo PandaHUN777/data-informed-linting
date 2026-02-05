@@ -95,6 +95,7 @@ class GuaranteeCalculator:
             if self._prerequisite_evaluator.meets_constructor_set_to_requirement(ele, request.call_node)
         ]
         if len(guarantees) == 0:
+            # i.e., this happens when guarantees generally exist for this API, but cannot be applied in the given context.
             raise GuaranteeCalculationException(f"Could not find any applicable guarantees for '{func_id}'", request)
         if len(guarantees) > 1:
             raise GuaranteeCalculationException(f"Found multiple guarantees for {request.property_name}", request)

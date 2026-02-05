@@ -103,7 +103,7 @@ def property_less_than_constructor_hyperparameter(
     target = context.rule.get_variable("target")
     target = context.kwargs.get(target)
     prop = context.rule.get_variable("property")
-    val = context.property_helper.get_property_unsafe(target, prop, column)
+    val = context.property_helper.get_properties(node=target, properties=prop, column_name=column)
     if context.rule.safe_get_variable("inclusive", False):
         low_enough = val <= parameter
     else:
@@ -123,7 +123,7 @@ def property_greater_than_constructor_hyperparameter(
     target = context.rule.get_variable("target")
     target = context.kwargs.get(target)
     prop = context.rule.get_variable("property")
-    val = context.property_helper.get_property_unsafe(target, prop, column)
+    val = context.property_helper.get_properties(node=target, properties=prop, column_name=column)
     if context.rule.safe_get_variable("inclusive", False):
         high_enough = val >= parameter
     else:
