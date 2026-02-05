@@ -24,6 +24,7 @@ class DataTrace:
     def add_timestamp(self, node: nodes.NodeNG):
         timestamp = get_timestamp_from(node)
         if timestamp in self._trace:
+            # TODO: This breaks when assigning to a tuple.
             raise ValueError(f"Duplicate timestamp {timestamp}.")
         self._trace[timestamp] = PropertyContainer(node)
 

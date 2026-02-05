@@ -50,7 +50,17 @@ class CallTracer:
                 self._call_trace[key].append(call_node)
 
     def _add_trace_for_annassign(self, ann_assign_node: nodes.AnnAssign):
-        self._add_trace_for_assign(ann_assign_node)
+        call_node = ann_assign_node.value
+        if not isinstance(call_node, nodes.Call):
+            return
+        target = ann_assign_node.target
+        if isinstance(target, nodes.Tuple):
+            real_targets = target.elts
+        else:
+            real_targets = [target]
+        for targ in real_targets:
+            key = resolve_named_object(targ)
+            self._call_trace[key].append(call_node)
 
     def add_trace(self, node: nodes.Call | nodes.Assign | nodes.AnnAssign):
         trace = self._add_trace.call(node)
@@ -125,6 +135,8 @@ class CallTracer:
         wildcards, for example `*.fit`, which will capture anything ending
         with fit.
         """
+        # TODO: This fails when the value is renamed at some point; e.g., `a = Constr(); b = a`
+        # where we try to find the constructor of `b`.
         if isinstance(method_name, str):
             all_method_names = set((method_name,))
         else:
