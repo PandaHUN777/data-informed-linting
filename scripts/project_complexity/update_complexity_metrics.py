@@ -121,50 +121,76 @@ def get_displayed_metrics(df: pd.DataFrame):
 
 
 def plot_complexity_over_time(df: pd.DataFrame, output_dir: Path):
-    versions = sorted(df["version"].unique(), key=lambda x: tuple(int(ele) for ele in x.split(".")))
+    # 1. Parse versions into a sortable and plottable format
+    # We create a numeric coordinate: Major.Minor + (Patch / 10) 
+    # This keeps patches between the integer-like spacing of minor versions
+    def version_to_coord(v_str):
+        parts = [int(p) for p in v_str.split(".")]
+        # Fill missing parts (e.g., '0.9' -> [0, 9, 0])
+        while len(parts) < 3:
+            parts.append(0)
+        # Coordinate calculation: 0.9.2 becomes 0.92
+        return parts[0] + (parts[1] * 1.0) + (parts[2] * 0.1)
 
-    locs = list()
-    slocs = list()
-    mis = list()
-    mi_stds = list()
+    unique_versions = sorted(df["version"].unique(), key=lambda x: [int(i) for i in x.split(".")])
+    
+    version_coords = [version_to_coord(v) for v in unique_versions]
 
-    for version in versions:
+    locs, slocs, mis, mi_stds = [], [], [], []
+
+    for version in unique_versions:
         displayed = get_displayed_metrics(df[df["version"].eq(version)])
         locs.append(displayed["loc"])
         slocs.append(displayed["sloc"])
         mis.append(displayed["mi"])
         mi_stds.append(displayed["mi_std"])
 
-    df = pd.DataFrame({"version": versions, "loc": locs, "sloc": slocs, "mi": mis, "mi_std": mi_stds})
-    _, ax1 = plt.subplots(figsize=(10, 6))
+    # Create plotting DataFrame
+    plot_df = pd.DataFrame({
+        "coord": version_coords, 
+        "label": unique_versions, 
+        "loc": locs, 
+        "sloc": slocs, 
+        "mi": mis, 
+        "mi_std": mi_stds
+    })
 
-    # Plot loc and sloc on left y-axis
-    ax1.plot(df["version"], df["loc"], label="LOC", color="tab:blue")
-    ax1.plot(df["version"], df["sloc"], label="SLOC", color="tab:green")
+    fig, ax1 = plt.subplots(figsize=(12, 6))
+
+    # Plot LOC/SLOC on numerical X-axis
+    ax1.plot(plot_df["coord"], plot_df["loc"], label="LOC", color="tab:blue", marker='o', markersize=4)
+    ax1.plot(plot_df["coord"], plot_df["sloc"], label="SLOC", color="tab:green", marker='o', markersize=4)
+    
     ax1.set_ylabel("LOC / SLOC")
     ax1.set_xlabel("Dille Version")
-    ax1.tick_params(axis="y")
-    top = max(locs) + 2000
-    ax1.set_ylim(bottom=0, top=top)
+    ax1.set_ylim(bottom=0, top=max(locs) + 2000)
+
+    # Force the X-ticks to show the actual version strings at the calculated coordinates
+    ax1.set_xticks(plot_df["coord"])
+    ax1.set_xticklabels(plot_df["label"], rotation=45, ha='right')
+
     ax2 = ax1.twinx()
 
-    # Plot mi and its std band
-    ax2.plot(df["version"], df["mi"], label="Maintainability Index", color="tab:red")
+    # Plot MI and its std band
+    ax2.plot(plot_df["coord"], plot_df["mi"], label="Maintainability Index", color="tab:red", linewidth=2)
     ax2.fill_between(
-        df["version"], df["mi"] - df["mi_std"], df["mi"] + df["mi_std"], color="tab:red", alpha=0.2, label="MI ± std"
+        plot_df["coord"], 
+        plot_df["mi"] - plot_df["mi_std"], 
+        plot_df["mi"] + plot_df["mi_std"], 
+        color="tab:red", alpha=0.15
     )
+    
     ax2.set_ylabel("Maintainability Index (MI)")
     ax2.set_ylim(bottom=0, top=100)
     ax2.tick_params(axis="y", labelcolor="tab:red")
 
-    # Title and grid
-    plt.title("Average Code Metrics by Dille Version")
-    ax1.grid(True, which="both", linestyle="--", linewidth=0.5)
+    plt.title("Code Metrics: Growth and Maintainability")
+    ax1.grid(True, which="both", linestyle="--", alpha=0.5)
 
     # Combine legends
     lines1, labels1 = ax1.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
-    ax2.legend(lines1 + lines2, labels1 + labels2, loc="lower left")
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper left")
 
     plt.tight_layout()
     fig_path = output_dir.joinpath("complexity_over_time.pdf")
