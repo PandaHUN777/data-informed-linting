@@ -7,6 +7,7 @@ from typing import Union, List
 
 import astroid.nodes as nodes
 
+from dille.astroid.node_timestamp import get_root_timestamp
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 
@@ -154,7 +155,9 @@ class PipelineExtracter:
         trace = self._data_tracer.get_trace(node, raise_on_unsupported_node_type=False)
         if trace is None or not isinstance(trace, DataTrace):
             raise ValueError("Trace does not exist for node", node)
-        source_node = trace.get_node_at(node)
+        # Taking the root's timestamp allows us to deal with multi-line statements.
+        timestamp = get_root_timestamp(node)
+        source_node = trace.get_node_at(node, timestamp=timestamp)
         if source_node is None:
             raise ValueError("Could not find source node.")
         source_node = source_node.parent

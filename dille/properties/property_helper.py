@@ -8,6 +8,7 @@ import astroid.nodes as nodes
 from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeRequest
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.tracing.call_tracer import CallTracer
+from dille.astroid.node_timestamp import get_root_timestamp
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
@@ -87,6 +88,7 @@ class PropertyHelper:
         def _get_property(context: CalculatePropertyContext):
             """Helper method to standardize the try-except template."""
             try:
+                # TODO: Merge this with `PropertyHelper._resolve_property`; it's duplicate code.
                 columns = self._property_resolver.call(node, context=context)
             except (NoSuchPropertyException, DilleNotImplementedError) as ex:
                 if suppress_exception:
@@ -195,7 +197,11 @@ class PropertyHelper:
         if not isinstance(trace, DataTrace):
             raise DilleNotImplementedError("Received unsupported type", trace)
         # Gets the properties
-        properties = trace.get_properties_at(name_node)
+        # NOTE: We use the root's lineno, as multiline statements like `a = \n f(a)`
+        # would otherwise return the same assignment, causing a recursive loop. The
+        # root statement would have a lower lineno than the name node.
+        timestamp = get_root_timestamp(name_node)
+        properties = trace.get_properties_at(name_node, timestamp=timestamp)
         if properties is None:
             raise NoSuchPropertyException("Could not find properties for node", name_node, context)
         prop_key = (context.column_name, context.node_idx, context.property_name)
@@ -231,7 +237,11 @@ class PropertyHelper:
                 raise NoSuchPropertyException("Could not find trace for node", subscript_node, context)
             trace = trace[key]
 
-        properties = trace.get_properties_at(subscript_node)
+        # NOTE: We use the root's lineno, as multiline statements like `a = \n f(a)`
+        # would otherwise return the same assignment, causing a recursive loop. The
+        # root statement would have a lower lineno than the name node.
+        timestamp = get_root_timestamp(subscript_node)
+        properties = trace.get_properties_at(subscript_node, timestamp=timestamp)
         if properties is None:
             # If it doesn't have properties, it's parent object might.
             parent = subscript_node.value
