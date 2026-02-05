@@ -33,6 +33,7 @@ class NoSuchPropertyException(Exception):
 
 @dataclass
 class CalculatePropertyContext:
+    # TODO: This should be frozen, as there is no reason to ever change inner values.
     property_name: str
     node_idx: Optional[int] = None
     column_name: Optional[str] = None
@@ -344,3 +345,11 @@ class PropertyHelper:
         # HACK: We resolve the property from the subscript node. This is a bit of a hack, but it works for now.
         prop = self._resolve_property(subscript_node, inner_context)
         return prop
+
+    def _calculate_property_for_astroid_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
+        # This happens with statements like `var_a = var_b`
+        # We essentially just forward the request, but use the other name.
+        new_context = CalculatePropertyContext.from_context(context=context)
+        prop = self._resolve_property(name_node, new_context)
+        return prop
+    

@@ -65,6 +65,7 @@ class CallTracer:
     def get_constructor_of(self, call_node: nodes.Call) -> Optional[nodes.NodeNG]:
         def _is_constructor_call(ele: nodes.Call):
             if not isinstance(ele, nodes.Call):
+                # TODO: Should probably throw an exception, as it's a lack of support issue.
                 return False
             try:
                 inferred = ele.func.infer()

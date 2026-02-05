@@ -136,7 +136,8 @@ class CallNameResolver:
         if trace is not None:
             properties = trace.get_properties_at(call)
             if properties is None:
-                raise ValueError("Properties cannot be None")
+                raise ValueError("Properties cannot be None; this probably happened because "
+                                 "the properties could not be created previously.")
             name = properties.get_node()
             if not (isinstance(name, (nodes.Name, nodes.AssignName)) and isinstance(name.parent, nodes.Assign)):
                 raise DilleNotImplementedError(
