@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import logging
-from typing import Optional, Any, Tuple
+from typing import Optional, Any
 
 import astroid.nodes as nodes
 
@@ -14,7 +14,7 @@ from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
 from dille.config_loading import DatasetApiConflictCheckerConfig
-from dille.util.depricated import dille_deprecated
+from dille.properties.property_container import PropertyContainer
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class PropertyHelper:
                     logger.error(("Property calculation raised an exception", context, node, ex))
                     return None
                 else:
-                    raise CalculatePropertyException("Getting columns raised an exception", node, context, ex)
+                    raise CalculatePropertyException("Property calculation raised an exception", node, context, ex)
             return columns
 
         if not isinstance(properties, str) and any(prop == "columns" for prop in properties):
@@ -107,7 +107,9 @@ class PropertyHelper:
         if column_name is None and properties != "columns":
             # We're getting the property with an arbitrary column.
             col_context = CalculatePropertyContext("columns", column_name=None)
-            columns: Sequence[str] = _get_property(col_context)  # type: ignore
+            columns = _get_property(col_context)
+            if not isinstance(columns, Sequence):
+                raise ValueError("Columns must be a Sequence")
             column_name = columns[0]
 
         # Calculated the actual property
@@ -153,8 +155,7 @@ class PropertyHelper:
         # NOTE: We use the root's lineno, as multiline statements like `a = \n f(a)`
         # would otherwise return the same assignment, causing a recursive loop. The
         # root statement would have a lower lineno than the name node.
-        timestamp = get_root_timestamp(name_node)
-        properties = trace.get_properties_at(name_node, timestamp=timestamp)
+        properties = _resolve_name(trace, name_node)
         if properties is None:
             raise NoSuchPropertyException("Could not find properties for node", name_node, context)
         prop_key = (context.column_name, context.node_idx, context.property_name)
@@ -190,11 +191,7 @@ class PropertyHelper:
                 raise NoSuchPropertyException("Could not find trace for node", subscript_node, context)
             trace = trace[key]
 
-        # NOTE: We use the root's lineno, as multiline statements like `a = \n f(a)`
-        # would otherwise return the same assignment, causing a recursive loop. The
-        # root statement would have a lower lineno than the name node.
-        timestamp = get_root_timestamp(subscript_node)
-        properties = trace.get_properties_at(subscript_node, timestamp=timestamp)
+        properties = _resolve_name(trace, subscript_node)
         if properties is None:
             # If it doesn't have properties, it's parent object might.
             parent = subscript_node.value
@@ -229,8 +226,9 @@ class PropertyHelper:
         name `c`, finding its trace and looking for its cached properties, and only
         triggers the calculation process if there is no cached entry.
         """
+
         # Finds the source
-        last_prop = trace.get_properties_at(node)
+        last_prop = _resolve_name(trace, node)
         if last_prop is None:
             raise NoSuchPropertyException("Could not find properties for node", node, context)
         assign_node = last_prop._node.parent
@@ -315,3 +313,16 @@ class PropertyHelper:
         new_context = CalculatePropertyContext.from_context(context=context)
         prop = self._resolve_property(name_node, new_context)
         return prop
+
+
+def _resolve_name(trace: DataTrace, node: nodes.NodeNG) -> PropertyContainer | None:
+    """
+    Helper method to retrieve the name object for the name that's being resolved.
+    """
+
+    # We use the root's lineno, as multiline statements like `a = \n f(a)`
+    # would otherwise return the same assignment, causing a recursive loop. The
+    # root statement would have a lower lineno than the name node.
+    timestamp = get_root_timestamp(node)
+    properties = trace.get_properties_at(node, timestamp=timestamp)
+    return properties
