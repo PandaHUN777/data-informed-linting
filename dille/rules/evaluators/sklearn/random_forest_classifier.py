@@ -303,6 +303,10 @@ class PipelineConsistencyEvaluator:
         fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(
             fit_call, self._context.data_tracer, set_defaults=False
         )
+        if not fit_kwargs.has("X"):
+            raise DilleNotImplementedError("No support for transforms with data argument names other than 'X'")
+        # TODO: It's not the standard that this argument is called `X`. Some libraries use another
+        # argument name; e.g., `TfidfVectorizer.fit`
         fit_dataset: nodes.Name = fit_kwargs.get("X")  # type: ignore
         train_dataset = train_step.get_parent_from_keyword("X")
         if fit_dataset.name != train_dataset.ast_node.name:  # type: ignore

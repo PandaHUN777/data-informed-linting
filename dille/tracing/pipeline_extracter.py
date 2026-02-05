@@ -161,7 +161,7 @@ class PipelineExtracter:
         timestamp = get_root_timestamp(node)
         source_node = trace.get_node_at(node, timestamp=timestamp)
         if source_node is None:
-            raise ValueError("Could not find source node.")
+            raise ValueError("Could not find source node")
         source_node = source_node.parent
         while isinstance(source_node, nodes.Tuple):
             source_node = source_node.parent
