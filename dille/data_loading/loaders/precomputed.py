@@ -95,6 +95,7 @@ class PrecomputeWriter:
         self._data_tracer = data_tracer
         self._global_precompute_path = global_precompute_path
         self._precomputed_properties_file_format = precomputed_properties_file_format
+        # NOTE: Yes, this must be a non-f-string. We're checking whether the string contains the template.
         if "{file_name}" not in self._precomputed_properties_file_format:
             raise KeyError("precomputed_properties_file_format must contain '{file_name}'")
 
