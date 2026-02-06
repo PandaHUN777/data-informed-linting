@@ -210,8 +210,14 @@ class PipelineConsistencyEvaluator:
         # We extract the train and test pipelines pipelines.
         # Note that this pipeline does not include the random forest model and the fit call.
         # We're querying its input data; i.e., up until and including the penultimate step.
-        train_pipeline = pe.extract_for(xtrain)
-        test_pipeline = pe.extract_for(xtest)
+        try:
+            train_pipeline = pe.extract_for(xtrain)
+        except Exception as ex:
+            raise DilleException(f"Failed constructing pipeline for {xtrain}", ex)
+        try:
+            test_pipeline = pe.extract_for(xtest)
+        except Exception as ex:
+            raise DilleException(f"Failed constructing pipeline for {xtest}", ex)
 
         if train_pipeline is None or test_pipeline is None:
             raise DilleException("Could not extract train/test pipelines.")

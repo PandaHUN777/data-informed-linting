@@ -142,7 +142,7 @@ class PipelineExtracter:
 
     def extract_for(self, node: nodes.NodeNG) -> PipelineNode | None:
         if not isinstance(node, SupportedNodes):
-            logger.error(f"Reached unsupported node of type {type(node)}, returning None as the sub-pipeline")
+            logger.error(f"Reached unsupported node of type {type(node)}, returning None as the sub-pipeline of {node}")
             return None
         if self._use_cache:
             pipeline = self._get_from_cache(node)
@@ -161,7 +161,7 @@ class PipelineExtracter:
         timestamp = get_root_timestamp(node)
         source_node = trace.get_node_at(node, timestamp=timestamp)
         if source_node is None:
-            raise ValueError("Could not find source node")
+            raise ValueError(f"Could not find source node", node)
         source_node = source_node.parent
         while isinstance(source_node, nodes.Tuple):
             source_node = source_node.parent
@@ -169,14 +169,15 @@ class PipelineExtracter:
             raise ValueError(f"Cannot deal with node of type {type(source_node)}")
         source_node = source_node.value
         if source_node is None:
-            raise ValueError("source_node is None")
+            raise ValueError("source_node is None with node", node)
         if isinstance(source_node, nodes.Call):
             parents = self._extract_trace_for_call(source_node)
         elif isinstance(source_node, nodes.Subscript):
             parents = self._extract_trace_for_subscript(source_node)
         else:
+            # TODO: Is this check necessary, considering we do the exact same one a couple lines earlier?
             if source_node is None:
-                raise ValueError("Source node cannot be None")
+                raise ValueError("source_node is None with node", node)
             parents = self.extract_for(source_node)
         if parents is None or isinstance(parents, PipelineNode):
             parents = [parents]
@@ -205,7 +206,7 @@ class PipelineExtracter:
             raise DilleNotImplementedError(f"Subscript with value node of type {type(node.value)} is not supported")
         sub_pipeline = self.extract_for(node.value)
         if sub_pipeline is None:
-            raise ValueError("Sub-pipeline of subscript cannot be None")
+            raise ValueError("Sub-pipeline of subscript is None with node", node)
         pl = PipelineNode(node, [sub_pipeline], children=None)
         return pl
 
