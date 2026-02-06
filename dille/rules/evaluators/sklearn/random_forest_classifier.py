@@ -161,7 +161,7 @@ class PipelineConsistencyEvaluator:
         # Initial population; tuple = (train_node, test_node)
         self._work_queue: List[Tuple[PipelineNode, PipelineNode]] = list()
 
-        self._command_helper = CommandHelper(
+        self._evaluate_pipeline = CommandHelper(
             self, self._COMMAND_PREFIX, command_resolver=self._get_command_key_from_pipeline_node
         )
 
@@ -270,7 +270,7 @@ class PipelineConsistencyEvaluator:
         # We can choose train_step, as we know their ast_nodes are the same type. This is the only
         # thing that matters when resolving the command.
 
-        result = self._command_helper.call(command=train_step, train_step=train_step, test_step=test_step)
+        result = self._evaluate_pipeline(command=train_step, train_step=train_step, test_step=test_step)
 
         return result
 

@@ -60,14 +60,15 @@ class DataTrace:
 class DataTracer:
     def __init__(self):
         self._data = dict()
-        self._add_trace = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
-        self._get_trace = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
+        self._add_trace_for = AstroidCommandHelper(self, command_prefix="_add_trace_for_")
+        self._get_trace_of = AstroidCommandHelper(self, command_prefix="_get_trace_of_")
 
     def add_trace_from_key(self, key: str | Tuple[str, ...], node: nodes.NodeNG, overwrite: bool = False) -> DataTrace:
         if isinstance(key, str):
             key = (key,)
         if key in self._data and not overwrite:
-            return self._data[key]
+            trace = self._get_trace_with_key(key)
+            return trace
         trace = DataTrace(node)
         self._data[key] = trace
         return trace
@@ -94,18 +95,25 @@ class DataTracer:
     def _add_trace_for_tuple(self, tuple: nodes.Tuple):
         traces = list()
         for ele in tuple.elts:
-            res = self._add_trace.call(ele)
+            res = self._add_trace_for(ele)
             traces.append(res)
         return traces
 
     def add_trace(self, target_node: nodes.Name | nodes.AssignName | nodes.Subscript | nodes.Tuple) -> DataTrace | None:
-        trace = self._add_trace.call(target_node)
+        trace = self._add_trace_for(target_node)
+        return trace
+
+    def _get_trace_with_key(self, key: Tuple[str, ...]) -> DataTrace:
+        try:
+            trace = self._data[key]
+        except Exception as ex:
+            raise DilleException(f"Could not find trace for key {key}", ex)
         return trace
 
     def _get_trace_of_name(self, name: nodes.Name) -> DataTrace:
-        name = name.name
-        key = (name,)
-        trace = self._data[key]
+        name_ = name.name
+        key = (name_,)
+        trace = self._get_trace_with_key(key)
         return trace
 
     def _get_trace_of_assignname(self, assign_name: nodes.AssignName):
@@ -115,13 +123,13 @@ class DataTracer:
     def _get_trace_of_subscript(self, subscript: nodes.Subscript) -> DataTrace | Mapping[Tuple[str], DataTrace]:
         if isinstance(subscript.slice, nodes.Const):
             key = resolve_named_object(subscript)
-            trace = self._data[key]
+            trace = self._get_trace_with_key(key)
         elif isinstance(subscript.slice, nodes.List):
             if any(not isinstance(ele, nodes.Const) for ele in subscript.slice.elts):
                 raise DilleException("All elements in subscript list must be Const")
             base_key = resolve_named_object(subscript.value)
             keys = ((*base_key, SUBSCRIPT_NAME_FORMAT.format(ele.value)) for ele in subscript.slice.elts)
-            trace = {key: self._data[key] for key in keys}
+            trace = {key: self._get_trace_with_key(key) for key in keys}
         else:
             raise DilleNotImplementedError("Getting subscript trace with slice", subscript.slice)
         return trace
@@ -130,7 +138,7 @@ class DataTracer:
         self, node: nodes.NodeNG, raise_on_unsupported_node_type=True
     ) -> DataTrace | Mapping[Tuple[str], DataTrace] | None:
         try:
-            trace = self._get_trace.call(node)
+            trace = self._get_trace_of(node)
         except CommandResolverException as ex:
             if raise_on_unsupported_node_type:
                 raise ex
@@ -148,5 +156,5 @@ class DataTracer:
         return trace
 
     def _add_properties_at(self, node: nodes.NodeNG):
-        trace: DataTrace = self._get_trace.call(node)
+        trace: DataTrace = self._get_trace_of(node)
         trace.add_timestamp(node)
