@@ -1,6 +1,8 @@
-from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 import astroid
+
 from dille.dataset_api_conflict_checker import DatasetApiConflictChecker, DatasetApiConflictCheckerConfig
+
+from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 
 SCRIPT = """
 """
@@ -19,6 +21,7 @@ class TestExternalScript(CheckerTestCaseWithArgs):
             data_backend="complete_dataset",
             create_precomputed_files_on_close=True,
             global_precomputed_output_file_path=None,
+            load_depricated_guarantees=False
         )
     }
 
