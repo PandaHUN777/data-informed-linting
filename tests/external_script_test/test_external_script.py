@@ -21,7 +21,7 @@ class TestExternalScript(CheckerTestCaseWithArgs):
             data_backend="complete_dataset",
             create_precomputed_files_on_close=True,
             global_precomputed_output_file_path=None,
-            load_depricated_guarantees=False
+            load_depricated_guarantees=False,
         )
     }
 
