@@ -375,18 +375,19 @@ def stub(_: RuleEvaluationContext) -> bool:
         "Are you sure you do not want to use `not_implemented_yet` instead?"
     )
 
+
 def is_not_a_constant(context: RuleEvaluationContext) -> bool:
     """
     This is a helper method that returns true when te specified target
     parameter cannot be resolved to a constant.
     """
-    target_parameter = context.rule.get_variable('target_parameter')
+    target_parameter = context.rule.get_variable("target_parameter")
     try:
         const = context.kwargs.get_const(target_parameter)
     except Exception as ex:
         # We silently fail here, as the range of inputs we can get here is endless.
         # We'll just assume that anything that cannot be resolved is not constant.
-        logger.error(f'Tried and failed to resolve constant', context, ex)
+        logger.error("Tried and failed to resolve constant", context, ex)
         return True
     is_const = const is not None
     return is_const
