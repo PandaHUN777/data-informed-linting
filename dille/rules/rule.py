@@ -8,6 +8,7 @@ from dille.definitions.prerequisites.parameter_prerequisite import (
     ConstructorParameterPrerequisite,
     CallParameterPrerequisite,
 )
+from dille.definitions.definition_loader import filter_kwargs
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,6 +37,7 @@ _SUB_DEF_KEY = "sub_rules"
 def rule_factory(kwargs: dict) -> Rule:
     """Factory for regular and composite rules."""
     if _SUB_DEF_KEY not in kwargs:
+        filter_kwargs(kwargs)
         new_definition = BasicRule(**kwargs)
         return new_definition
     sub_definitions = kwargs[_SUB_DEF_KEY]

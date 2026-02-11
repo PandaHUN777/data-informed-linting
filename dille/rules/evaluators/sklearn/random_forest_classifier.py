@@ -34,20 +34,21 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     input_data = context.kwargs.get("X")
     if not isinstance(input_data, nodes.NodeNG):
         raise ValueError("input_data must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    column_count = context.property_helper.get_properties(node=input_data, properties="column_count", column_name=None)
+    column_count = context.property_helper.get_properties(node=input_data, properties="column_count")
     max_features = _map_max_features_to_number(max_features, column_count)
-    if max_features <= 4:
+    minimum_number_of_features = context.rule.get_variable("minimum_number_of_features")
+    if max_features <= minimum_number_of_features:
         # This range captures where sqrt(max_features) >= 0.5 * max_features.
         # I don't have real evidence why we should do this, but it solves a lot of false flags
         # with narrow data frames and default hyperparameters.
         return True
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.5
-    reasonably_small = max_features < SOME_THRESHOLD * column_count
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 500
-    no_wide_data = column_count < SOME_THRESHOLD
+    max_fraction_of_features = context.rule.get_variable("max_fraction_of_features")
+    reasonably_small = max_features < max_fraction_of_features * column_count
+    wide_data_threshold = context.rule.get_variable("wide_data_threshold")
+    # If the data is wide, you risk losing information when you limit the number of random features,
+    # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
+    # avoid correlation.
+    no_wide_data = column_count < wide_data_threshold
     return reasonably_small and no_wide_data
 
 
@@ -55,17 +56,16 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_samples = hyperparams.get_const("max_samples")
     if max_samples is None:
-        max_samples = 1.0
+        max_samples = 1.0  # i.e., the maximum ratio.
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
+    row_count = context.property_helper.get_properties(node=labels, properties="row_count")
     if isinstance(max_samples, float):
         max_samples = max_samples * row_count
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.8
-    reasonably_small = max_samples < SOME_THRESHOLD * row_count
+    max_fraction_of_rows = context.rule.get_variable("max_fraction_of_rows")
+    max_row_count = max_fraction_of_rows * row_count
+    reasonably_small = max_samples < max_row_count
     return reasonably_small
 
 
@@ -76,11 +76,10 @@ def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
     nunique, row_count = context.property_helper.get_properties(
         node=labels, properties=["nunique", "row_count"], column_name=None
     )
-    # These thresholds are based on the sklearn implementation.
-    MINIMUM_ROWS_THRESHOLD = 20
-    UNIQUENESS_THRESHOLD = 0.5
+    minimum_rows_threshold = context.rule.get_variable("minimum_rows_threshold")
+    uniqueness_threshold = context.rule.get_variable("uniqueness_threshold")
     uniqueness = nunique / row_count
-    low_enough = row_count <= MINIMUM_ROWS_THRESHOLD or uniqueness < UNIQUENESS_THRESHOLD
+    low_enough = row_count <= minimum_rows_threshold or uniqueness < uniqueness_threshold
     return low_enough
 
 
@@ -88,10 +87,9 @@ def active_tree_size_management(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
-    SOME_THRESHOLD = 100_000
-    if row_count < SOME_THRESHOLD:
+    row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+    minimum_row_count = context.rule.get_variable("minimum_row_count")
+    if row_count < minimum_row_count:
         return True
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     # These were taken from sklearn docs.
@@ -104,42 +102,37 @@ def proportional_feature_count(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    column_count = context.property_helper.get_properties(node=labels, properties="column_count", column_name=None)
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 500
-    if column_count < SOME_THRESHOLD:
+    column_count = context.property_helper.get_properties(node=labels, properties="column_count")
+    min_column_count = context.rule.get_variable("min_column_count")
+    if column_count < min_column_count:
         return True
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_features = hyperparams.get_const("max_features")
     max_features = _map_max_features_to_number(max_features, column_count)
     mf_ratio = max_features / column_count
-    # NOTE: I've got no real evidence for these thresholds.
-    SOME_LB = 0.5
-    SOME_UB = 0.7
-    high_enough = SOME_LB <= mf_ratio and mf_ratio <= SOME_UB
+    min_prop_ratio = context.rule.get_variable("min_prop_ratio")
+    max_prop_ratio = context.rule.get_variable("max_prop_ratio")
+    high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
     return high_enough
 
 
 def low_feature_correlation(context: RuleEvaluationContext) -> bool:
     data = context.kwargs.get("X")
     corr_matrix = dict()
-    # TODO: column_name= None is redundant
-    columns = context.property_helper.get_properties(node=data, properties="columns", column_name=None)
+    columns = context.property_helper.get_properties(node=data, properties="columns")
     for feature in columns:
         corr = context.property_helper.get_properties(node=data, properties="spearman", column_name=feature)
         corr_matrix[feature] = corr
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.8
+    max_correlation_threshold = context.rule.get_variable("max_correlation_threshold")
     low_enough_pairwise = all(
-        corr_matrix[col_a][col_b] < SOME_THRESHOLD for col_a, col_b in itertools.combinations(columns, 2)
+        corr_matrix[col_a][col_b] < max_correlation_threshold for col_a, col_b in itertools.combinations(columns, 2)
     )
     return low_enough_pairwise
     # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.
     # if not low_enough_pairwise:
     #     return low_enough_pairwise
     # vif_data = context.property_helper.get_property_unsafe(x, 'vif', None)
-    # # NOTE: I've got no real evidence for these thresholds.
+    # # NOTE: I've got no empirical evidence for these thresholds.
     # SOME_THRESHOLD = 5
     # low_enough_vif = all(vif_data['VIF'] < SOME_THRESHOLD)
     # return low_enough_vif

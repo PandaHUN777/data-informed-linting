@@ -212,9 +212,7 @@ class DefinitionLoader(Generic[TDefinition]):
                     if self._inherits_key in complete_definition:
                         del complete_definition[self._inherits_key]
 
-                    dropped_keys = [key for key in complete_definition.keys() if key.startswith("_")]
-                    for key in dropped_keys:
-                        del complete_definition[key]
+                    filter_kwargs(complete_definition)
 
                     apis = complete_definition["api"]
                     has_one_api = isinstance(apis, str)
@@ -249,3 +247,10 @@ class DefinitionLoader(Generic[TDefinition]):
                             loaded_definitions.append(new_definition)
 
         return loaded_definitions
+
+
+def filter_kwargs(kwargs: dict):
+    """Helper metod to remove 'private' fields."""
+    dropped_keys = [key for key in kwargs.keys() if key.startswith("_")]
+    for key in dropped_keys:
+        del kwargs[key]

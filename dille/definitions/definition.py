@@ -2,6 +2,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Optional, TypeVar
 
+from dille.util.depricated import dille_deprecated
+
 T = TypeVar("T")
 
 _FULL_ENDPOINT_FORMAT = "{api}.{endpoint}"
@@ -23,6 +25,9 @@ class Definition:
         var = self.variables[key]
         return var
 
+    @dille_deprecated(
+        "This enables an antipattern, where your in-code defaults become inconsistent." "Use get_variable instead."
+    )
     def safe_get_variable(self, key: str, default: T) -> T:
         if self.variables is None or key not in self.variables:
             return default
