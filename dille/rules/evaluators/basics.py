@@ -387,7 +387,7 @@ def is_not_a_constant(context: RuleEvaluationContext) -> bool:
     except Exception as ex:
         # We silently fail here, as the range of inputs we can get here is endless.
         # We'll just assume that anything that cannot be resolved is not constant.
-        logger.error("Tried and failed to resolve constant", context, ex)
+        logger.error(("Tried and failed to resolve constant", context, ex))
         return True
     is_const = const is not None
     return is_const
