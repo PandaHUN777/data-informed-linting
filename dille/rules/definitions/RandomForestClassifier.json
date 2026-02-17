@@ -421,7 +421,7 @@
                         {
                             "rule_name": "No large max samples",
                             "importance": "Medium",
-                            "description": "The sample size for bootstraps should not be high in comparison with the total dataset size used to train the model, as this causes correlation between subtrees.",
+                            "description": "You should reduce the max_samples hyperparameter. The sample size for bootstraps should not be high in comparison with the total dataset size used to train the model. This causes correlation between subtrees, increasing your model's bias.",
                             "source": "P. Probst. 2019. Hyperparameters and turning strategies for random forest.",
                             "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_large_max_samples",
                             "with_constructor_parameter": {
