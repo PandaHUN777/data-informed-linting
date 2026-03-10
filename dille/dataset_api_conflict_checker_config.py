@@ -26,15 +26,19 @@ class DatasetApiConflictCheckerConfig:
     # TODO: This is currently not implemented
     create_precomputed_files_on_close: bool | str = False
     global_precomputed_output_file_path: Path | None = (
-        Path(__file__).parent.parent.joinpath("data").joinpath("global_precomputed_properties.json")
+        Path(__file__).parent.parent.joinpath("data").joinpath("global_precomputed_properties.parquet")
     )
 
     # Flag config
     fail_rules_on_dille_exception: bool = False
 
+    # Precompute config
+    precompute_loader_type: str = "parquet"
+    precompute_writer_type: str = "parquet"
+
     # Resources.
     global_precomputed_input_file_path: Path | None = None
-    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.json"
+    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.parquet"
     rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
     guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
 
@@ -47,6 +51,11 @@ class DatasetApiConflictCheckerConfig:
             raise DilleException("If sample size is set, it must be > 0")
         if self.p_value < 0 or self.p_value > 1:
             raise DilleException("P-value must be in [0, 1]")
+        valid_precompute_types = {'json', 'parquet'}
+        if self.precompute_loader_type not in valid_precompute_types:
+            raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}") 
+        if self.precompute_writer_type not in valid_precompute_types:
+            raise DilleException(f"{self.precompute_writer_type=} is not supported. Pick from {valid_precompute_types}") 
         logger.info(self)
 
     @classmethod
