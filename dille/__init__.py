@@ -9,7 +9,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(lineno)
 
 logger = logging.getLogger(__name__)
 
-__version__ = "0.9.6"
+__version__ = "0.9.7"
 
 logger.info(f"Initializing dille v{__version__}")
 
