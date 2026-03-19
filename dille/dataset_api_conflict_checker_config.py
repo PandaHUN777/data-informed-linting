@@ -51,11 +51,11 @@ class DatasetApiConflictCheckerConfig:
             raise DilleException("If sample size is set, it must be > 0")
         if self.p_value < 0 or self.p_value > 1:
             raise DilleException("P-value must be in [0, 1]")
-        valid_precompute_types = {'json', 'parquet'}
+        valid_precompute_types = {"json", "parquet"}
         if self.precompute_loader_type not in valid_precompute_types:
-            raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}") 
+            raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}")
         if self.precompute_writer_type not in valid_precompute_types:
-            raise DilleException(f"{self.precompute_writer_type=} is not supported. Pick from {valid_precompute_types}") 
+            raise DilleException(f"{self.precompute_writer_type=} is not supported. Pick from {valid_precompute_types}")
         logger.info(self)
 
     @classmethod

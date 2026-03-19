@@ -1,4 +1,3 @@
-
 def to_non_none_compound_key(comp_key: tuple) -> tuple:
     # We replace `None` entries as they're automatically parsed by
     # json when they're used as keys. Parsing it ourselves gives us

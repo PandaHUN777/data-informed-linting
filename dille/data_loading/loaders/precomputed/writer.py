@@ -16,7 +16,11 @@ logger = logging.getLogger(__name__)
 
 class PrecomputeWriter:
     def __init__(
-        self, file_type: str, data_tracer: DataTracer, global_precompute_path: Path | None, precomputed_properties_file_format: str
+        self,
+        file_type: str,
+        data_tracer: DataTracer,
+        global_precompute_path: Path | None,
+        precomputed_properties_file_format: str,
     ):
         self._writer = get_read_writer(file_type)
         self._data_tracer = data_tracer
@@ -24,8 +28,7 @@ class PrecomputeWriter:
         self._precomputed_properties_file_format = precomputed_properties_file_format
         # NOTE: Yes, this must be a non-f-string. We're checking whether the string contains the template.
         if "{file_name}" not in self._precomputed_properties_file_format:
-            raise KeyError(
-                "precomputed_properties_file_format must contain '{file_name}'")
+            raise KeyError("precomputed_properties_file_format must contain '{file_name}'")
 
     def write(self):
         precomputed = self._collect_precomputed()
@@ -62,28 +65,23 @@ class PrecomputeWriter:
                     # make sure this stays consistent with the `PrecomputeReader`.
                     comp_key = (propery_name, target_column, output_idx)
                     comp_key = to_non_none_compound_key(comp_key)
-                    value = value if not isinstance(
-                        value, ObjectProxy) else value.to_dict()
+                    value = value if not isinstance(value, ObjectProxy) else value.to_dict()
                     props[comp_key] = value
                 props = props.to_dict()
                 precomp_props[filepath] = props
         return precomp_props
 
     def _write_to_global(self, precomputed: dict):
-        logger.info(
-            f"Writing global precomputed properties to {self._global_precompute_path}")
+        logger.info(f"Writing global precomputed properties to {self._global_precompute_path}")
         os.makedirs(self._global_precompute_path.parent, exist_ok=True)
         if self._global_precompute_path is None:
-            raise ValueError(
-                "_global_precompute_path cannot be None when writing to global")
+            raise ValueError("_global_precompute_path cannot be None when writing to global")
         self._writer.write(self._global_precompute_path, precomputed)
 
     def _write_to_local(self, precomputed: dict):
         for dataset_file_name, data in precomputed.items():
             dataset_file_name = Path(dataset_file_name)
-            prec_file_name = self._precomputed_properties_file_format.format(
-                file_name=dataset_file_name.name)
+            prec_file_name = self._precomputed_properties_file_format.format(file_name=dataset_file_name.name)
             prec_file_name = dataset_file_name.parent.joinpath(prec_file_name)
-            logger.info(
-                f"Writing local precomputed properties to {prec_file_name}")
+            logger.info(f"Writing local precomputed properties to {prec_file_name}")
             self._writer.write(prec_file_name, data)

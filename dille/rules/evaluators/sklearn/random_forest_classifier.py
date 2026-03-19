@@ -383,61 +383,108 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     train_pipeline = train_pipeline.as_mapping()
     test_pipeline = test_pipeline.as_mapping()
 
-    train_split = [
-        node
-        for node in train_pipeline.values()
-        # type: ignore
-        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == "train_test_split"
-    ]
-    test_split = [
-        node
-        for node in test_pipeline.values()
-        # type: ignore
-        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == "train_test_split"
-    ]
+    if len(train_pipeline) == 0 or len(test_pipeline) == 0:
+        raise DilleException("There is no pipeline.")
 
-    if len(train_split) == 0 or len(test_split) == 0:
+    train_split = _get_function_with_name(train_pipeline, func_name="train_test_split")
+    test_split = _get_function_with_name(test_pipeline, func_name="train_test_split")
+    has_no_train_test_split = len(train_split) == 0 or len(test_split) == 0
+
+    different_files = False
+    if has_no_train_test_split:
+        has_same_csv_path = _has_same_csv_path(context, train_pipeline, test_pipeline)
+        different_files = not has_same_csv_path
+
+    if has_no_train_test_split and not different_files:
         return False
 
     # What does it mean when they have multiple splits in a single pipeline? Does this happen.
     if len(train_split) > 1 or len(test_split) > 1:
         logger.info("Found an instance with multiple train_test splits in the pipeline.")
 
-    def _is_same_node(node_a: PipelineNode, node_b: PipelineNode) -> bool:
-        return (
-            node_a.ast_node.lineno == node_b.ast_node.lineno
-            and node_a.ast_node.end_lineno == node_b.ast_node.end_lineno
-            and node_a.ast_node.col_offset == node_b.ast_node.col_offset
-            and node_a.ast_node.end_col_offset == node_b.ast_node.end_col_offset
-        )
-
     shared_train_test_split = [
         (trs, tes) for trs, tes in itertools.product(train_split, test_split) if _is_same_node(trs, tes)
     ]
-    if len(shared_train_test_split) == 0:
-        return False
+
+    # If they have different splits, they could still yield the
+    # same results if their seeds are the same.
+    if len(shared_train_test_split) == 0 and not has_no_train_test_split:
+        train_kwargs = extract_call_arguments_from_call(train_split[0].ast_node, context.data_tracer)
+        test_kwargs = extract_call_arguments_from_call(test_split[0].ast_node, context.data_tracer)
+        train_seed = train_kwargs.get_const("random_state")
+        test_seed = test_kwargs.get_const("random_state")
+        if train_seed != test_seed:
+            return False
+        # When the seeds are te same, the input pipeline pairs need to be equivalent.
+        # TODO: It would be the preferred way to use `get_parent_from_keyword`; however,
+        # it currently doesn't return an array of elements properly
+        train_pipelines = train_kwargs.get("arrays")
+        test_pipelines = test_kwargs.get("arrays")
+        train_pipeline = next(ele for ele in train_split[0].parents if _is_same_node(ele, train_pipeline))
+        test_pipeline = next(ele for ele in test_split[0].parents if _is_same_node(ele, test_pipeline))
+        weakly_equivalent = _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines)
+        if not weakly_equivalent:
+            return False
 
     if len(shared_train_test_split) > 1:
-        raise DilleNotImplementedError("No support for multiple shared train test splits.")
-
-    shared_split = shared_train_test_split[0]
-
-    children = list()
-    # TODO: I do this weird merge of the shared splits because of a caching bug in the PipelineExtracter
-    children.extend(shared_split[0].children)  # type: ignore
-    children.extend(shared_split[1].children)  # type: ignore
-
-    # type: ignore
-    assigned_names = shared_split[0].ast_node.parent.targets[0].elts
-
-    picked_names = set()
-    for child in children:
-        name = child.ast_node.name
-        for ass_name in assigned_names:
-            ass_name = ass_name.name
-            if name == ass_name:
-                if ass_name in picked_names:
-                    return False
-                picked_names.add(ass_name)
+        raise DilleNotImplementedError("No support for multiple train test split calls.")
 
     return True
+
+
+def _get_function_with_name(train_pipeline: Mapping, func_name: str) -> List[PipelineCallNode]:
+    func_with_name = [
+        node
+        for node in train_pipeline.values()
+        # type: ignore
+        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == func_name
+    ]
+    return func_with_name
+
+
+def _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines) -> bool:
+    are_equivalent = all(
+        _is_weakly_equivalent_pipeline(train_pipeline, test_pipeline)
+        for train_pipeline, test_pipeline in zip(train_pipelines, test_pipelines)
+    )
+    return are_equivalent
+
+
+def _is_weakly_equivalent_pipeline(train_pipeline, test_pipeline) -> bool:
+    is_equivalent = all(
+        _is_same_node(train_parent, test_parent)
+        for train_parent, test_parent in zip(train_pipeline.parents, test_pipeline.parents)
+    )
+    return is_equivalent
+
+
+def _is_same_node(node_a: PipelineNode | nodes.NodeNG, node_b: PipelineNode | nodes.NodeNG) -> bool:
+    """Weak comparison of being the same node based on the location the node represents."""
+    if isinstance(node_a, PipelineNode):
+        node_a = node_a.ast_node
+    if isinstance(node_b, PipelineNode):
+        node_b = node_b.ast_node
+    is_same = (
+        node_a.lineno == node_b.lineno
+        and node_a.end_lineno == node_b.end_lineno
+        and node_a.col_offset == node_b.col_offset
+        and node_a.end_col_offset == node_b.end_col_offset
+    )
+    return is_same
+
+
+def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipeline) -> bool:
+    # We compare file paths, assuming that loading different
+    # files is equivalent to separate, randomf splits.
+    train_file = _get_function_with_name(train_pipeline, func_name="read_csv")
+    test_file = _get_function_with_name(test_pipeline, func_name="read_csv")
+    if len(train_file) > 1 or len(test_file) > 1:
+        raise DilleNotImplementedError("No support for multiple read_csv calls")
+    if len(train_file) == 0 or len(test_file) == 0:
+        return False
+    train_file_kwargs = extract_call_arguments_from_call(train_file[0].ast_node, context.data_tracer)
+    test_file_kwargs = extract_call_arguments_from_call(test_file[0].ast_node, context.data_tracer)
+    test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
+    train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
+    are_same = test_file_path == train_file_path
+    return are_same

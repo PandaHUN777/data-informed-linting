@@ -6,11 +6,9 @@ from dille.util.serialization.pandas_and_numpy_type_encoder import PandasAndNump
 
 
 class PrecomputeReadWriter:
-    def read(self, path: str | Path) -> dict:
-        ...
+    def read(self, path: str | Path) -> dict: ...
 
-    def write(self, path: str | Path, data: dict):
-        ...
+    def write(self, path: str | Path, data: dict): ...
 
 
 class JsonPrecomputeReadWriter(PrecomputeReadWriter):
@@ -40,11 +38,10 @@ def get_read_writer(read_write_type: str) -> "PrecomputeReadWriter":
     """
     Factory method to get the correct `PrecomputeReadWriter` object
     """
-    match(read_write_type):
+    match (read_write_type):
         case "json":
             return JsonPrecomputeReadWriter()
         case "parquet":
             return ParquetPrecomputeReadWriter()
         case _:
-            raise ValueError(
-                f"Received unsupported read_writer_type {read_write_type}")
+            raise ValueError(f"Received unsupported read_writer_type {read_write_type}")

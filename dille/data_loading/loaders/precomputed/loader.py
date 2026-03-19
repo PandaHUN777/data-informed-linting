@@ -22,18 +22,12 @@ class PrecomputedLoader:
     prioritize the content of the global files.
     """
 
-    def __init__(
-            self,
-            file_type: str,
-            precomputed_properties_path: Path,
-            precomputed_properties_file_format: str
-    ):
+    def __init__(self, file_type: str, precomputed_properties_path: Path, precomputed_properties_file_format: str):
         self._loader = get_read_writer(file_type)
         self._precomputed_properties_path = precomputed_properties_path
         self._precomputed_properties_file_format = precomputed_properties_file_format
         if "{file_name}" not in self._precomputed_properties_file_format:
-            raise KeyError(
-                "precomputed_properties_file_format must contain '{file_name}'")
+            raise KeyError("precomputed_properties_file_format must contain '{file_name}'")
         self._try_load_from_global()
         if self._loaded_props is None:
             self._loaded_props = dict()
@@ -45,8 +39,7 @@ class PrecomputedLoader:
             self._try_load_from_local(filepath)
 
         if filepath not in self._loaded_props:
-            raise DilleException(
-                f"Could not find precomputed properties for {filepath}")
+            raise DilleException(f"Could not find precomputed properties for {filepath}")
 
         resolver = partial(self._get_property, filepath=filepath)
         return resolver
@@ -64,8 +57,7 @@ class PrecomputedLoader:
         try:
             prop = props[comp_key]
         except KeyError:
-            raise DilleException(
-                f"Could not find precomputed properties for {filepath} {comp_key}")
+            raise DilleException(f"Could not find precomputed properties for {filepath} {comp_key}")
         proxied_prop = to_proxy_if_proxiable(prop)
         return proxied_prop
 
@@ -78,18 +70,15 @@ class PrecomputedLoader:
                 f"Global precomputed properties file does not exist: {self._precomputed_properties_path}"
             )
         data = self._loader.read(self._precomputed_properties_path)
-        data = {key: CompoundDictionary(initial_dict=sub_dict)
-                for key, sub_dict in data.items()}
+        data = {key: CompoundDictionary(initial_dict=sub_dict) for key, sub_dict in data.items()}
         self._loaded_props = data
 
     def _try_load_from_local(self, dataset_path: str):
         dataset_path_ = Path(dataset_path)
-        precomputed_name = self._precomputed_properties_file_format.format(
-            file_name=dataset_path_.name)
+        precomputed_name = self._precomputed_properties_file_format.format(file_name=dataset_path_.name)
         local_prec_path = dataset_path_.with_name(precomputed_name)
         if not os.path.exists(local_prec_path):
-            raise DilleException(
-                f"Local precomputed properties file does not exist: {local_prec_path}")
+            raise DilleException(f"Local precomputed properties file does not exist: {local_prec_path}")
         data = self._loader.read(local_prec_path)
         data = CompoundDictionary(initial_dict=data)
         self._loaded_props[dataset_path] = data

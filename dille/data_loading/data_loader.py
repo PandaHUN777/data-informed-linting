@@ -21,7 +21,7 @@ def get_loader_from_config(
             loader = PrecomputedLoader(
                 config.precompute_loader_type,
                 config.global_precomputed_input_file_path,
-                config.local_precomputed_properties_file_name_format
+                config.local_precomputed_properties_file_name_format,
             )
             return loader.load_dataset_properties
         case "complete_dataset":
