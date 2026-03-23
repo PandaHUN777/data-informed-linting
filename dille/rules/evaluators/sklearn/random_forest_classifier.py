@@ -53,19 +53,21 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
 
 
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
+    max_fraction_of_rows = context.rule.get_variable("max_fraction_of_rows")
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_samples = hyperparams.get_const("max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
-    labels = context.kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count")
-    if isinstance(max_samples, float):
-        max_samples = max_samples * row_count
-    max_fraction_of_rows = context.rule.get_variable("max_fraction_of_rows")
-    max_row_count = max_fraction_of_rows * row_count
-    reasonably_small = max_samples < max_row_count
+    elif isinstance(max_samples, int):
+        labels = context.kwargs.get("y")
+        if not isinstance(labels, nodes.NodeNG):
+            raise ValueError("labels must be astroid.nodes.NodeNG")
+        row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+        if not isinstance(row_count, float | int):
+            raise ValueError("row_count must be a float or integer.")
+        row_count = int(row_count)
+        max_samples = max_samples / row_count
+    reasonably_small = max_samples < max_fraction_of_rows
     return reasonably_small
 
 
