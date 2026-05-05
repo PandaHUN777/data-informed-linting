@@ -70,10 +70,16 @@ This project uses [Poetry](https://python-poetry.org/) for dependency management
     poetry run pytest
     ```
 
+## Troubleshooting
+
+### Tests etc. are not working in vscode
+
+When, e.g., the tests fail to load in the vscode "Testing" panel, this might be because vscode uses the global Python installation rather than the virtual environment.
+In this case, run `Ctrl+Shift+P` (to open the vscode's command panel), and type `Python: Select Interpreter`, where you should select the Python interpreter in the `.venv` folder.
+
 ## License
 
 This project is licensed under the MIT License.
-
 
 ## Related pubications
 
