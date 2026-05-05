@@ -73,6 +73,8 @@ def no_class_imbalance_without_mitigation(context: RuleEvaluationContext) -> boo
         # TODO: This does not generalize to multiclass issues.
         ratio = observed[0] / observed[1]
         if ratio < 1:
+            # This flips the majority and minority classes, as we don't
+            # know whether the first or the second entry is either.
             ratio = 1 / ratio
         max_imbalance_ratio = context.rule.get_variable("max_imbalance_ratio")
         has_significant_difference = ratio >= max_imbalance_ratio
@@ -372,3 +374,20 @@ def stub(_: RuleEvaluationContext) -> bool:
         "Invalid rule evaluation. You're running the empty stub."
         "Are you sure you do not want to use `not_implemented_yet` instead?"
     )
+
+
+def is_not_a_constant(context: RuleEvaluationContext) -> bool:
+    """
+    This is a helper method that returns true when te specified target
+    parameter cannot be resolved to a constant.
+    """
+    target_parameter = context.rule.get_variable("target_parameter")
+    try:
+        const = context.kwargs.get_const(target_parameter)
+    except Exception as ex:
+        # We silently fail here, as the range of inputs we can get here is endless.
+        # We'll just assume that anything that cannot be resolved is not constant.
+        logger.error(("Tried and failed to resolve constant", context, ex))
+        return True
+    is_const = const is not None
+    return is_const

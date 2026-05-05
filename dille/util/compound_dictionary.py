@@ -60,7 +60,7 @@ class CompoundDictionary:
                 if isinstance(current, dict) and part in current:
                     current = current[part]
                 else:
-                    raise KeyError(key)
+                    raise KeyError(f"Could not find entry for key '{key}'")
             return current
         else:
             return self._data[key]

@@ -34,38 +34,40 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     input_data = context.kwargs.get("X")
     if not isinstance(input_data, nodes.NodeNG):
         raise ValueError("input_data must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    column_count = context.property_helper.get_properties(node=input_data, properties="column_count", column_name=None)
+    column_count = context.property_helper.get_properties(node=input_data, properties="column_count")
     max_features = _map_max_features_to_number(max_features, column_count)
-    if max_features <= 4:
+    minimum_number_of_features = context.rule.get_variable("minimum_number_of_features")
+    if max_features <= minimum_number_of_features:
         # This range captures where sqrt(max_features) >= 0.5 * max_features.
         # I don't have real evidence why we should do this, but it solves a lot of false flags
         # with narrow data frames and default hyperparameters.
         return True
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.5
-    reasonably_small = max_features < SOME_THRESHOLD * column_count
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 500
-    no_wide_data = column_count < SOME_THRESHOLD
+    max_fraction_of_features = context.rule.get_variable("max_fraction_of_features")
+    reasonably_small = max_features < max_fraction_of_features * column_count
+    wide_data_threshold = context.rule.get_variable("wide_data_threshold")
+    # If the data is wide, you risk losing information when you limit the number of random features,
+    # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
+    # avoid correlation.
+    no_wide_data = column_count < wide_data_threshold
     return reasonably_small and no_wide_data
 
 
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
+    max_fraction_of_rows = context.rule.get_variable("max_fraction_of_rows")
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_samples = hyperparams.get_const("max_samples")
     if max_samples is None:
-        max_samples = 1.0
-    labels = context.kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
-    if isinstance(max_samples, float):
-        max_samples = max_samples * row_count
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.8
-    reasonably_small = max_samples < SOME_THRESHOLD * row_count
+        max_samples = 1.0  # i.e., the maximum ratio.
+    elif isinstance(max_samples, int):
+        labels = context.kwargs.get("y")
+        if not isinstance(labels, nodes.NodeNG):
+            raise ValueError("labels must be astroid.nodes.NodeNG")
+        row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+        if not isinstance(row_count, float | int):
+            raise ValueError("row_count must be a float or integer.")
+        row_count = int(row_count)
+        max_samples = max_samples / row_count
+    reasonably_small = max_samples < max_fraction_of_rows
     return reasonably_small
 
 
@@ -76,11 +78,10 @@ def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
     nunique, row_count = context.property_helper.get_properties(
         node=labels, properties=["nunique", "row_count"], column_name=None
     )
-    # These thresholds are based on the sklearn implementation.
-    MINIMUM_ROWS_THRESHOLD = 20
-    UNIQUENESS_THRESHOLD = 0.5
+    minimum_rows_threshold = context.rule.get_variable("minimum_rows_threshold")
+    uniqueness_threshold = context.rule.get_variable("uniqueness_threshold")
     uniqueness = nunique / row_count
-    low_enough = row_count <= MINIMUM_ROWS_THRESHOLD or uniqueness < UNIQUENESS_THRESHOLD
+    low_enough = row_count <= minimum_rows_threshold or uniqueness < uniqueness_threshold
     return low_enough
 
 
@@ -88,10 +89,9 @@ def active_tree_size_management(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count", column_name=None)
-    SOME_THRESHOLD = 100_000
-    if row_count < SOME_THRESHOLD:
+    row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+    minimum_row_count = context.rule.get_variable("minimum_row_count")
+    if row_count < minimum_row_count:
         return True
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     # These were taken from sklearn docs.
@@ -104,42 +104,37 @@ def proportional_feature_count(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    # TODO: column_name=None is redundant.
-    column_count = context.property_helper.get_properties(node=labels, properties="column_count", column_name=None)
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 500
-    if column_count < SOME_THRESHOLD:
+    column_count = context.property_helper.get_properties(node=labels, properties="column_count")
+    min_column_count = context.rule.get_variable("min_column_count")
+    if column_count < min_column_count:
         return True
     hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_features = hyperparams.get_const("max_features")
     max_features = _map_max_features_to_number(max_features, column_count)
     mf_ratio = max_features / column_count
-    # NOTE: I've got no real evidence for these thresholds.
-    SOME_LB = 0.5
-    SOME_UB = 0.7
-    high_enough = SOME_LB <= mf_ratio and mf_ratio <= SOME_UB
+    min_prop_ratio = context.rule.get_variable("min_prop_ratio")
+    max_prop_ratio = context.rule.get_variable("max_prop_ratio")
+    high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
     return high_enough
 
 
 def low_feature_correlation(context: RuleEvaluationContext) -> bool:
     data = context.kwargs.get("X")
     corr_matrix = dict()
-    # TODO: column_name= None is redundant
-    columns = context.property_helper.get_properties(node=data, properties="columns", column_name=None)
+    columns = context.property_helper.get_properties(node=data, properties="columns")
     for feature in columns:
         corr = context.property_helper.get_properties(node=data, properties="spearman", column_name=feature)
         corr_matrix[feature] = corr
-    # NOTE: I've got no real evidence for this threshold.
-    SOME_THRESHOLD = 0.8
+    max_correlation_threshold = context.rule.get_variable("max_correlation_threshold")
     low_enough_pairwise = all(
-        corr_matrix[col_a][col_b] < SOME_THRESHOLD for col_a, col_b in itertools.combinations(columns, 2)
+        corr_matrix[col_a][col_b] < max_correlation_threshold for col_a, col_b in itertools.combinations(columns, 2)
     )
     return low_enough_pairwise
     # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.
     # if not low_enough_pairwise:
     #     return low_enough_pairwise
     # vif_data = context.property_helper.get_property_unsafe(x, 'vif', None)
-    # # NOTE: I've got no real evidence for these thresholds.
+    # # NOTE: I've got no empirical evidence for these thresholds.
     # SOME_THRESHOLD = 5
     # low_enough_vif = all(vif_data['VIF'] < SOME_THRESHOLD)
     # return low_enough_vif
@@ -161,7 +156,7 @@ class PipelineConsistencyEvaluator:
         # Initial population; tuple = (train_node, test_node)
         self._work_queue: List[Tuple[PipelineNode, PipelineNode]] = list()
 
-        self._command_helper = CommandHelper(
+        self._evaluate_pipeline = CommandHelper(
             self, self._COMMAND_PREFIX, command_resolver=self._get_command_key_from_pipeline_node
         )
 
@@ -210,8 +205,14 @@ class PipelineConsistencyEvaluator:
         # We extract the train and test pipelines pipelines.
         # Note that this pipeline does not include the random forest model and the fit call.
         # We're querying its input data; i.e., up until and including the penultimate step.
-        train_pipeline = pe.extract_for(xtrain)
-        test_pipeline = pe.extract_for(xtest)
+        try:
+            train_pipeline = pe.extract_for(xtrain)
+        except Exception as ex:
+            raise DilleException(f"Failed constructing pipeline for {xtrain}", ex)
+        try:
+            test_pipeline = pe.extract_for(xtest)
+        except Exception as ex:
+            raise DilleException(f"Failed constructing pipeline for {xtest}", ex)
 
         if train_pipeline is None or test_pipeline is None:
             raise DilleException("Could not extract train/test pipelines.")
@@ -270,7 +271,7 @@ class PipelineConsistencyEvaluator:
         # We can choose train_step, as we know their ast_nodes are the same type. This is the only
         # thing that matters when resolving the command.
 
-        result = self._command_helper.call(command=train_step, train_step=train_step, test_step=test_step)
+        result = self._evaluate_pipeline(command=train_step, train_step=train_step, test_step=test_step)
 
         return result
 
@@ -303,6 +304,10 @@ class PipelineConsistencyEvaluator:
         fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(
             fit_call, self._context.data_tracer, set_defaults=False
         )
+        if not fit_kwargs.has("X"):
+            raise DilleNotImplementedError("No support for transforms with data argument names other than 'X'")
+        # TODO: It's not the standard that this argument is called `X`. Some libraries use another
+        # argument name; e.g., `TfidfVectorizer.fit`
         fit_dataset: nodes.Name = fit_kwargs.get("X")  # type: ignore
         train_dataset = train_step.get_parent_from_keyword("X")
         if fit_dataset.name != train_dataset.ast_node.name:  # type: ignore
@@ -380,61 +385,108 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     train_pipeline = train_pipeline.as_mapping()
     test_pipeline = test_pipeline.as_mapping()
 
-    train_split = [
-        node
-        for node in train_pipeline.values()
-        # type: ignore
-        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == "train_test_split"
-    ]
-    test_split = [
-        node
-        for node in test_pipeline.values()
-        # type: ignore
-        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == "train_test_split"
-    ]
+    if len(train_pipeline) == 0 or len(test_pipeline) == 0:
+        raise DilleException("There is no pipeline.")
 
-    if len(train_split) == 0 or len(test_split) == 0:
+    train_split = _get_function_with_name(train_pipeline, func_name="train_test_split")
+    test_split = _get_function_with_name(test_pipeline, func_name="train_test_split")
+    has_no_train_test_split = len(train_split) == 0 or len(test_split) == 0
+
+    different_files = False
+    if has_no_train_test_split:
+        has_same_csv_path = _has_same_csv_path(context, train_pipeline, test_pipeline)
+        different_files = not has_same_csv_path
+
+    if has_no_train_test_split and not different_files:
         return False
 
     # What does it mean when they have multiple splits in a single pipeline? Does this happen.
     if len(train_split) > 1 or len(test_split) > 1:
         logger.info("Found an instance with multiple train_test splits in the pipeline.")
 
-    def _is_same_node(node_a: PipelineNode, node_b: PipelineNode) -> bool:
-        return (
-            node_a.ast_node.lineno == node_b.ast_node.lineno
-            and node_a.ast_node.end_lineno == node_b.ast_node.end_lineno
-            and node_a.ast_node.col_offset == node_b.ast_node.col_offset
-            and node_a.ast_node.end_col_offset == node_b.ast_node.end_col_offset
-        )
-
     shared_train_test_split = [
         (trs, tes) for trs, tes in itertools.product(train_split, test_split) if _is_same_node(trs, tes)
     ]
-    if len(shared_train_test_split) == 0:
-        return False
+
+    # If they have different splits, they could still yield the
+    # same results if their seeds are the same.
+    if len(shared_train_test_split) == 0 and not has_no_train_test_split:
+        train_kwargs = extract_call_arguments_from_call(train_split[0].ast_node, context.data_tracer)
+        test_kwargs = extract_call_arguments_from_call(test_split[0].ast_node, context.data_tracer)
+        train_seed = train_kwargs.get_const("random_state")
+        test_seed = test_kwargs.get_const("random_state")
+        if train_seed != test_seed:
+            return False
+        # When the seeds are te same, the input pipeline pairs need to be equivalent.
+        # TODO: It would be the preferred way to use `get_parent_from_keyword`; however,
+        # it currently doesn't return an array of elements properly
+        train_pipelines = train_kwargs.get("arrays")
+        test_pipelines = test_kwargs.get("arrays")
+        train_pipeline = next(ele for ele in train_split[0].parents if _is_same_node(ele, train_pipeline))
+        test_pipeline = next(ele for ele in test_split[0].parents if _is_same_node(ele, test_pipeline))
+        weakly_equivalent = _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines)
+        if not weakly_equivalent:
+            return False
 
     if len(shared_train_test_split) > 1:
-        raise DilleNotImplementedError("No support for multiple shared train test splits.")
-
-    shared_split = shared_train_test_split[0]
-
-    children = list()
-    # TODO: I do this weird merge of the shared splits because of a caching bug in the PipelineExtracter
-    children.extend(shared_split[0].children)  # type: ignore
-    children.extend(shared_split[1].children)  # type: ignore
-
-    # type: ignore
-    assigned_names = shared_split[0].ast_node.parent.targets[0].elts
-
-    picked_names = set()
-    for child in children:
-        name = child.ast_node.name
-        for ass_name in assigned_names:
-            ass_name = ass_name.name
-            if name == ass_name:
-                if ass_name in picked_names:
-                    return False
-                picked_names.add(ass_name)
+        raise DilleNotImplementedError("No support for multiple train test split calls.")
 
     return True
+
+
+def _get_function_with_name(train_pipeline: Mapping, func_name: str) -> List[PipelineCallNode]:
+    func_with_name = [
+        node
+        for node in train_pipeline.values()
+        # type: ignore
+        if isinstance(node.ast_node, nodes.Call) and node.ast_node.func.attrname == func_name
+    ]
+    return func_with_name
+
+
+def _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines) -> bool:
+    are_equivalent = all(
+        _is_weakly_equivalent_pipeline(train_pipeline, test_pipeline)
+        for train_pipeline, test_pipeline in zip(train_pipelines, test_pipelines)
+    )
+    return are_equivalent
+
+
+def _is_weakly_equivalent_pipeline(train_pipeline, test_pipeline) -> bool:
+    is_equivalent = all(
+        _is_same_node(train_parent, test_parent)
+        for train_parent, test_parent in zip(train_pipeline.parents, test_pipeline.parents)
+    )
+    return is_equivalent
+
+
+def _is_same_node(node_a: PipelineNode | nodes.NodeNG, node_b: PipelineNode | nodes.NodeNG) -> bool:
+    """Weak comparison of being the same node based on the location the node represents."""
+    if isinstance(node_a, PipelineNode):
+        node_a = node_a.ast_node
+    if isinstance(node_b, PipelineNode):
+        node_b = node_b.ast_node
+    is_same = (
+        node_a.lineno == node_b.lineno
+        and node_a.end_lineno == node_b.end_lineno
+        and node_a.col_offset == node_b.col_offset
+        and node_a.end_col_offset == node_b.end_col_offset
+    )
+    return is_same
+
+
+def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipeline) -> bool:
+    # We compare file paths, assuming that loading different
+    # files is equivalent to separate, randomf splits.
+    train_file = _get_function_with_name(train_pipeline, func_name="read_csv")
+    test_file = _get_function_with_name(test_pipeline, func_name="read_csv")
+    if len(train_file) > 1 or len(test_file) > 1:
+        raise DilleNotImplementedError("No support for multiple read_csv calls")
+    if len(train_file) == 0 or len(test_file) == 0:
+        return False
+    train_file_kwargs = extract_call_arguments_from_call(train_file[0].ast_node, context.data_tracer)
+    test_file_kwargs = extract_call_arguments_from_call(test_file[0].ast_node, context.data_tracer)
+    test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
+    train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
+    are_same = test_file_path == train_file_path
+    return are_same

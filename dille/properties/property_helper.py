@@ -65,8 +65,8 @@ class PropertyHelper:
         self._data_tracer = data_tracer
         self._call_tracer = call_tracer
         self._guarantee_calculator = guarantee_calculator
-        self._property_calculator = AstroidCommandHelper(self, command_prefix="_calculate_property_for_astroid_")
-        self._property_resolver = AstroidCommandHelper(self, command_prefix="_resolve_property_for_astroid_")
+        self._calculate_property_for = AstroidCommandHelper(self, command_prefix="_calculate_property_for_")
+        self._resolve_property_for = AstroidCommandHelper(self, command_prefix="_resolve_property_for_")
         self._config = config
 
     def get_properties(
@@ -90,7 +90,7 @@ class PropertyHelper:
             """Helper method to standardize the try-except template."""
             try:
                 # TODO: Merge this with `PropertyHelper._resolve_property`; it's duplicate code.
-                columns = self._property_resolver.call(node, context=context)
+                columns = self._resolve_property_for(node, context=context)
             except (NoSuchPropertyException, DilleNotImplementedError) as ex:
                 if suppress_exception:
                     logger.error(("Property calculation raised an exception", context, node, ex))
@@ -139,12 +139,12 @@ class PropertyHelper:
         triggers the calculation process if there is no cached entry.
         """
         try:
-            prop = self._property_resolver.call(node, context=context)
+            prop = self._resolve_property_for(node, context=context)
         except Exception as ex:
             raise CalculatePropertyException("Resolve property raised an exception", node, context, ex)
         return prop
 
-    def _resolve_property_for_astroid_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
+    def _resolve_property_for_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
         # Gets the trace
         trace = self._data_tracer.get_trace(name_node)
         if trace is None:
@@ -168,7 +168,7 @@ class PropertyHelper:
             properties[prop_key] = prop
         return prop
 
-    def _resolve_property_for_astroid_subscript(
+    def _resolve_property_for_subscript(
         self, subscript_node: nodes.Subscript, context: CalculatePropertyContext
     ) -> Any:
         if not isinstance(subscript_node.slice, (nodes.Const, nodes.List)):
@@ -241,10 +241,10 @@ class PropertyHelper:
 
         # Finds source call
         inner_context = CalculatePropertyContext.from_context(context, node_idx=node_idx)
-        prop = self._property_calculator.call(assign_node.value, context=inner_context)
+        prop = self._calculate_property_for(assign_node.value, context=inner_context)
         return prop
 
-    def _calculate_property_for_astroid_call(self, call_node: nodes.Call, context: CalculatePropertyContext) -> Any:
+    def _calculate_property_for_call(self, call_node: nodes.Call, context: CalculatePropertyContext) -> Any:
         request = GuaranteeRequest(
             call_node=call_node,
             property_helper=self,
@@ -256,7 +256,7 @@ class PropertyHelper:
         prop = self._guarantee_calculator.calculate(request)
         return prop
 
-    def _calculate_property_for_astroid_subscript(
+    def _calculate_property_for_subscript(
         self, subscript_node: nodes.Subscript, context: CalculatePropertyContext
     ) -> Any:
         if not isinstance(subscript_node.slice, (nodes.Const, nodes.List)):
@@ -307,7 +307,7 @@ class PropertyHelper:
         prop = self._resolve_property(subscript_node, inner_context)
         return prop
 
-    def _calculate_property_for_astroid_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
+    def _calculate_property_for_name(self, name_node: nodes.Name, context: CalculatePropertyContext) -> Any:
         # This happens with statements like `var_a = var_b`
         # We essentially just forward the request, but use the other name.
         new_context = CalculatePropertyContext.from_context(context=context)

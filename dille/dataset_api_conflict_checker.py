@@ -16,7 +16,7 @@ from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.data_loading.loaders.precomputed import PrecomputeWriter
+from dille.data_loading.loaders.precomputed.writer import PrecomputeWriter
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
@@ -109,6 +109,7 @@ class DatasetApiConflictChecker(BaseChecker):
         logger.info("Writing precomputed properties to file(s)")
         try:
             writer = PrecomputeWriter(
+                self._config.precompute_writer_type,
                 self._data_tracer,
                 self._config.global_precomputed_output_file_path,
                 self._config.local_precomputed_properties_file_name_format,

@@ -68,6 +68,7 @@ def _get_shadow_dataset(context: GuaranteeCalculationContext):
 
 
 def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> Any:
+    logger.info(f'Attempting to calculate property "{context.property_name}" with shadow')
     # Grab the property from the stored file.
     shadow_dataset = _get_shadow_dataset(context)
     if context.config.data_backend == "precomputed":
@@ -75,6 +76,7 @@ def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> An
     else:
         raw_prop = _load_from_real_dataframe(context, shadow_dataset)
     prop = _wrap_up_object(raw_prop)
+    logger.info(f'Successfully calculated property "{context.property_name}" with shadow')
     return prop
 
 

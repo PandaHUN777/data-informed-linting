@@ -15,7 +15,7 @@ from tests.util.checker_test_case_with_args import CheckerTestCaseWithArgs
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 
 GLOBAL_PRECOMPUTE_FILE_PATH = (
-    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath("precomputed").joinpath("precomputed_properties.json")
+    Path(DEFAULT_GENERATED_DATASET_DIRECTORY).joinpath("precomputed").joinpath("precomputed_properties.parquet")
 )
 
 NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")

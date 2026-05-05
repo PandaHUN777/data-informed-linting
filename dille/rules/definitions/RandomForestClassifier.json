@@ -64,7 +64,7 @@
                         {
                             "rule_name": "Invalid min samples split hyperparameter",
                             "importance": "Critical",
-                            "description": "`min_samples_split` must be greater than 0.",
+                            "description": "`min_samples_split` must be an integer greater than 0 or a float in the range [0,1].",
                             "evaluator_function": "dille.rules.evaluators.basics.stub",
                             "source": "scikit-learn",
                             "variables": {
@@ -109,18 +109,33 @@
                         {
                             "rule_name": "Invalid max features hyperparameter",
                             "importance": "Critical",
-                            "description": "`max_features` must be in [sqrt, log2] be None, or some number.",
-                            "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                            "description": "`max_features` must be in [sqrt, log2] be None, or some positive number.",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
                             "source": "scikit-learn",
                             "variables": {
-                                "expected_hyperparameters": {
-                                    "max_features": [
-                                        "sqrt",
-                                        "log2",
-                                        null
-                                    ]
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "max_features": [
+                                                "sqrt",
+                                                "log2",
+                                                null
+                                            ]
+                                        }
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "max_features"
+                                    }
                                 }
-                            }
+                            ]
                         },
                         {
                             "rule_name": "Invalid max leaf nodes hyperparameter",
@@ -136,13 +151,17 @@
                                     "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
                                     "variables": {
                                         "threshold": 0,
-                                        "parameter": "min_samples_split"
+                                        "parameter": "max_leaf_nodes"
                                     }
                                 },
                                 {
-                                    "evaluator_function": "dille.rules.evaluators.basics.always_passes",
-                                    "with_call_parameter": {
-                                        "min_samples_split": true
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "max_leaf_nodes": [
+                                                null
+                                            ]
+                                        }
                                     }
                                 }
                             ]
@@ -190,18 +209,32 @@
                             "rule_name": "Invalid class weight hyperparameter",
                             "importance": "Critical",
                             "description": "`class_weight` must be in [balanced, balanced_subsample, None].",
-                            "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
                             "source": "scikit-learn",
                             "variables": {
-                                "__comment": "This can also a dict (weights per class) or a list of dicts (multiclass/label)",
-                                "expected_hyperparameters": {
-                                    "class_weight": [
-                                        "balanced",
-                                        "balanced_subsample",
-                                        null
-                                    ]
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "class_weight": [
+                                                "balanced",
+                                                "balanced_subsample",
+                                                null
+                                            ]
+                                        }
+                                    }
+                                },
+                                {
+                                    "__comment": "This is a VERY rought approximation of it being a dict (weights per class) or a list of dicts (multiclass/label); however, you can check that with regular type checkers as well, so we omit it here.",
+                                    "evaluator_function": "dille.rules.evaluators.basics.is_not_a_constant",
+                                    "variables": {
+                                        "target_parameter": "class_weight"
+                                    }
                                 }
-                            }
+                            ]
                         },
                         {
                             "rule_name": "Invalid ccp alpha hyperparameter",
@@ -224,6 +257,7 @@
                             "variables": {
                                 "operator": "or"
                             },
+                            "__comment": "This without_call_parameter clause covers when its value is null, which is also valid.",
                             "without_call_parameter": {
                                 "max_samples": null
                             },
@@ -231,7 +265,6 @@
                                 {
                                     "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
                                     "variables": {
-                                        "__comment": "this can also be a float in [0, 1]",
                                         "threshold": 0,
                                         "parameter": "max_samples"
                                     }
@@ -322,7 +355,7 @@
                         {
                             "rule_name": "No large n estimators",
                             "importance": "Medium",
-                            "description": "The total number of trained subtrees should not be high as more trees yield diminishing returns, converging asymptotically.",
+                            "description": "The total number of trained subtrees should not be high as more trees yield diminishing returns, converging asymptotically. Most information is learned in the first 100 trees, with very limited information gain after, e.g., 1000.",
                             "source": "P. Probst. 2019. Hyperparameters and turning strategies for random forest.",
                             "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_less_than",
                             "variables": {
@@ -350,11 +383,16 @@
                             "importance": "High",
                             "source": "scikit-learn (#16399, #26335)",
                             "description": "If the number of unique elements in the predictor variables y is larger than 50%, this can cause very high memory usage.",
-                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_high_uniqueness"
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_high_uniqueness",
+                            "__comment": "These thresholds are based on the sklearn implementation.",
+                            "variables": {
+                                "minimum_rows_threshold": 20,
+                                "uniqueness_threshold": 0.5
+                            }
                         },
                         {
                             "importance": "High",
-                            "__comment": "I named this 2 as we have another rule with the same name somewhere else; TODO: Fix that issue.",
+                            "__comment": "I named this number 2 as we have another (depricated) rule with the same name. TODO: Fix that issue.",
                             "rule_name": "Target classes must be balanced 2",
                             "evaluator_function": "dille.rules.evaluators.basics.no_class_imbalance",
                             "description": "The predicted variable must have balanced classes as class imbalance has a negative impact on prediction performance on the minority class. Class imbalance can be managed by assigning weights to the data points or by resampling.",
@@ -372,16 +410,26 @@
                             "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_large_max_features",
                             "with_constructor_parameter": {
                                 "bootstrap": true
+                            },
+                            "__comment": "NOTE: I've got no empirical evidence for this threshold.",
+                            "variables":{
+                                "minimum_number_of_features": 4,
+                                "max_fraction_of_features": 0.5,
+                                "wide_data_threshold": 500
                             }
                         },
                         {
                             "rule_name": "No large max samples",
                             "importance": "Medium",
-                            "description": "The sample size for bootstraps should not be high in comparison with the total dataset size used to train the model, as this causes correlation between subtrees.",
+                            "description": "You should reduce the max_samples hyperparameter. The sample size for bootstraps should not be high in comparison with the total dataset size used to train the model. This causes correlation between subtrees, increasing your model's bias.",
                             "source": "P. Probst. 2019. Hyperparameters and turning strategies for random forest.",
                             "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_large_max_samples",
                             "with_constructor_parameter": {
                                 "bootstrap": true
+                            },
+                            "__comment": "NOTE: I've got no empirical evidence for this threshold.",
+                            "variables": {
+                                "max_fraction_of_rows": 0.8
                             }
                         }
                     ]
@@ -442,14 +490,23 @@
                                 "max_leaf_nodes",
                                 "max_depth",
                                 "min_samples_leaf"
-                            ]
+                            ],
+                            "variables": {
+                                "minimum_row_count": 100000
+                            }
                         },
                         {
                             "rule_name": "Proportional feature count",
                             "importance": "High",
                             "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.proportional_feature_count",
                             "description": "Datasets with a high number of features generally benefit from an increased number of randomly selected features that are used to train subtrees.",
-                            "source": "P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest."
+                            "source": "P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.",
+                            "__comment": "NOTE: I've got no empirical evidence for these thresholds.",
+                            "variables": {
+                                "min_column_count": 500,
+                                "min_prop_ratio": 0.5,
+                                "max_prop_ratio": 0.7
+                            }
                         },
                         {
                             "__comment": "Note that this rule was also implemented for the pertubation importance call.",
@@ -457,7 +514,11 @@
                             "importance": "High",
                             "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.low_feature_correlation",
                             "description": "The importance metric is known to be unreliable when features are correlated with each other.",
-                            "source": "Nicodemus et al. 2010. The behaviour of random forest permutation-based variable importance measures under predictor correlation."
+                            "source": "Nicodemus et al. 2010. The behaviour of random forest permutation-based variable importance measures under predictor correlation.",
+                            "__comment2": "I've got no real evidence for this threshold.",
+                            "variables": {
+                                "max_correlation_threshold": 0.8
+                            }
                         }
                     ]
                 }

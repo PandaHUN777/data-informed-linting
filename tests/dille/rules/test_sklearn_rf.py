@@ -65,9 +65,23 @@ class TestSklearnRandomForest(pylint.testutils.CheckerTestCase):
         expected_msg = RegexMessageTest.from_node(msg_id_pattern=NONLEAKY_RULE_ID, node=violating_node)  # type: ignore
         assert_adds_messages(self, expected_msg)
 
-    def test_rf_train_test_split(self):
-        """Message should be added if there is a chain indexing on pandas dataframe."""
+    def test_rf_train_test_split_with_train_data(self):
+        """Tests whether the train-test-split fault is detected when the data is not split."""
 
+        ast = load_data_based_script_as_ast("simple_rf_train_test_split", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk(ast)
+
+        got_msg = self.linter.release_messages()
+
+        # Violation unsplit data.
+        violating_node_2 = ast.body[15].value  # type: ignore
+        expected_msg_3 = RegexMessageTest.from_node(
+            msg_id_pattern=TRAIN_TEST_RULE_ID, node=violating_node_2
+        )  # type: ignore
+        assert_not_adds_messages_from(got_msg, expected_msg_3)
+
+    def test_rf_train_test_split_no_random_split(self):
+        """Tests whether the train-test-split fault is not detected when the data is split."""
         ast = load_data_based_script_as_ast("simple_rf_train_test_split", ["numeric_uniform_dataset", "binary_labels"])
         self.walk(ast)
 
@@ -80,6 +94,16 @@ class TestSklearnRandomForest(pylint.testutils.CheckerTestCase):
         )  # type: ignore
         assert_adds_messages_from(got_msg, expected_msg_1)
 
+    def test_rf_train_test_split_with_random_split(self):
+        """
+        Tests whether the train-test-split fault is not detected when the data is
+        split, and the train data is used to evaluate.
+        """
+        ast = load_data_based_script_as_ast("simple_rf_train_test_split", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk(ast)
+
+        got_msg = self.linter.release_messages()
+
         # Non-violation split data.
         non_violating_node = ast.body[12].value  # type: ignore
         expected_msg_2 = RegexMessageTest.from_node(
@@ -87,9 +111,11 @@ class TestSklearnRandomForest(pylint.testutils.CheckerTestCase):
         )  # type: ignore
         assert_not_adds_messages_from(got_msg, expected_msg_2)
 
-        # Violation unsplit data.
-        violating_node_2 = ast.body[15].value  # type: ignore
-        expected_msg_3 = RegexMessageTest.from_node(
-            msg_id_pattern=TRAIN_TEST_RULE_ID, node=violating_node_2
-        )  # type: ignore
-        assert_adds_messages_from(got_msg, expected_msg_3)
+    def test_multi_split_rf(self):
+        ast = load_data_based_script_as_ast("multi_fit_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk(ast)
+        got_msg = self.linter.release_messages()
+
+        pred_node = ast.body[16]
+        unexpected_msg = RegexMessageTest.from_node(msg_id_pattern=NONLEAKY_RULE_ID, node=pred_node)
+        assert_not_adds_messages_from(got_msg, unexpected_msg)

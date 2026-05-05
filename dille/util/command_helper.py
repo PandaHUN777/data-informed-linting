@@ -47,6 +47,10 @@ class CommandHelper:
         }
         logger.info(f"Loaded {len(self._methods)} methods in {target_class} with matching {self._command_prefix}")
 
+    def __call__(self, command: str | T, **kwargs: Any) -> Any:
+        res = self.call(command=command, **kwargs)
+        return res
+
     def safe_call(self, command: str | T, **kwargs) -> Tuple[bool, Any]:
         """Calls the command if such a command exists, otherwise returns False."""
         try:
