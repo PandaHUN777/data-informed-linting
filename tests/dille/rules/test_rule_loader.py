@@ -121,3 +121,35 @@ class TestRuleLoader:
                 assert kwargs.has(
                     key
                 ), f'Rule {str(rule)} specifies constructor parameter "{key}", which could not be found.'
+
+
+class TestRuleLoaderNoDepricated(TestRuleLoader):
+    """Class which test ChainIndexingPandasChecker."""
+
+    def setup_method(self):
+        default_config = DatasetApiConflictCheckerConfig()
+        reader = JsonDirectoryReader(
+            default_config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
+        )
+        self.rule_reader = RuleLoader(reader, load_depricated=False)
+
+    def test_load_rules(self):
+        super().test_load_rules()
+
+    def test_rule_evaluator_endpoints(self):
+        super().test_load_rules()
+
+    def test_unique_ids(self):
+        super().test_load_rules()
+
+    def test_rule_parameter_constraints(self):
+        super().test_load_rules()
+
+    def test_rule_constructor_parameter_constraints(self):
+        super().test_load_rules()
+
+    def test_no_depricated_loaded(self):
+        rules: Sequence[Rule] = self.rule_reader.load()
+        assert not any(
+            rule.is_depricated for rule in rules
+        ), "A depricated rule was loaded while load_depricated is set to False"

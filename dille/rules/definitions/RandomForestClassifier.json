@@ -1,0 +1,629 @@
+{
+    "__comment": "We currently don't support contracts for multiclass/label predictions.",
+    "concrete_rules": [
+        {
+            "__comment": "These are the basic constructor parameter constraints",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble",
+            "rules": [
+                {
+                    "endpoint": "RandomForestClassifier",
+                    "rules": [
+                        {
+                            "rule_name": "Invalid n estimators hyperparameter",
+                            "importance": "Critical",
+                            "description": "`n_estimators` must be greater than 0.",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "threshold": 0,
+                                "parameter": "n_estimators"
+                            }
+                        },
+                        {
+                            "rule_name": "Invalid criterion hyperparameter",
+                            "importance": "Critical",
+                            "description": "`criterion` must be in [gini, entropy, log_loss].",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "expected_hyperparameters": {
+                                    "criterion": [
+                                        "gini",
+                                        "entropy",
+                                        "log_loss"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "rule_name": "Invalid max depth hyperparameter",
+                            "importance": "Critical",
+                            "description": "`max_depth` must be greater than 0 or None",
+                            "source": "scikit-learn",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "max_depth"
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.basics.always_passes",
+                                    "with_constructor_parameter": {
+                                        "max_depth": null
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid min samples split hyperparameter",
+                            "importance": "Critical",
+                            "description": "`min_samples_split` must be an integer greater than 0 or a float in the range [0,1].",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "min_samples_split"
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_between",
+                                    "variables": {
+                                        "bounds": [
+                                            0,
+                                            1
+                                        ],
+                                        "parameter": "min_samples_split",
+                                        "inclusive": true
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid min weight fraction leaf hyperparameter",
+                            "importance": "Critical",
+                            "description": "`min_weight_fraction_leaf` must be in [0, 1].",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_between",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "bounds": [
+                                    0,
+                                    1
+                                ],
+                                "parameter": "min_weight_fraction_leaf",
+                                "inclusive": true
+                            }
+                        },
+                        {
+                            "rule_name": "Invalid max features hyperparameter",
+                            "importance": "Critical",
+                            "description": "`max_features` must be in [sqrt, log2] be None, or some positive number.",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "max_features": [
+                                                "sqrt",
+                                                "log2",
+                                                null
+                                            ]
+                                        }
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "max_features"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid max leaf nodes hyperparameter",
+                            "importance": "Critical",
+                            "description": "`max_leaf_nodes` must be greater than 0.",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "max_leaf_nodes"
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "max_leaf_nodes": [
+                                                null
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid min impurity decrease hyperparameter",
+                            "importance": "High",
+                            "description": "`min_impurity_decrease` must be greater than or equal to 0.",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "__comment": "TODO: Technically this is not true?",
+                                "threshold": 0,
+                                "parameter": "min_samples_split",
+                                "inclusive": true
+                            }
+                        },
+                        {
+                            "rule_name": "Invalid n jobs hyperparameter",
+                            "importance": "Critical",
+                            "description": "`n_jobs` must be greater than or equal to -1 or None.",
+                            "source": "scikit-learn",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": -1,
+                                        "parameter": "n_jobs",
+                                        "inclusive": true
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.basics.always_passes",
+                                    "with_constructor_parameter": {
+                                        "n_jobs": null
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid class weight hyperparameter",
+                            "importance": "Critical",
+                            "description": "`class_weight` must be in [balanced, balanced_subsample, None].",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.no_hyperparameter_incompatibility",
+                                    "variables": {
+                                        "expected_hyperparameters": {
+                                            "class_weight": [
+                                                "balanced",
+                                                "balanced_subsample",
+                                                null
+                                            ]
+                                        }
+                                    }
+                                },
+                                {
+                                    "__comment": "This is a VERY rought approximation of it being a dict (weights per class) or a list of dicts (multiclass/label); however, you can check that with regular type checkers as well, so we omit it here.",
+                                    "evaluator_function": "dille.rules.evaluators.basics.is_not_a_constant",
+                                    "variables": {
+                                        "target_parameter": "class_weight"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid ccp alpha hyperparameter",
+                            "importance": "Critical",
+                            "description": "`ccp_alpha` must be greater than or equal to 0.",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "threshold": 0,
+                                "parameter": "ccp_alpha",
+                                "inclusive": true
+                            }
+                        },
+                        {
+                            "rule_name": "Invalid max samples hyperparameter",
+                            "importance": "Critical",
+                            "description": "`max_samples` must be greater than or equal to 0.",
+                            "evaluator_function": "dille.rules.evaluators.basics.stub",
+                            "source": "scikit-learn",
+                            "variables": {
+                                "operator": "or"
+                            },
+                            "__comment": "This without_call_parameter clause covers when its value is null, which is also valid.",
+                            "without_call_parameter": {
+                                "max_samples": null
+                            },
+                            "sub_rules": [
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_greater_than",
+                                    "variables": {
+                                        "threshold": 0,
+                                        "parameter": "max_samples"
+                                    }
+                                },
+                                {
+                                    "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_between",
+                                    "variables": {
+                                        "bounds": [
+                                            0,
+                                            1
+                                        ],
+                                        "parameter": "max_samples",
+                                        "inclusive": true
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "rule_name": "Set random state for experiment consistency",
+                            "importance": "Medium",
+                            "description": "It is generally recommended to set the random state to some value to improve the consistency of your experiments.",
+                            "evaluator_function": "dille.rules.evaluators.basics.always_fails",
+                            "source": "scikit-learn",
+                            "without_set_call_parameter": [
+                                "random_state"
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are the constructor parameter dependency constraints",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble",
+            "rules": [
+                {
+                    "endpoint": "RandomForestClassifier",
+                    "rules": [
+                        {
+                            "rule_name": "Set random state when bootstrap is true",
+                            "importance": "Medium",
+                            "description": "When bootstrap is true, it is recommended to set random state to true to ensure the replicability of your experiments.",
+                            "evaluator_function": "dille.rules.evaluators.basics.always_fails",
+                            "with_call_parameter": {
+                                "bootstrap": true
+                            },
+                            "without_set_call_parameter": [
+                                "random_state"
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid max samples hyperparameter dependency",
+                            "importance": "Critical",
+                            "description": "The max_samples hyperparameter can only be set when bootstrap is true.",
+                            "evaluator_function": "dille.rules.evaluators.basics.always_fails",
+                            "source": "scikit-learn",
+                            "with_call_parameter": {
+                                "bootstrap": false
+                            },
+                            "with_set_call_parameter": [
+                                "max_samples"
+                            ]
+                        },
+                        {
+                            "rule_name": "Invalid OOB score hyperparameter dependency",
+                            "importance": "Critical",
+                            "description": "The oob_score hyperparameter can only be set to true when bootstrap is true.",
+                            "evaluator_function": "dille.rules.evaluators.basics.always_fails",
+                            "source": "scikit-learn",
+                            "with_call_parameter": {
+                                "bootstrap": false,
+                                "oob_score": true
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are the more semantic constructor parameter constraints",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble",
+            "rules": [
+                {
+                    "endpoint": "RandomForestClassifier",
+                    "rules": [
+                        {
+                            "rule_name": "No large n estimators",
+                            "importance": "Medium",
+                            "description": "The total number of trained subtrees should not be high as more trees yield diminishing returns, converging asymptotically. Most information is learned in the first 100 trees, with very limited information gain after, e.g., 1000.",
+                            "source": "P. Probst. 2019. Hyperparameters and turning strategies for random forest.",
+                            "evaluator_function": "dille.rules.evaluators.hyperparameters.hyperparameter_must_be_less_than",
+                            "variables": {
+                                "parameter": "n_estimators",
+                                "threshold": 1000
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are contracts that address the predicted target variable in the fit function.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": "fit",
+                    "variables": {
+                        "target": "y"
+                    },
+                    "rules": [
+                        {
+                            "rule_name": "No high uniqueness in predictor variables",
+                            "importance": "High",
+                            "source": "scikit-learn (#16399, #26335)",
+                            "description": "If the number of unique elements in the predictor variables y is larger than 50%, this can cause very high memory usage.",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_high_uniqueness",
+                            "__comment": "These thresholds are based on the sklearn implementation.",
+                            "variables": {
+                                "minimum_rows_threshold": 20,
+                                "uniqueness_threshold": 0.5
+                            }
+                        },
+                        {
+                            "importance": "High",
+                            "__comment": "I named this number 2 as we have another (depricated) rule with the same name. TODO: Fix that issue.",
+                            "rule_name": "Target classes must be balanced 2",
+                            "evaluator_function": "dille.rules.evaluators.basics.no_class_imbalance",
+                            "description": "The predicted variable must have balanced classes as class imbalance has a negative impact on prediction performance on the minority class. Class imbalance can be managed by assigning weights to the data points or by resampling.",
+                            "source": "'Weiss et al. 2010. Mining with Rare Cases', 'Cieslak et al. 2008. Learning Decision Trees for Unbalanced Data', and 'Chen et al. 2004. Using random forest to learn imbalanced data.'",
+                            "variables": {
+                                "max_p_value": 0.05,
+                                "max_imbalance_ratio": 1.65
+                            }
+                        },
+                        {
+                            "rule_name": "No large max features",
+                            "importance": "Medium",
+                            "description": "The number of features that are randomly sampled should not be high in comparison to the total number of features in the dataset used to train the model, as this causes correlation between subtrees.",
+                            "source": "T. Breiman. 2001. Random Forests",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_large_max_features",
+                            "with_constructor_parameter": {
+                                "bootstrap": true
+                            },
+                            "__comment": "NOTE: I've got no empirical evidence for this threshold.",
+                            "variables":{
+                                "minimum_number_of_features": 4,
+                                "max_fraction_of_features": 0.5,
+                                "wide_data_threshold": 500
+                            }
+                        },
+                        {
+                            "rule_name": "No large max samples",
+                            "importance": "Medium",
+                            "description": "You should reduce the max_samples hyperparameter. The sample size for bootstraps should not be high in comparison with the total dataset size used to train the model. This causes correlation between subtrees, increasing your model's bias.",
+                            "source": "P. Probst. 2019. Hyperparameters and turning strategies for random forest.",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.no_large_max_samples",
+                            "with_constructor_parameter": {
+                                "bootstrap": true
+                            },
+                            "__comment": "NOTE: I've got no empirical evidence for this threshold.",
+                            "variables": {
+                                "max_fraction_of_rows": 0.8
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are contracts that address the predictors X and the predicted target variable y in the fit function.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": "fit",
+                    "variables": {
+                        "target": "X",
+                        "other_target": "y"
+                    },
+                    "rules": [
+                        {
+                            "importance": "High",
+                            "rule_name": "Number of rows must be equal.",
+                            "evaluator_function": "dille.rules.evaluators.basics.require_consistent_sample_size",
+                            "source": "scikit-learn",
+                            "description": "The number of rows in the predictor data X and the target data y must be equal."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are contracts that address the predictors X in the fit function.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": "fit",
+                    "variables": {
+                        "target": "X"
+                    },
+                    "rules": [
+                        {
+                            "rule_name": "Bias towards missing data",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.basics.no_missing_data",
+                            "description": "Random forests have been shown to be biased towards features with missing data when these features are otherwise uninformative. It is therefore recommended to actively handle missing data through, e.g., imputation.",
+                            "source": "C. Strobl et al. 2007. Unbiased split selection for classification trees based on the Gini Index.",
+                            "with_constructor_parameter": {
+                                "criterion": "gini"
+                            }
+                        },
+                        {
+                            "rule_name": "High memory requirements of large data and unconstrained trees",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.active_tree_size_management",
+                            "description": "The subtrees used in random forest models grow very large when you train them you train them on large datasets, making them performance inefficient and likely to overfit. It is recommended to manage this size tuning the following hyperparameters: max_leaf_nodes, max_depth, and min_samples_leaf.",
+                            "source": "scikit-learn (#8594, #8721)",
+                            "without_set_constructor_parameter": [
+                                "max_leaf_nodes",
+                                "max_depth",
+                                "min_samples_leaf"
+                            ],
+                            "variables": {
+                                "minimum_row_count": 100000
+                            }
+                        },
+                        {
+                            "rule_name": "Proportional feature count",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.proportional_feature_count",
+                            "description": "Datasets with a high number of features generally benefit from an increased number of randomly selected features that are used to train subtrees.",
+                            "source": "P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.",
+                            "__comment": "NOTE: I've got no empirical evidence for these thresholds.",
+                            "variables": {
+                                "min_column_count": 500,
+                                "min_prop_ratio": 0.5,
+                                "max_prop_ratio": 0.7
+                            }
+                        },
+                        {
+                            "__comment": "Note that this rule was also implemented for the pertubation importance call.",
+                            "rule_name": "Unreliable feature importance with correlated features",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.low_feature_correlation",
+                            "description": "The importance metric is known to be unreliable when features are correlated with each other.",
+                            "source": "Nicodemus et al. 2010. The behaviour of random forest permutation-based variable importance measures under predictor correlation.",
+                            "__comment2": "I've got no real evidence for this threshold.",
+                            "variables": {
+                                "max_correlation_threshold": 0.8
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are general contracts that address the fit function.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": "fit",
+                    "rules": [
+                        {
+                            "rule_name": "Use cross validation",
+                            "importance": "High",
+                            "__comment": "This is not implemented yet",
+                            "evaluator_function": "dille.rules.evaluators.basics.always_passes",
+                            "description": "Random forests can overfit when they are trained without cross-validation.",
+                            "source": "scikit-learn, and 'B. Efron. 2020. Prediction, Estimation, and Attribution.'"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are general contracts that address the feature_importance attribute.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": "feature_importances_",
+                    "rules": [
+                        {
+                            "rule_name": "Bias towards high cardinality features",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.basics.no_high_cardinality",
+                            "description": "The feature importance metric is known to be biased towards features with a high cardinality.",
+                            "source": "scikit-learn, and 'P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.', and 'C. Strobl et al. 2007. Bias in random forest variable importance measures: Illustrations, sources and a solution.'"
+                        },
+                        {
+                            "rule_name": "Unreliable feature importance with correlated features",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.basics.not_implemented_yet",
+                            "description": "The importance metric is known to be unreliable when features are correlated with each other.",
+                            "source": "scikit-learn, and 'Efron et al. 2020. Prediction, Estimation, and Attribution.'"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are contracts that address the predictors X in the different predict-like functions.",
+            "version": "1.8.*",
+            "api": "sklearn.ensemble.RandomForestClassifier",
+            "rules": [
+                {
+                    "endpoint": [
+                        "apply",
+                        "decision_path",
+                        "predict",
+                        "predict_log_proba",
+                        "predict_proba",
+                        "score"
+                    ],
+                    "variables": {
+                        "target": "X"
+                    },
+                    "rules": [
+                        {
+                            "rule_name": "Non-leaky preprocessing",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.identical_train_an_test_pipelines",
+                            "description": "The train and test pipelines should be implemented identically. Every preprocessing step should be fitted using the training data, after which that fitted model is applied to the test data.",
+                            "source": "demircioglu_measuring_2021, maleki_generalizability_2023, kapoor_leakage_2023"
+                        },
+                        {
+                            "rule_name": "Random training and validation data",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.sklearn.random_forest_classifier.random_training_and_validation_data",
+                            "description": "Training your model without a separate validation set might cause your model to overfit. Consequently, having a separate validation set is highly recommended. Additionally, using non-random samples to train and validate your model might make your model susceptible to, for example, concept drift within your dataset due to, e.g., grouping effects. Randomly splitting your data without overlap can mitigate this risk.",
+                            "source": "efron_prediction_2020"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "__comment": "These are general contracts that are evaluated when permutation importance is used, but address a random forest issue w.r.t. these metrics.",
+            "version": "1.8.*",
+            "api": "sklearn.inspection",
+            "rules": [
+                {
+                    "endpoint": "permutation_importance",
+                    "rules": [
+                        {
+                            "rule_name": "Unreliable feature importance with correlated features",
+                            "importance": "High",
+                            "evaluator_function": "dille.rules.evaluators.basics.not_implemented_yet",
+                            "description": "The importance metric is known to be unreliable when features are correlated with each other.",
+                            "source": "Nicodemus et al. 2010. The behaviour of random forest permutation-based variable importance measures under predictor correlation."
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

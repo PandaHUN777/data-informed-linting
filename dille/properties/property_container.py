@@ -1,10 +1,10 @@
 from typing import Any
 
-import astroid
+import astroid.nodes as nodes
 
 
 class PropertyContainer:
-    def __init__(self, node: astroid.NodeNG):
+    def __init__(self, node: nodes.NodeNG):
         self._properties = dict()
         self._node = node
 
@@ -19,5 +19,5 @@ class PropertyContainer:
     def __contains__(self, key: str):
         return key in self._properties
 
-    def get_node(self) -> astroid.NodeNG:
+    def get_node(self) -> nodes.NodeNG:
         return self._node

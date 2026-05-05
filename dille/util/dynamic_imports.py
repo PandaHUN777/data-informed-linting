@@ -19,6 +19,9 @@ def import_object(dotted_path: str):
         except ImportError:
             continue
     else:
+        # This typically means that the used component is not imported
+        # correctly in the script. When they run the script, it probably
+        # raises a NameError.
         raise ImportError(f"Could not import any module from '{dotted_path}'")
 
     # Resolve remaining attributes (e.g., class names, methods)

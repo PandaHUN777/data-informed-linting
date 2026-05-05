@@ -1,5 +1,7 @@
-import astroid
+from typing import Any
+import astroid.nodes as nodes
 
+from dille.exceptions.dille_exception import DilleException
 from dille.util.command_helper import CommandHelper
 
 
@@ -13,21 +15,32 @@ class AstroidCommandHelper(CommandHelper):
     def __init__(self, subject, command_prefix):
         super().__init__(subject, command_prefix, self._astroid_object_to_key, pass_key_to_command=True)
 
-    def safe_call(self, node: astroid.NodeNG, **kwargs):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
-        return super().safe_call(node, **kwargs)
+    def __call__(self, node: nodes.NodeNG, **kwargs: Any) -> Any:
+        res = self.call(node, **kwargs)
+        return res
 
-    def call(self, node: astroid.NodeNG, **kwargs):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
-        return super().call(node, **kwargs)
+    def safe_call(self, node: nodes.NodeNG, **kwargs) -> Any:
+        if not isinstance(node, nodes.NodeNG):
+            raise DilleException(f"Object {node} is not an astroid object")
+        res = super().safe_call(node, **kwargs)
+        return res
 
-    def get_command(self, node: astroid.NodeNG):
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
-        return super().get_command(node)
+    def call(self, node: nodes.NodeNG, **kwargs) -> Any:
+        if not isinstance(node, nodes.NodeNG):
+            raise DilleException(f"Object {node} is not an astroid object")
+        res = super().call(node, **kwargs)
+        return res
 
-    def _astroid_object_to_key(self, node: astroid.NodeNG):
+    def get_command(self, node: nodes.NodeNG):
+        if not isinstance(node, nodes.NodeNG):
+            raise DilleException(f"Object {node} is not an astroid object")
+        res = super().get_command(node)
+        return res
+
+    def _astroid_object_to_key(self, node: nodes.NodeNG):
         # TODO: Use CamelCase such that it's consistent with `NodeVisitor` and `ASTWalker`
-        assert isinstance(node, astroid.NodeNG), f"Object {node} is not an astroid object"
+        if not isinstance(node, nodes.NodeNG):
+            raise DilleException(f"Object {node} is not an astroid object")
         clz = node.__class__.__name__.lower()
         method_key = f"{self._command_prefix}{clz}"
         return method_key

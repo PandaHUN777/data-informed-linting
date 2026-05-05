@@ -1,8 +1,6 @@
-from dataclasses import dataclass
 import logging
-from pathlib import Path
 
-import astroid
+import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 from pylint.interfaces import UNDEFINED
 
@@ -13,11 +11,12 @@ from dille.rules.loading import RuleLoader
 from dille.rules.evaluator import RuleEvaluator
 from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer
+from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
-
+from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.data_loading.loaders.precomputed.writer import PrecomputeWriter
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
@@ -26,30 +25,6 @@ from dille.util.pylint_id_counter import PylintIDCounter
 logger = logging.getLogger(__name__)
 
 RULE_ID_FORMAT = "dille-{id}-{name}"
-
-
-@dataclass(frozen=True)
-class DatasetApiConflictCheckerConfig:
-    # TODO: This is currently not being used anywhere meaningful.
-    data_backend: str = "rapid_csv"
-
-    # Data storage
-    # TODO: This is currently not implemented
-    store_final_state: bool = False
-    data_state_storage_path: Path = Path(__file__).parent.parent.joinpath("data").joinpath("state_storage")
-
-    # Flag config
-    fail_rules_on_dille_exception: bool = False
-
-    # Resources.
-    precomputed_properties_path: Path | None = None
-    rule_definition_path: Path = Path(__file__).parent.joinpath("rules").joinpath("definitions")
-    guarantee_definition_path: Path = Path(__file__).parent.joinpath("guarantees").joinpath("definitions")
-
-    def __post_init__(self):
-        if self.data_backend == "precomputed":
-            assert self.precomputed_properties_path is not None
-        logger.info(self)
 
 
 # TODO: dil-experimentation implements a series of `ast.NodeTransformer`s, we should consider integrating this
@@ -79,16 +54,25 @@ class DatasetApiConflictChecker(BaseChecker):
         guarantee_reader = JsonDirectoryReader(
             self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
-        guarantees = GuaranteeLoader(guarantee_reader).load_per_api_endpoint()
+        guarantees = GuaranteeLoader(
+            guarantee_reader, load_depricated=self._config.load_depricated_guarantees
+        ).load_per_api_endpoint()
         self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
 
-        self._property_helper = PropertyHelper(self._data_tracer, self._call_tracer, self._guarantee_evaluator)
+        self._property_helper = PropertyHelper(
+            data_tracer=self._data_tracer,
+            call_tracer=self._call_tracer,
+            guarantee_calculator=self._guarantee_evaluator,
+            config=self._config,
+        )
 
         # # TODO: Build the directory reader somewhere else and make it configurable.
         rule_reader = JsonDirectoryReader(
             self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
         )
-        self._rules = RuleLoader(rule_reader).load_per_api_endpoint()
+        self._rules = RuleLoader(
+            rule_reader, load_depricated=self._config.load_depricated_rules
+        ).load_per_api_endpoint()
         self._rule_evaluator = RuleEvaluator(
             self._data_tracer,
             self._call_tracer,
@@ -112,25 +96,29 @@ class DatasetApiConflictChecker(BaseChecker):
                     # Entry name
                     rule.rule_name,
                     # Entry ID (we use this to reference the entry)
-                    self._rule_to_msg_key(rule),
+                    rule_to_msg_key(rule),
                     # Entry message
                     f"{rule.api}.{rule.endpoint}: {rule.description}",
                 )
         self.msgs = msgs
 
-    def _rule_to_msg_key(self, rule: Rule) -> str:
-        encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
-        encoded_name = encoded_name.lower().replace(" ", "-")
-        return encoded_name
+    def close(self):
+        super().close()
+        if not self._config.create_precomputed_files_on_close:
+            return
+        logger.info("Writing precomputed properties to file(s)")
+        try:
+            writer = PrecomputeWriter(
+                self._config.precompute_writer_type,
+                self._data_tracer,
+                self._config.global_precomputed_output_file_path,
+                self._config.local_precomputed_properties_file_name_format,
+            )
+            writer.write()
+        except Exception as ex:
+            logger.error(("Failed writing precomputed files", ex))
 
-    # def close(self):
-    # super().close()
-    # if self._config.store_final_state:
-    #     store_path = save_data_state_to_file(
-    #         self._data_context, self._config.data_state_storage_path)
-    #     logger.info(f"Stored final data state at '{store_path}'")
-
-    def visit_assign(self, assign_node: astroid.Assign) -> None:
+    def visit_assign(self, assign_node: nodes.Assign) -> None:
         for target in assign_node.targets:
             try:
                 _ = self._data_tracer.add_trace(target)
@@ -142,7 +130,7 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed finding trace with exception", assign_node, ex))
 
-    def visit_annassign(self, annassign_node: astroid.AnnAssign) -> None:
+    def visit_annassign(self, annassign_node: nodes.AnnAssign) -> None:
         try:
             self._data_tracer.add_trace(annassign_node.target)
         except Exception as ex:
@@ -152,14 +140,17 @@ class DatasetApiConflictChecker(BaseChecker):
         except Exception as ex:
             logger.error(("Failed adding trace with exception", annassign_node, ex))
 
-    def visit_call(self, call_node: astroid.Call) -> None:
-        self._evaluate_rules_on(call_node)
+    def visit_call(self, call_node: nodes.Call) -> None:
+        try:
+            self._evaluate_rules_on(call_node)
+        except Exception as ex:
+            logger.error(("Failed evaluating call node", call_node, ex))
         try:
             self._call_tracer.add_trace(call_node)
         except Exception as ex:
             logger.error(("Failed adding trace with exception", call_node, ex))
 
-    def visit_subscript(self, subscript_node: astroid.Subscript) -> None:
+    def visit_subscript(self, subscript_node: nodes.Subscript) -> None:
         obj = subscript_node.value
         try:
             parent_trace = self._data_tracer.get_trace(obj)
@@ -168,9 +159,9 @@ class DatasetApiConflictChecker(BaseChecker):
             return
         if parent_trace is None:
             return
-        if isinstance(subscript_node.slice, astroid.Const):
+        if isinstance(subscript_node.slice, nodes.Const):
             cols = [subscript_node.slice]
-        elif isinstance(subscript_node.slice, astroid.List):
+        elif isinstance(subscript_node.slice, nodes.List):
             cols = subscript_node.slice.elts
         else:
             # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
@@ -179,22 +170,32 @@ class DatasetApiConflictChecker(BaseChecker):
             logger.error(("Subscript slice type not supported", subscript_node.slice))
             return
         base_key = resolve_named_object(subscript_node.value)
-        base_node = self._data_tracer.get_trace(subscript_node.value)._node
+        base_node = self._data_tracer.get_trace(subscript_node.value)
+        if not isinstance(base_node, DataTrace):
+            raise ValueError("returned base_node is not a DataTrace object")
+        base_node = base_node._node
         for col in cols:
-            if not isinstance(col, astroid.Const):
+            if not isinstance(col, nodes.Const):
                 continue
             col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
             key = (*base_key, col_name)
             self._data_tracer.add_trace_from_key(key, base_node)
 
-    def _evaluate_rules_on(self, call_node: astroid.Call):
+    def _evaluate_rules_on(self, call_node: nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
         for rule in failed_rules:
             self._report_failed_contract(call_node, rule)
 
-    def _report_failed_contract(self, call_node: astroid.Call, failed_rule: Rule) -> None:
+    def _report_failed_contract(self, call_node: nodes.Call, failed_rule: Rule) -> None:
         # TODO: specify confidence level somehow. This is likely
         # rule-dependent, so likely should be propagated to the
         # specific functions.
-        encoded_name = self._rule_to_msg_key(failed_rule)
+        encoded_name = rule_to_msg_key(failed_rule)
         self.add_message(encoded_name, node=call_node, confidence=UNDEFINED)
+
+
+def rule_to_msg_key(rule: Rule) -> str:
+    """Helper method that transforms a rule into our pylint ID format."""
+    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
+    encoded_name = encoded_name.lower().replace(" ", "-")
+    return encoded_name

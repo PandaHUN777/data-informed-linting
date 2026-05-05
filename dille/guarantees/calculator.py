@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import logging
 from typing import Optional, Any, TYPE_CHECKING
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.guarantees.guarantee import Guarantee
@@ -13,6 +13,7 @@ from dille.astroid.call_name_resolver import CallNameResolver
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
 from dille.exceptions.dille_exception import DilleException
+from dille.config_loading import DatasetApiConflictCheckerConfig
 
 if TYPE_CHECKING:
     # NOTE: Importing like this is necessary as we have a cyclic
@@ -28,11 +29,18 @@ class GuaranteeCalculationException(DilleException):
 
 @dataclass
 class GuaranteeRequest:
-    call_node: astroid.Call
+    call_node: nodes.Call
     property_helper: "PropertyHelper"
     property_name: str
     output_idx: Optional[int]
     target_column: Optional[str]
+    config: DatasetApiConflictCheckerConfig
+
+    def __post_init__(self):
+        if self.output_idx is not None and self.output_idx < 0:
+            raise Exception(
+                "output_idx should be -1 (to specify no use of index) or greater than that (to specify the use of index)."
+            )
 
     def __str__(self):
         out = (
@@ -87,9 +95,10 @@ class GuaranteeCalculator:
             if self._prerequisite_evaluator.meets_constructor_set_to_requirement(ele, request.call_node)
         ]
         if len(guarantees) == 0:
+            # i.e., this happens when guarantees generally exist for this API, but cannot be applied in the given context.
             raise GuaranteeCalculationException(f"Could not find any applicable guarantees for '{func_id}'", request)
         if len(guarantees) > 1:
-            raise GuaranteeCalculationException("Found multiple guarantees", request)
+            raise GuaranteeCalculationException(f"Found multiple guarantees for {request.property_name}", request)
         guarantee = guarantees[0]
 
         # Return from static variable.
@@ -101,16 +110,17 @@ class GuaranteeCalculator:
         calculate: GuaranteeCalculator.CalcMethod = import_object(guarantee.calculator)
         kwargs = extract_call_arguments_from_call(request.call_node, self._data_tracer)
         context = GuaranteeCalculationContext(
-            request.call_node,
-            request.property_helper,
-            request.property_name,
-            request.output_idx,
-            request.target_column,
-            self._call_tracer,
-            self._data_tracer,
-            guarantee,
-            kwargs,
-            self._name_resolver,
+            call_node=request.call_node,
+            property_helper=request.property_helper,
+            property_name=request.property_name,
+            output_idx=request.output_idx,
+            target_column=request.target_column,
+            config=request.config,
+            call_tracer=self._call_tracer,
+            data_tracer=self._data_tracer,
+            guarantee=guarantee,
+            kwargs=kwargs,
+            name_resolver=self._name_resolver,
         )
         try:
             prop = calculate(context)

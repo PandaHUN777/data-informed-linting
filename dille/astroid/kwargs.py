@@ -3,9 +3,10 @@ from collections.abc import Sequence, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.exceptions.dille_exception import DilleException
 
 
 @dataclass
@@ -26,7 +27,8 @@ class Kwargs:
 
     def __init__(self, kwargs: KwargMapping):
         self._kwargs = kwargs
-        assert all(isinstance(key, str) for key in kwargs.keys()), "kwargs must be string indexed"
+        if any(not isinstance(key, str) for key in kwargs.keys()):
+            raise DilleException("Allkwargs must be string indexed")
 
     def _get_kwarg_as_value(self, key: str) -> Kwarg:
         kwarg = self._kwargs.get(key)
@@ -36,18 +38,23 @@ class Kwargs:
             kwarg = kwarg.value
         return kwarg
 
-    def get(self, key: str) -> astroid.NodeNG | Sequence[astroid.NodeNG]:
-        assert isinstance(key, str), "Passed key must be a string"
+    def get(self, key: str) -> nodes.NodeNG | Sequence[nodes.NodeNG]:
+        # TODO: consider implementing a helper method that returns either NodeNG or a Sequence
+        # This would make downstream typing easier.
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)
-        assert is_astroid_kwarg_entry(kwarg), "Returned value is not an astroid object."
-        return kwarg
+        if not is_astroid_kwarg_entry(kwarg):
+            raise DilleException("Returned value is not an astroid object.")
+        return kwarg  # type: ignore
 
     def get_const(self, key: str) -> Any:
-        assert isinstance(key, str), "Passed key must be a string"
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         kwarg = self._get_kwarg_as_value(key)
         if kwarg is None:
             return kwarg
-        elif isinstance(kwarg, astroid.Const):
+        elif isinstance(kwarg, nodes.Const):
             return kwarg.value
         elif is_astroid_kwarg_entry(kwarg):
             # NOTE: ConstantHelper.get_const is dependent on this specific exception.
@@ -56,7 +63,8 @@ class Kwargs:
             return kwarg
 
     def has(self, key: str):
-        assert isinstance(key, str), "Passed key must be a string"
+        if not isinstance(key, str):
+            raise DilleException("Passed key must be a string")
         has_key = key in self._kwargs
         return has_key
 
@@ -64,17 +72,20 @@ class Kwargs:
         is_default = key not in self._kwargs or self._kwargs[key].is_default
         return is_default
 
+    def keywords(self) -> Sequence[str]:
+        return list(self._kwargs.keys())
+
 
 def is_astroid_kwarg_entry(val):
-    _is_astroid_kwarg_entry = isinstance(val, astroid.NodeNG) or (
-        isinstance(val, Sequence) and all(isinstance(ele, astroid.NodeNG) for ele in val)
+    _is_astroid_kwarg_entry = isinstance(val, nodes.NodeNG) or (
+        isinstance(val, Sequence) and all(isinstance(ele, nodes.NodeNG) for ele in val)
     )
     return _is_astroid_kwarg_entry
 
 
 # TODO: wrap this in a builder class and separate the different stages into separate methods.
 def extract_call_arguments(  # noqa: C901
-    call_node: astroid.Call, interface: FunctionInterface, set_defaults: bool
+    call_node: nodes.Call, interface: FunctionInterface, set_defaults: bool
 ) -> Kwargs:
     result = dict()
 
@@ -107,7 +118,7 @@ def extract_call_arguments(  # noqa: C901
     # Set `self` keyword if there is one.
     if interface.self is not None:
         int_self = call_node.func
-        if not isinstance(int_self, astroid.Attribute):
+        if not isinstance(int_self, nodes.Attribute):
             raise DilleNotImplementedError("Extract self argument type", int_self)
         int_self = int_self.expr
         result[interface.self] = Kwarg(int_self)

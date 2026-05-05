@@ -2,7 +2,7 @@ from pandas import Series, DataFrame
 
 from dille.guarantees.calculators.shadow_properties.annotations import shadow_property, CalculatorType
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.util.serialization.pandas_object_proxy import PandasSeriesObjectProxy
+from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from
 
 
 @shadow_property(rule_type=CalculatorType.SeriesOrDataFrame, with_context=True)
@@ -10,7 +10,10 @@ def columns(data: DataFrame | Series, context: GuaranteeCalculationContext):
     if context.target_column is not None:
         return [context.target_column]
     else:
-        return data.columns
+        # Please don't make this a `PandasObjectProxy`, it will mess up
+        # the internals of `dille` as that assumes we can just use it
+        # as an iterator.
+        return list(data.columns)
 
 
 @shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
@@ -52,7 +55,7 @@ def hasna(data: Series):
 @shadow_property(is_numerical=True)
 def value_counts(data: Series):
     prop = data.value_counts()
-    prop = PandasSeriesObjectProxy(obj=prop)
+    prop = build_pandas_object_proxy_from(prop)
     return prop
 
 

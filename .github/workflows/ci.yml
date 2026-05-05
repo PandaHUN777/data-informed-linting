@@ -11,10 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Python 3.10
+    - name: Set up Python 3.12
       uses: actions/setup-python@v3
       with:
-        python-version: "3.10"
+        python-version: "3.12"
     - name: Install Black and Flake8
       run: |
         pip install black flake8
@@ -34,4 +34,4 @@ jobs:
     - name: Build package
       run: |
         poetry build
-        pip install ./dist/dille-0.8.0.tar.gz
+        pip install ./dist/dille-0.9.9.tar.gz

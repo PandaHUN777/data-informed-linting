@@ -82,7 +82,7 @@ def map_to_public_alias(
         return internal_alias
     success, public_alias = try_map_to_public_alias(internal_alias)
     if raise_on_missing_alias and not success:
-        raise KeyError(internal_alias)
+        raise KeyError(f"Could not find public alias for internal alias '{internal_alias}'")
     return public_alias
 
 

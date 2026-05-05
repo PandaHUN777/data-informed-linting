@@ -2,7 +2,8 @@
 # Project-specific ignores
 data
 tmp
-tests/external_script_test
+tests/external_script_test/
+prof
 
 # Standard Python ignores
 

@@ -1,12 +1,14 @@
 from collections.abc import Sequence, Mapping
 from dataclasses import dataclass
 from enum import Enum
+from functools import reduce
 import logging
+import operator
 
-import astroid
+import astroid.nodes as nodes
 
 from dille.astroid.call_name_resolver import CallNameResolver
-from dille.rules.rule import Rule
+from dille.rules.rule import Rule, BasicRule, CompositeRule
 from dille.properties.property_helper import PropertyHelper
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.tracing.call_tracer import CallTracer
@@ -18,28 +20,74 @@ from dille.exceptions.dille_exception import DilleException
 logger = logging.getLogger(__name__)
 
 
+_OPERATOR_MAP = {"and": operator.and_, "or": operator.or_, "not": operator.not_}
+
+
 class RuleEvalState(Enum):
+    """
+    Represents the three possible states of a rule evaluation.
+    Uses basic three-valued logic to aggregate multiple results.
+    """
+
     Passed = 0
     Failed = 1
     Error = -1
+
+    def __and__(self, other):
+        if not isinstance(other, RuleEvalState):
+            return NotImplemented
+        # Any combination with ERROR returns ERROR
+        if self == RuleEvalState.Error or other == RuleEvalState.Error:
+            return RuleEvalState.Error
+        # Standard boolean logic for PASSED/FAILED
+        return (
+            RuleEvalState.Passed
+            if (self == RuleEvalState.Passed and other == RuleEvalState.Passed)
+            else RuleEvalState.Failed
+        )
+
+    def __or__(self, other):
+        if not isinstance(other, RuleEvalState):
+            return NotImplemented
+        # Any combination with ERROR returns ERROR
+        if self == RuleEvalState.Error or other == RuleEvalState.Error:
+            return RuleEvalState.Error
+        # Standard boolean logic for PASSED/FAILED
+        return (
+            RuleEvalState.Passed
+            if (self == RuleEvalState.Passed or other == RuleEvalState.Passed)
+            else RuleEvalState.Failed
+        )
+
+    def __invert__(self):  # This handles the 'not' operation using the ~ operator
+        if self == RuleEvalState.Error:
+            return RuleEvalState.Error
+        return RuleEvalState.Failed if self == RuleEvalState.Passed else RuleEvalState.Passed
 
 
 @dataclass
 class RuleEvaluationContext:
     property_helper: PropertyHelper
-    call_node: astroid.Call
+    call_node: nodes.Call
     call_tracer: CallTracer
     data_tracer: DataTracer
-    rule: Rule
+    rule: BasicRule
     kwargs: EnrichedKwargs
 
     def __post_init__(self):
-        assert self.property_helper is not None
-        assert self.call_node is not None
-        assert self.call_tracer is not None
-        assert self.data_tracer is not None
-        assert self.rule is not None
-        assert self.kwargs is not None
+
+        if self.property_helper is None:
+            raise DilleException("property_helper cannot be None")
+        if self.call_node is None:
+            raise DilleException("call_node cannot be None")
+        if self.call_tracer is None:
+            raise DilleException("call_tracer cannot be None")
+        if self.data_tracer is None:
+            raise DilleException("data_tracer cannot be None")
+        if self.rule is None:
+            raise DilleException("rule cannot be None")
+        if self.kwargs is None:
+            raise DilleException("kwargs cannot be None")
 
 
 class RuleEvaluator:
@@ -59,7 +107,11 @@ class RuleEvaluator:
         self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
         self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
 
-    def evaluate_rules_for_call(self, call_node: astroid.Call) -> Sequence[Rule]:
+    def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
+        """
+        Identifies what rule(s) should be evaluated, tests their prerequisites,
+        and performs the evaluation, returning its results.
+        """
         try:
             func_id = self._name_resolver.resolve(call_node)
         except Exception as ex:
@@ -84,10 +136,18 @@ class RuleEvaluator:
         rules = [rule for rule in rules if all(prereq(rule, call_node) for prereq in prereqs)]
         failed_rules = [rule for rule in rules if self.evaluate(call_node, rule) == RuleEvalState.Failed]
         if len(failed_rules) > 0:
-            logger.info(f'Call to "{func_id}" violated {len(failed_rules)} rules')
+            str_rules = ", ".join(
+                f"{rule.rule_name} ({rule.id}{"; depricated" if rule.is_depricated else ""})" for rule in failed_rules
+            )
+            logger.info(f'Call to "{func_id}" violated {len(failed_rules)} rules: {str_rules}')
         return failed_rules
 
-    def evaluate(self, node: astroid.Call, rule: Rule) -> RuleEvalState:
+    def evaluate(self, node: nodes.Call, rule: Rule) -> RuleEvalState:
+        if isinstance(rule, CompositeRule):
+            return self.composite(node, rule)
+        return self._evaluate_basic_rule(node, rule)
+
+    def _evaluate_basic_rule(self, node: nodes.Call, rule: BasicRule) -> RuleEvalState:
         eval_method = import_object(rule.evaluator_function)
         kwargs = extract_call_arguments_from_call(node, self._data_tracer)
         context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)
@@ -102,3 +162,18 @@ class RuleEvaluator:
             else:
                 state = RuleEvalState.Error
         return state
+
+    def composite(self, node: nodes.Call, rule: CompositeRule) -> RuleEvalState:
+        # TODO: Validate this when loading the rules.
+        op = rule.variables["operator"]
+        if op not in _OPERATOR_MAP:
+            raise ValueError(f"Using unsupported operator {operator}")
+        op = _OPERATOR_MAP[op]
+        sub_results = [self._evaluate_basic_rule(node, subrule) for subrule in rule.sub_rules]
+        if op == operator.not_:
+            if len(sub_results) != 1:
+                raise ValueError("Using not operator with multiple results.")
+            res = op(sub_results[0])
+            return res
+        res = reduce(op, sub_results)
+        return res

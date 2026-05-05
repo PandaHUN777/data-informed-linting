@@ -1,3 +1,5 @@
+import astroid.nodes as nodes
+
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.basics import no_multiclass_support
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
@@ -34,7 +36,9 @@ def increase_cache_size(context: RuleEvaluationContext) -> bool:
     source = context.kwargs.get("X")
     # shape = context.property_helper.get_property_unsafe(source, 'shape')
     # feature_count = shape[1]
-    cols = context.property_helper.get_property_unsafe(source, "columns")
+    if not isinstance(source, nodes.NodeNG):
+        raise ValueError("source must be astroid.nodes.NodeNG")
+    cols = context.property_helper.get_properties(node=source, properties="columns")
     feature_count = len(cols)
     # NOTE: This is a rough approximation.
     approx_memory_needed = (feature_count**2 * 8) / (1024**2)
@@ -44,6 +48,8 @@ def increase_cache_size(context: RuleEvaluationContext) -> bool:
 
 def require_square_matrix(context: RuleEvaluationContext) -> bool:
     source = context.kwargs.get("X")
-    shape = context.property_helper.get_property_unsafe(source, "shape")
+    if not isinstance(source, nodes.NodeNG):
+        raise ValueError("source must be astroid.nodes.NodeNG")
+    shape = context.property_helper.get_properties(node=source, properties="shape")
     is_matrix = len(shape) == 2 and shape[0] == shape[1]
     return is_matrix
