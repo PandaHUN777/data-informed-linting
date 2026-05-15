@@ -6,8 +6,8 @@ import astroid
 import astroid.nodes as nodes
 from pylint.testutils.output_line import MessageTest
 
-from dille.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.util.json_directory_reader import DirectoryReader
 
 from tests.resources.resource_management import load_data_based_script_as_ast, DEFAULT_GENERATED_DATASET_DIRECTORY
@@ -108,9 +108,7 @@ class TestPrecomputedWritingAndLoading(CheckerTestCaseWithArgs):
     def test_equivalent_flags_real_data_and_global_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:
-            self._evaluate_results_of_one_experiment(
-                script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG
-            )
+            self._evaluate_results_of_one_experiment(script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG)
 
     def test_equivalent_flags_real_data_and_local_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

@@ -1,9 +1,9 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.9.9-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.9.9)
-[![Project size](https://img.shields.io/badge/Project_size-6765_LOC,_4778_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(69.5_±_19.5)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.10.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.10.0)
+[![Project size](https://img.shields.io/badge/Project_size-8209_LOC,_5740_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(70.2_±_19.8)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 
 
 Dille is a static analysis prototype for machine learning and statistical software that detects semantic faults by leveraging data characteristics. It operates as a plugin for [Pylint](https://pylint.pycqa.org/).
@@ -32,21 +32,33 @@ poetry add dille
 
 ## Usage
 
-Since `dille` is a Pylint plugin, you can use it by loading the plugin when running Pylint.
+You can use `dille` either as a standalone command-line interface (CLI) tool or as a plugin for Pylint.
 
-### Basic Usage
+### Standalone CLI
+
+The easiest way to use `dille` is via its standalone CLI, which automatically wraps Pylint and loads the plugin. 
+
+```bash
+dille analyze your_script.py
+```
+
+**CLI Flags:**
+- `--dille-only`: Suppresses all standard Pylint messages (e.g., missing docstrings) and only reports `dille`-specific data-informed linting rules. This is highly recommended if you only want to see data-related faults.
+- `--verbose`: Enables verbose debug logging to help troubleshoot rule evaluation and parsing.
+
+Example:
+```bash
+dille analyze your_script.py --dille-only --verbose
+```
+
+### Pylint Plugin
+
+If you prefer to integrate `dille` into your existing Pylint workflow, you can load it as a plugin.
 
 ```bash
 pylint --load-plugins=dille your_script.py
 ```
 
-### Enabling Specific Checkers
-
-To enable specific checkers (e.g., `non-unique-returns`):
-
-```bash
-pylint --load-plugins=dille --enable=non-unique-returns your_script.py
-```
 
 ## Development
 

@@ -4,21 +4,14 @@ build-backend = "poetry.core.masonry.api"
 
 
 [tool.black]
-line-length = 120
+line-length = 128
 target-version = ['py310', 'py311', 'py312']
+include = '\/(dille|tests|scripts)\/.*\.py$'
 exclude = '''
 /(
-    \.eggs
-  | \.git
-  | \.hg
-  | \.mypy_cache
-  | \.tox
-  | \.venv
-  | _build
-  | buck-out
-  | build
-  | dist
-  | scripts
+    \.git
+    | \.venv
+    | _build
 )/
 '''
 
@@ -27,7 +20,7 @@ skip = 'scripts'
 
 [tool.poetry]
 name = "dille"
-version = "0.9.9"
+version = "0.10.0"
 description = "`dille` is a pylint plugin for linting data science and machine learning code using data-informed linting."
 
 license = "MIT License"
@@ -52,6 +45,7 @@ pandas = "^2.3.3"
 regex = "^2025.11.3"
 scipy = "^1.16.3"
 statsmodels = "^0.14.6"
+typer = "^0.25.1"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^6.2.5"
@@ -65,9 +59,11 @@ matplotlib = "^3.10.8"
 radon = "^6.0.1"
 pytest-profiling = "^1.8.1"
 seaborn = "^0.13.2"
+black = "^26.3.1"
+flake8 = "^7.3.0"
 
 [tool.bumpver]
-current_version = "0.9.9"
+current_version = "0.10.0"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
@@ -80,13 +76,20 @@ push = true
 
 [tool.bumpver.file_patterns]
 "pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
-"README.md" = ['\[!\[GitHub release\](https://img.shields.io/badge/Release-{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/{version})']
+"README.md" = [
+  '\[!\[GitHub release\](https://img.shields.io/badge/Release-{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/{version})',
+]
 "dille/__init__.py" = ['__version__ = "{version}"']
 "Makefile" = ['pip install ./dist/dille-{version}.tar.gz']
 ".github/workflows/ci.yml" = ['pip install ./dist/dille-{version}.tar.gz']
-"scripts/project_complexity/update_complexity_metrics.py" = ['dille_version = "{version}"']
+"scripts/project_complexity/update_complexity_metrics.py" = [
+  'dille_version = "{version}"',
+]
 
 
 [tool.pytest.ini_options]
 log_cli = true
 log_cli_level = "INFO"
+
+[tool.poetry.scripts]
+dille = "dille.cli:app"

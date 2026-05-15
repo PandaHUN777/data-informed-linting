@@ -6,7 +6,7 @@ import astroid.nodes as nodes
 import pylint.testutils
 import regex as re
 
-from dille.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.util.json_directory_reader import DirectoryReader
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
@@ -100,9 +100,7 @@ class TestBulk:
         has_error = False
         msg = ""
         for (path, script, datasets), logs in zip(self._bulk_executor.collected_args, self._bulk_executor.logs):
-            errors = [
-                log for levelno, log in logs if levelno == logging.ERROR and not not_implemented_pattern.search(log)
-            ]
+            errors = [log for levelno, log in logs if levelno == logging.ERROR and not not_implemented_pattern.search(log)]
             if len(errors) == 0:
                 continue
             has_error = True

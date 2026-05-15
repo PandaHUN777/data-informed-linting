@@ -1,12 +1,14 @@
 """Class which test ChainIndexingPandasChecker."""
 
-import pylint.testutils
+from pylint.testutils import CheckerTestCase
+import astroid.nodes as nodes
 
-from dille.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 
 from tests.resources.resource_management import load_data_based_script_as_ast
 from tests.util.regex_message_test import assert_adds_messages, RegexMessageTest
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
+from tests.util.ast_node_finder import find_node, string_match
 
 RANGE_IS_EQUAL_RULE_ID = get_pattern_for_definition("Data Has Equal Ranges")
 SCALE_IS_EQUAL_RULE_ID = get_pattern_for_definition("Data Has Equal Scales")
@@ -14,7 +16,7 @@ IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced"
 FUNCTION_SHAPE_RULE_ID = get_pattern_for_definition("Decision Function Shape Configuration")
 
 
-class TestSklearnSVC(pylint.testutils.CheckerTestCase):
+class TestSklearnSVC(CheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     CHECKER_CLASS = DatasetApiConflictChecker
@@ -25,22 +27,14 @@ class TestSklearnSVC(pylint.testutils.CheckerTestCase):
         ast = load_data_based_script_as_ast("simple_svm", ["numeric_unequally_scaled_dataset", "binary_labels"])
         self.walk(ast)
 
-        svc_call_node = ast.body[8].value
-        expected_msg_range = RegexMessageTest(
+        svc_fit_call_expr: nodes.Expr = find_node(ast.body, is_included_filter=string_match("svc.fit"))
+        expected_msg_range = RegexMessageTest.from_node(
             msg_id_pattern=RANGE_IS_EQUAL_RULE_ID,
-            node=svc_call_node,
-            line=svc_call_node.lineno,
-            end_line=svc_call_node.end_lineno,
-            col_offset=svc_call_node.col_offset,
-            end_col_offset=svc_call_node.end_col_offset,
+            node=svc_fit_call_expr.value,
         )
-        expected_msg_scale = RegexMessageTest(
+        expected_msg_scale = RegexMessageTest.from_node(
             msg_id_pattern=SCALE_IS_EQUAL_RULE_ID,
-            node=svc_call_node,
-            line=svc_call_node.lineno,
-            end_line=svc_call_node.end_lineno,
-            col_offset=svc_call_node.col_offset,
-            end_col_offset=svc_call_node.end_col_offset,
+            node=svc_fit_call_expr.value,
         )
         assert_adds_messages(self, expected_msg_scale, expected_msg_range)
 
@@ -50,14 +44,10 @@ class TestSklearnSVC(pylint.testutils.CheckerTestCase):
         ast = load_data_based_script_as_ast("simple_svm", ["numeric_uniform_dataset", "imbalanced_binary_labels"])
         self.walk(ast)
 
-        svc_call_node = ast.body[8].value
-        expected_msg = RegexMessageTest(
+        svc_fit_call_expr: nodes.Expr = find_node(ast.body, is_included_filter=string_match("svc.fit"))
+        expected_msg = RegexMessageTest.from_node(
             msg_id_pattern=IMBALANCE_RULE_ID,
-            node=svc_call_node,
-            line=svc_call_node.lineno,
-            end_line=svc_call_node.end_lineno,
-            col_offset=svc_call_node.col_offset,
-            end_col_offset=svc_call_node.end_col_offset,
+            node=svc_fit_call_expr.value,
         )
         assert_adds_messages(self, expected_msg)
 
@@ -65,13 +55,9 @@ class TestSklearnSVC(pylint.testutils.CheckerTestCase):
         ast = load_data_based_script_as_ast("simple_svm_predict", ["numeric_uniform_dataset", "multiclass_labels"])
         self.walk(ast)
 
-        svc_call_node = ast.body[8].value
-        expected_msg = RegexMessageTest(
+        svc_fit_call_expr: nodes.Expr = find_node(ast.body, is_included_filter=string_match("svc.predict"))
+        expected_msg = RegexMessageTest.from_node(
             msg_id_pattern=FUNCTION_SHAPE_RULE_ID,
-            node=svc_call_node,
-            line=svc_call_node.lineno,
-            end_line=svc_call_node.end_lineno,
-            col_offset=svc_call_node.col_offset,
-            end_col_offset=svc_call_node.end_col_offset,
+            node=svc_fit_call_expr.value,
         )
         assert_adds_messages(self, expected_msg)

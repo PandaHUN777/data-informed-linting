@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Union
 from dataclasses import dataclass
 from typing import Optional
 
@@ -10,8 +11,8 @@ from pylint.testutils.output_line import MessageTest
 
 @dataclass
 class RegexMessageTest:
-    msg_id_pattern: str | re.Pattern
-    node: nodes.NodeNG
+    msg_id_pattern: Union[str, re.Pattern]
+    node: Optional[nodes.NodeNG] = None
     args: Optional[tuple] = None
     confidence: Optional[str] = None
     line: Optional[int] = None
@@ -22,18 +23,18 @@ class RegexMessageTest:
     def matches(self, actual_msg: MessageTest) -> bool:
         if not re.fullmatch(self.msg_id_pattern, actual_msg.msg_id):
             return False
-        if self.node != actual_msg.node:
+        if self.confidence is not None and self.confidence != actual_msg.confidence:
             return False
         if self.args is not None and self.args != actual_msg.args:
             return False
-        if self.confidence is not None and self.confidence != actual_msg.confidence:
+        if self.node is not None and self.node != actual_msg.node:
             return False
         return True
 
     @classmethod
     def from_node(
         cls,
-        msg_id_pattern: str | re.Pattern,
+        msg_id_pattern: Union[str, re.Pattern],
         node: nodes.NodeNG,
         args: Optional[tuple] = None,
         confidence: Optional[str] = None,
@@ -55,9 +56,7 @@ class RegexMessageTest:
         return instance
 
 
-def assert_not_adds_messages(
-    self: CheckerTestCase, *expected_messages: RegexMessageTest, ignore_position: bool = False
-):
+def assert_not_adds_messages(self: CheckerTestCase, *expected_messages: RegexMessageTest, ignore_position: bool = False):
     got_msg = self.linter.release_messages()
     assert_not_adds_messages_from(got_msg, *expected_messages, ignore_position=ignore_position)
 
@@ -100,9 +99,7 @@ def assert_not_adds_any_messages(self: CheckerTestCase):
     assert len(got) == 0, f"Messages should be empty, but received: {got}."
 
 
-def assert_adds_messages_strict(
-    self: CheckerTestCase, *expected_messages: RegexMessageTest, ignore_position: bool = False
-):
+def assert_adds_messages_strict(self: CheckerTestCase, *expected_messages: RegexMessageTest, ignore_position: bool = False):
     got_messages = self.linter.release_messages()
     no_msg = "No message."
     expected = "\n".join(repr(m) for m in expected_messages) or no_msg
@@ -116,6 +113,9 @@ def assert_adds_messages_strict(
 
         if ignore_position:
             continue
+
+        if expected_msg.line is None or expected_msg.col_offset is None:
+            raise ValueError("Line and column number are not set for expected message.")
 
         assert expected_msg.line == gotten_msg.line, msg
         assert expected_msg.col_offset == gotten_msg.col_offset, msg
