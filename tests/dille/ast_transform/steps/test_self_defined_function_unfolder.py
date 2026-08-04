@@ -1,20 +1,16 @@
 """Tests for AST transformations, specifically the SelfDefinedFunctionUnfolder."""
 
-import re
-
-from dille.ast_transformation.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
+from dille.ast_transformation.transformers.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
 from tests.util.transformer_test_case import TransformerTestCase
+from tests.dille.ast_transform.steps.util import assert_line_count_equals, assert_statement_order_exactly_once
 
 
 class TestSelfDefinedFunctionUnfolder(TransformerTestCase):
-    def _transform(self, source: str) -> str:
-        """Helper to transform source code using SelfDefinedFunctionUnfolder."""
-        transformer = SelfDefinedFunctionUnfolder()
-        return self._apply_transform(source, transformer)
+    TRANSFORMER_TYPE = SelfDefinedFunctionUnfolder
 
-    def get_var_pattern(self, infix):
+    def _get_var_pattern(self):
         """Returns a regex pattern for a renamed variable with the given infix."""
-        return rf"_dil_sdf_{infix}_\d+"
+        return r"__dille_sdf_parameter_\d+"
 
     def test_unfolding_basic(self):
         """Tests basic function unfolding with local variable renaming."""
@@ -27,19 +23,25 @@ x = 10
 y = my_func(x, b=5)
 print(y)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=7)
 
-        assert re.search(rf"{self.get_var_pattern('a')} = x", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('b')} = 5", transformed_source) is not None
-        assert (
-            re.search(
-                rf"{self.get_var_pattern('c')} = {self.get_var_pattern('a')} \+ {self.get_var_pattern('b')}",
-                transformed_source,
-            )
-            is not None
-        )
-        assert re.search(rf"{self.get_var_pattern('return')} = {self.get_var_pattern('c')}", transformed_source) is not None
-        assert re.search(rf"y = {self.get_var_pattern('return')}", transformed_source) is not None
+        var = self._get_var_pattern()
+        expectations = [
+            # Unchanged.
+            (r"x = 10", rf"y = {var}"),
+            (rf"y = {var}", r"print\(y\)"),
+            # parameter assignments
+            (rf"({var}) = x", rf"c = \1 \+ {var}"),
+            (rf"({var}) = 5", rf"c = {var} \+ \1"),
+            # Body
+            (rf"c = {var} \+ {var}", rf"{var} = c"),
+            # Return
+            (rf"({var}) = c", r"y = \1"),
+        ]
+
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_unfolding_complex_signature(self):
         """Tests unfolding with *args, **kwargs, and keyword-only defaults."""
@@ -51,25 +53,30 @@ def complex_func(a, b=2, *args, c=3, **kwargs):
 x = 10
 y = complex_func(x, 5, 1, 2, c=10, d=4, e=5)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=9)
 
-        assert re.search(rf"{self.get_var_pattern('a')} = x", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('b')} = 5", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('c')} = 10", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('args')} = \(1, 2\)", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('kwargs')} = {{'d': 4, 'e': 5}}", transformed_source) is not None
+        var = self._get_var_pattern()
+        expectations = [
+            # Unchanged.
+            (r"x = 10", rf"y = {var}"),
+            # parameter assignments
+            ("x = 10", rf"{var} = x", rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"y = {var}"),
+            ("x = 10", rf"{var} = 5", rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"y = {var}"),
+            ("x = 10", rf"{var} = \(1, 2\)", rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"y = {var}"),
+            ("x = 10", rf"{var} = 10", rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"y = {var}"),
+            ("x = 10", rf"{var} = {{'d': 4, 'e': 5}}", rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"y = {var}"),
+            # Body
+            (rf"({var}) = x", rf"res = \1 \+ {var} \+ {var} \+ sum\({var}\)"),
+            (rf"({var}) = 5", rf"res = {var} \+ \1 \+ {var} \+ sum\({var}\)"),
+            (rf"({var}) = 10", rf"res = {var} \+ {var} \+ \1 \+ sum\({var}\)"),
+            (rf"({var}) = \(1, 2\)", rf"res = {var} \+ {var} \+ {var} \+ sum\(\1\)"),
+            # Return
+            (rf"res = {var} \+ {var} \+ {var} \+ sum\({var}\)", rf"({var}) = res", r"y = \1"),
+        ]
 
-        assert (
-            re.search(
-                rf"{self.get_var_pattern('res')} = "
-                + rf"{self.get_var_pattern('a')} \+ "
-                + rf"{self.get_var_pattern('b')} \+ "
-                + rf"{self.get_var_pattern('c')} \+ "
-                + rf"sum\({self.get_var_pattern('args')}\)",
-                transformed_source,
-            )
-            is not None
-        )
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_unfolding_nested_calls(self):
         """Tests recursive unfolding of nested function calls."""
@@ -82,21 +89,24 @@ def outer(y):
     return z + 1
 
 res = outer(8)
-res = outer(5)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=6)
 
-        # Verify unfolding of outer(5)
-        assert re.search(rf"{self.get_var_pattern('y')} = 5", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('x')} = {self.get_var_pattern('y')}", transformed_source) is not None
-        assert (
-            re.search(rf"{self.get_var_pattern('return')} = {self.get_var_pattern('x')} \* 2", transformed_source) is not None
-        )
-        assert re.search(rf"{self.get_var_pattern('z')} = {self.get_var_pattern('return')}", transformed_source) is not None
-        assert (
-            re.search(rf"{self.get_var_pattern('return')} = {self.get_var_pattern('z')} \+ 1", transformed_source) is not None
-        )
-        assert re.search(rf"res = {self.get_var_pattern('return')}", transformed_source) is not None
+        var = self._get_var_pattern()
+        expectations = [
+            (rf"res = {var}",),
+            # Body
+            # Assigns follwed by outer
+            (rf"({var}) = 8", rf"{var} = \1\n", rf"{var} = z \+ 1"),
+            # Assign, followed by inner
+            (rf"{var} = 8", rf"({var}) = {var}\n", rf"{var} = \1 \* 2"),
+            # Inner followed by outer and return
+            (rf"{var} = {var} \* 2", rf"z = {var}", rf"{var} = z \+ 1", rf"res = {var}"),
+        ]
+
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_unfolding_pos_kw_only_args(self):
         """Tests unfolding with positional-only (/) and keyword-only (*) arguments."""
@@ -108,25 +118,25 @@ def pos_kw_func(a, b, /, c, *, d, e=5):
 x = 10
 y = pos_kw_func(1, 2, 3, d=4)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=9)
 
-        assert re.search(rf"{self.get_var_pattern('a')} = 1", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('b')} = 2", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('c')} = 3", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('d')} = 4", transformed_source) is not None
-        assert re.search(rf"{self.get_var_pattern('e')} = 5", transformed_source) is not None
-        assert (
-            re.search(
-                rf"{self.get_var_pattern('res')} = "
-                + rf"{self.get_var_pattern('a')} \+ "
-                + rf"{self.get_var_pattern('b')} \+ "
-                + rf"{self.get_var_pattern('c')} \+ "
-                + rf"{self.get_var_pattern('d')} \+ "
-                + rf"{self.get_var_pattern('e')}",
-                transformed_source,
-            )
-            is not None
-        )
+        var = self._get_var_pattern()
+        expectations = [
+            # Unaffected
+            (r"x = 10", rf"y = {var}"),
+            # Param assigns
+            (rf"({var}) = 1", rf"res = \1 \+ {var} \+ {var} \+ {var} \+ {var}"),
+            (rf"({var}) = 2", rf"res = {var} \+ \1 \+ {var} \+ {var} \+ {var}"),
+            (rf"({var}) = 3", rf"res = {var} \+ {var} \+ \1 \+ {var} \+ {var}"),
+            (rf"({var}) = 4", rf"res = {var} \+ {var} \+ {var} \+ \1 \+ {var}"),
+            (rf"({var}) = 5", rf"res = {var} \+ {var} \+ {var} \+ {var} \+ \1"),
+            # Return
+            (rf"res = {var} \+ {var} \+ {var} \+ {var} \+ {var}", rf"({var}) = res", r"y = \1"),
+        ]
+
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_unfolding_aug_assign(self):
         """Tests unfolding when the call is part of an augmented assignment (+=)."""
@@ -137,13 +147,21 @@ def add_five(x):
 val = 10
 val += add_five(val)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=4)
 
-        assert re.search(rf"{self.get_var_pattern('x')} = val", transformed_source) is not None
-        assert (
-            re.search(rf"{self.get_var_pattern('return')} = {self.get_var_pattern('x')} \+ 5", transformed_source) is not None
-        )
-        assert re.search(rf"val \+= {self.get_var_pattern('return')}", transformed_source) is not None
+        var = self._get_var_pattern()
+        expectations = [
+            # Unaffected
+            (r"val = 10", rf"val \+= {var}"),
+            # Param assigns + body
+            (rf"({var}) = val", rf"{var} = \1 \+ 5"),
+            # Return
+            (rf"({var}) = {var} \+ 5", r"val \+= \1"),
+        ]
+
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_unfolding_ann_assign(self):
         """Tests unfolding with type annotations (AnnAssign) and local variable hints."""
@@ -154,11 +172,16 @@ def simple_func(x: int) -> int:
 
 res: int = simple_func(10)
 """
-        transformed_source = self._transform(source)
+        transformed = self._transform(source)
+        assert_line_count_equals(transformed, expected_line_count=4)
 
-        # Check local variable renaming with type hint
-        assert (
-            re.search(rf"{self.get_var_pattern('y')}: int = {self.get_var_pattern('x')} \+ 5", transformed_source) is not None
-        )
-        # Check return value assignment with type hint
-        assert re.search(rf"res: int = {self.get_var_pattern('return')}", transformed_source) is not None
+        var = self._get_var_pattern()
+        expectations = [
+            # Param assigns + body
+            (rf"({var}) = 10", r"y: int = \1 \+ 5", rf"{var} = y"),
+            # return
+            (rf"({var}) = y", r"res: int = \1"),
+        ]
+
+        for statements in expectations:
+            assert_statement_order_exactly_once(transformed, var, *statements)

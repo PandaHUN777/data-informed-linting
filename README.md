@@ -1,9 +1,9 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.10.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.10.0)
-[![Project size](https://img.shields.io/badge/Project_size-8209_LOC,_5740_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(70.2_±_19.8)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.11.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.11.0)
+[![Project size](https://img.shields.io/badge/Project_size-10132_LOC,_7107_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(70.9_±_18.9)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 
 
 Dille is a static analysis prototype for machine learning and statistical software that detects semantic faults by leveraging data characteristics. It operates as a plugin for [Pylint](https://pylint.pycqa.org/).
@@ -95,4 +95,5 @@ This project is licensed under the MIT License.
 
 ## Related pubications
 
-- Willem Meijer, Kristian Sandahl, and Dániel Varró. 2026. Data-aware Static Analysis: Improving Detection of Semantic Faults in Machine Learning Code Using Data Characteristics. In _Proceedings of IEEE/ACM 48th International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER ’26)._ ACM, New York, NY, USA, 5 pages.
+- Willem Meijer, Kristian Sandahl, and Dániel Varró. 2026. Data-aware Static Analysis: Improving Detection of Semantic Faults in Machine Learning Code Using Data Characteristics. In _Proceedings of IEEE/ACM 48th International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER ’26)._ ACM, New York, NY, USA, 5 pages. https://doi.org/10.1145/3786582.3786805
+- Willem Meijer, Louis Ohl, Kristian Sandahl, and Dániel Varró. 2026. Are we lost in the woods? Detecting silent semantic faults for random forest classifiers with data-informed static analysis. _arXiv._ https://doi.org/10.48550/arXiv.2606.07709

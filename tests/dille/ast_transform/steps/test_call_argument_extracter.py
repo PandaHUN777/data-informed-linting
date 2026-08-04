@@ -1,93 +1,147 @@
-import re
-from dille.ast_transformation.steps.call_argument_extracter import CallArgumentExtractor
+from dille.ast_transformation.transformers.call_argument_extracter import CallArgumentExtractor
+
 from tests.util.transformer_test_case import TransformerTestCase
+from tests.dille.ast_transform.steps.util import assert_statement_order_exactly_once
 
 
 class TestCallArgumentExtractor(TransformerTestCase):
-    def _transform(self, source: str) -> str:
-        """Helper to transform source code using CallArgumentExtractor."""
-        transformer = CallArgumentExtractor()
-        return self._apply_transform(source, transformer)
-
-    def get_var_pattern(self):
-        """Returns a regex pattern for a renamed variable."""
-        return r"_dil_cae_\d+"
+    TRANSFORMER_TYPE = CallArgumentExtractor
 
     def test_basic_extraction(self):
         """Tests extraction of a constant argument."""
         source = "f(1)"
         transformed = self._transform(source)
-        # Should be: _dil_cae_0 = 1; f(_dil_cae_0)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"f\({self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 2
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"f\(\1\)")]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_nested_call_extraction(self):
         """Tests recursive extraction of nested calls."""
         source = "f(g(1))"
         transformed = self._transform(source)
-        # Should be: _dil_cae_0 = 1; _dil_cae_1 = g(_dil_cae_0); f(_dil_cae_1)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = g\({self.get_var_pattern()}\)", transformed) is not None
-        assert re.search(rf"f\({self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 3
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"g\(\1\)"), (rf"({var}) = g\({var}\)", r"f\(\1\)")]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_keyword_extraction(self):
         """Tests extraction of keyword arguments."""
         source = "f(x=1)"
         transformed = self._transform(source)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"f\(x={self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 2
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"f\(x=\1\)")]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_mixed_arguments(self):
         """Tests that Name arguments are NOT extracted while others are."""
         source = "f(a, 1, b=2, c=d)"
+
         transformed = self._transform(source)
-        # a and d should NOT be extracted
-        assert re.search(rf"f\(a, {self.get_var_pattern()}, b={self.get_var_pattern()}, c=d\)", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = 2", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 3
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", rf"f\(a, \1, b={var}, c=d\)"), (rf"({var}) = 2", rf"f\(a, {var}, b=\1, c=d\)")]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_ann_assign_extraction(self):
         """Tests extraction in AnnAssign."""
         source = "x: int = f(1)"
+
         transformed = self._transform(source)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"x: int = f\({self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 2
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"f\(\1\)"), (rf"x: int = f\({var}\)",)]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_aug_assign_extraction(self):
         """Tests extraction in AugAssign."""
         source = "x += f(1)"
+
         transformed = self._transform(source)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"x \+= f\({self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 2
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"f\(\1\)"), (rf"x \+= f\({var}\)",)]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_attribute_call_extraction(self):
         """Tests extraction in a method call on an attribute."""
         source = "obj.method(1)"
+
         transformed = self._transform(source)
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"obj\.method\({self.get_var_pattern()}\)", transformed) is not None
+
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 2
+
+        var = self._get_var_pattern()
+        expecations = [(rf"({var}) = 1", r"obj.method\(\1\)")]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
 
     def test_elaborate_script(self):
         """Tests extraction across a multi-line script."""
         source = """
-a = f(g(1), h(2))
+a = f(g(1), h(2))[q(a='A')]
 obj.method(x, i(3))
 x = 10
 f(x)
 """
         transformed = self._transform(source)
-        # Verify first line
-        assert re.search(rf"{self.get_var_pattern()} = 1", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = g\({self.get_var_pattern()}\)", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = 2", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = h\({self.get_var_pattern()}\)", transformed) is not None
-        assert re.search(rf"a = f\({self.get_var_pattern()}, {self.get_var_pattern()}\)", transformed) is not None
+        line_count = sum([1 for line in transformed.splitlines() if len(line.strip()) > 0])
+        assert line_count == 11
 
-        # Verify second line
-        assert re.search(rf"{self.get_var_pattern()} = 3", transformed) is not None
-        assert re.search(rf"{self.get_var_pattern()} = i\({self.get_var_pattern()}\)", transformed) is not None
-        assert re.search(rf"obj\.method\(x, {self.get_var_pattern()}\)", transformed) is not None
+        var = self._get_var_pattern()
 
-        # Verify the rest remains intact
-        assert "x = 10" in transformed
-        assert "f(x)" in transformed
+        expecations = [
+            # Primitives line 1
+            (rf"({var}) = 'A'", r"q\(a=\1\)"),
+            (rf"({var}) = 2", r"h\(\1\)"),
+            (rf"({var}) = 1", r"g\(\1\)"),
+            # Nested statements line 1
+            (rf"({var}) = g\({var}\)", rf"f\(\1, {var}\)"),
+            (rf"({var}) = h\({var}\)", rf"f\({var}, \1\)"),
+            # statements line 2
+            (rf"({var}) = 3", r"i\(\1\)"),
+            (rf"({var}) = i\({var}\)", r"obj\.method\(x, \1\)"),
+            # Unaffected lines
+            (r"x = 10",),
+            (r"f\(x\)",),
+        ]
+
+        for statements in expecations:
+            assert_statement_order_exactly_once(transformed, var, *statements)
+
+    def _get_var_pattern(self):
+        """Returns a regex pattern for a renamed variable."""
+        return r"__dille_call_argument_\d+"

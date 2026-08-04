@@ -19,9 +19,11 @@
 				"mechatroner.rainbow-csv",
 				"ms-toolsai.datawrangler",
 				"ms-toolsai.jupyter",
-				"Gruntfuggly.todo-tree"
+				"Gruntfuggly.todo-tree",
+				"justuskarlsson.plan-uml"
 			],
 			"settings": {
+				"todo-tree.ripgrep": "/usr/bin/rg",
 				"python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
 				"python.terminal.activateEnvironment": true,
 				"python.testing.pytestArgs": [

@@ -1,31 +1,26 @@
+from typing import Type
+
 import astroid
-from functools import partial
+
+from dille.ast_transformation.transform import MLCodeTransformer
+from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 
 
 class TransformerTestCase:
-    def _apply_transform(self, source: str, transformer) -> str:
-        """Helper to transform source code using a specific transformer."""
-        module = astroid.parse(source)
+    TRANSFORMER_TYPE: Type[AstroidTransformer]
+    TRANSFORMER_KWARGS = dict()
 
-        # Manually register transforms for the duration of the test
-        registrations = transformer.get_registrations()
+    # def setup_method(self):
+    #     """Helper to transform source code using ChainSplitter."""
+    #     self._transformer = self.TRANSFORMER_TYPE(**self.TRANSFORMER_KWARGS)
+    #     transformers = [self._transformer]
+    #     self._ml_code_transformer = MLCodeTransformer(transformers=transformers)
 
-        # We wrap the callbacks to pass the node as a keyword argument 'node',
-        # because the trace_new_nodes decorator explicitly requires it.
-        def wrapped_callback(cb, node):
-            return cb(node=node)
+    def _transform(self, source: str) -> str:
+        self._transformer = self.TRANSFORMER_TYPE(**self.TRANSFORMER_KWARGS)
+        transformers = [self._transformer]
+        self._ml_code_transformer = MLCodeTransformer(transformers=transformers)
 
-        registered = list()
-        for node_type, callback in registrations:
-            _cb = partial(wrapped_callback, callback)
-            astroid.MANAGER.register_transform(node_type, _cb)
-            registered.append((node_type, _cb))
-
-        try:
-            # Trigger the transformation
-            astroid.MANAGER.visit_transforms(module)
-            return module.as_string()
-        finally:
-            # Clean up registrations to avoid affecting other tests
-            for node_type, callback in registered:
-                astroid.MANAGER.unregister_transform(node_type, callback)
+        tree = astroid.parse(source)
+        transformed = tree.as_string()
+        return transformed
