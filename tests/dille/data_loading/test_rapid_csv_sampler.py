@@ -7,12 +7,13 @@ from scipy.stats import chisquare
 from dille.astroid.kwargs import extract_call_arguments
 from dille.astroid.function_interface import get_function_interface
 from dille.util.dynamic_imports import import_object
-from dille.data_loading.loaders.rapid_csv import PandasReadCSVSampledLoader
+from dille.data_loading.loaders.rapid_csv import RapidCSVCalculator
 from dille.data_loading.loaders.sampling.rapid_csv_sampler import RapidCsvSampler
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 
 from tests.resources.resource_management import (
     get_dataset_path,
-    load_data_based_script,
+    load_data_based_script_and_path,
 )
 
 
@@ -34,15 +35,16 @@ class TestTestDatasetRead:
         assert df.shape[1] == 100
 
     def test_pandas_read_csv_returned_shape(self):
-        pycode = load_data_based_script("pd_load_data", ["numeric_uniform_dataset"])
-        tree = astroid.parse(pycode)
+        pycode, pycode_path = load_data_based_script_and_path("pd_load_data", ["numeric_uniform_dataset"])
+        tree = astroid.parse(pycode, path=pycode_path)
         call = tree.body[1].value
         func = import_object("pandas.read_csv")
         func_interface = get_function_interface(func)
         kwargs = extract_call_arguments(call, func_interface, True)
         sample_size = 385
-        csv_loader = PandasReadCSVSampledLoader(sample_size)
-        df = csv_loader.pandas_read_csv(context=None, kwargs=kwargs)
+        config = DatasetApiConflictCheckerConfig(sample_size=385)
+        csv_loader = RapidCSVCalculator(config)
+        df = csv_loader.load_dataframe(context=None, kwargs=kwargs)
         all_data_is_numeric = all(pd.api.types.is_numeric_dtype(t) for t in df.dtypes)
         assert all_data_is_numeric
         margin_of_error = 10

@@ -5,11 +5,13 @@ import logging
 
 from dille import plugin
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(lineno)d:%(message)s")
+LOG_FORMAT = "%(levelname)s:%(name)s:%(lineno)d:%(message)s"
+
+logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
 
 logger = logging.getLogger(__name__)
 
-__version__ = "0.9.9"
+__version__ = "0.11.1"
 
 logger.info(f"Initializing dille v{__version__}")
 

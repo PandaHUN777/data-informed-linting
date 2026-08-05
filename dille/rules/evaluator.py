@@ -1,4 +1,4 @@
-from collections.abc import Sequence, Mapping
+from collections.abc import Sequence, Mapping, Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import reduce
@@ -41,9 +41,7 @@ class RuleEvalState(Enum):
             return RuleEvalState.Error
         # Standard boolean logic for PASSED/FAILED
         return (
-            RuleEvalState.Passed
-            if (self == RuleEvalState.Passed and other == RuleEvalState.Passed)
-            else RuleEvalState.Failed
+            RuleEvalState.Passed if (self == RuleEvalState.Passed and other == RuleEvalState.Passed) else RuleEvalState.Failed
         )
 
     def __or__(self, other):
@@ -53,11 +51,7 @@ class RuleEvalState(Enum):
         if self == RuleEvalState.Error or other == RuleEvalState.Error:
             return RuleEvalState.Error
         # Standard boolean logic for PASSED/FAILED
-        return (
-            RuleEvalState.Passed
-            if (self == RuleEvalState.Passed or other == RuleEvalState.Passed)
-            else RuleEvalState.Failed
-        )
+        return RuleEvalState.Passed if (self == RuleEvalState.Passed or other == RuleEvalState.Passed) else RuleEvalState.Failed
 
     def __invert__(self):  # This handles the 'not' operation using the ~ operator
         if self == RuleEvalState.Error:
@@ -98,6 +92,7 @@ class RuleEvaluator:
         property_helper: PropertyHelper,
         rules: Mapping[str, Sequence[Rule]],
         fail_rules_on_dille_exception: bool,
+        is_allowed_rule: Callable[[Rule], bool],
     ):
         self._data_tracer = data_tracer
         self._call_tracer = call_tracer
@@ -106,6 +101,7 @@ class RuleEvaluator:
         self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
         self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
         self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
+        self._is_allowed_rule = is_allowed_rule
 
     def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
         """
@@ -127,6 +123,7 @@ class RuleEvaluator:
 
         logger.info(f"Evaluating contract for '{func_id}'")
         rules = self._rules[func_id]
+        rules = [rule for rule in rules if self._is_allowed_rule(rule)]
         prereqs = [
             self._prerequisite_evaluator.meets_parameter_set_requirement,
             self._prerequisite_evaluator.meets_parameter_set_to_requirement,

@@ -1,9 +1,9 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.9.9-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.9.9)
-[![Project size](https://img.shields.io/badge/Project_size-6765_LOC,_4778_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(69.5_±_19.5)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.11.1-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.11.1)
+[![Project size](https://img.shields.io/badge/Project_size-10193_LOC,_7143_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(71.0_±_18.8)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 
 
 Dille is a static analysis prototype for machine learning and statistical software that detects semantic faults by leveraging data characteristics. It operates as a plugin for [Pylint](https://pylint.pycqa.org/).
@@ -24,33 +24,45 @@ You can install `dille` using pip:
 pip install dille
 ```
 
-Or using poetry:
+Or using uv:
 
 ```bash
-poetry add dille
+uv pip install dille
 ```
 
 ## Usage
 
-Since `dille` is a Pylint plugin, you can use it by loading the plugin when running Pylint.
+You can use `dille` either as a standalone command-line interface (CLI) tool or as a plugin for Pylint.
 
-### Basic Usage
+### Standalone CLI
+
+The easiest way to use `dille` is via its standalone CLI, which automatically wraps Pylint and loads the plugin. 
+
+```bash
+dille analyze your_script.py
+```
+
+**CLI Flags:**
+- `--dille-only`: Suppresses all standard Pylint messages (e.g., missing docstrings) and only reports `dille`-specific data-informed linting rules. This is highly recommended if you only want to see data-related faults.
+- `--verbose`: Enables verbose debug logging to help troubleshoot rule evaluation and parsing.
+
+Example:
+```bash
+dille analyze your_script.py --dille-only --verbose
+```
+
+### Pylint Plugin
+
+If you prefer to integrate `dille` into your existing Pylint workflow, you can load it as a plugin.
 
 ```bash
 pylint --load-plugins=dille your_script.py
 ```
 
-### Enabling Specific Checkers
-
-To enable specific checkers (e.g., `non-unique-returns`):
-
-```bash
-pylint --load-plugins=dille --enable=non-unique-returns your_script.py
-```
 
 ## Development
 
-This project uses [Poetry](https://python-poetry.org/) for dependency management.
+This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
 
 1.  Clone the repository:
     ```bash
@@ -60,21 +72,28 @@ This project uses [Poetry](https://python-poetry.org/) for dependency management
 
 2.  Install dependencies:
     ```bash
-    poetry install
+    uv sync --dev
     ```
 
 3.  Run tests:
     ```bash
     make test
     # or
-    poetry run pytest
+    uv run pytest
     ```
+
+## Troubleshooting
+
+### Tests etc. are not working in vscode
+
+When, e.g., the tests fail to load in the vscode "Testing" panel, this might be because vscode uses the global Python installation rather than the virtual environment.
+In this case, run `Ctrl+Shift+P` (to open the vscode's command panel), and type `Python: Select Interpreter`, where you should select the Python interpreter in the `.venv` folder.
 
 ## License
 
 This project is licensed under the MIT License.
 
-
 ## Related pubications
 
-- Willem Meijer, Kristian Sandahl, and Dániel Varró. 2026. Data-aware Static Analysis: Improving Detection of Semantic Faults in Machine Learning Code Using Data Characteristics. In _Proceedings of IEEE/ACM 48th International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER ’26)._ ACM, New York, NY, USA, 5 pages.
+- Willem Meijer, Kristian Sandahl, and Dániel Varró. 2026. Data-aware Static Analysis: Improving Detection of Semantic Faults in Machine Learning Code Using Data Characteristics. In _Proceedings of IEEE/ACM 48th International Conference on Software Engineering: New Ideas and Emerging Results (ICSE-NIER ’26)._ ACM, New York, NY, USA, 5 pages. https://doi.org/10.1145/3786582.3786805
+- Willem Meijer, Louis Ohl, Kristian Sandahl, and Dániel Varró. 2026. Are we lost in the woods? Detecting silent semantic faults for random forest classifiers with data-informed static analysis. _arXiv._ https://doi.org/10.48550/arXiv.2606.07709
