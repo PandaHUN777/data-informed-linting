@@ -11,6 +11,7 @@ from dille.astroid.node_timestamp import get_root_timestamp
 from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,10 @@ class PipelineExtracter:
             pipeline = self._get_from_cache(node)
             if pipeline is not None:
                 return pipeline
-        pipeline = self._extract_for(node)
+        try:
+            pipeline = self._extract_for(node)
+        except Exception as ex:
+            raise DilleException('Could not extract pipeline for node', node) from ex
         if pipeline is not None and self._use_cache:
             self._update_cache(pipeline)
         return pipeline
