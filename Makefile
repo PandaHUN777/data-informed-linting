@@ -21,4 +21,4 @@ test:
 	uv run --active pytest .
 
 metrics:
-	./scripts/project_complexity/update_complexity_metrics.sh
+	python ./scripts/project_complexity/update_complexity_metrics.py
