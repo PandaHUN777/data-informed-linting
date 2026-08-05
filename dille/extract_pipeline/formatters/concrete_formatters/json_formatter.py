@@ -122,13 +122,15 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         return self.extract_from_name(node)
 
     def extract_from_const(self, node: PipelineNode) -> dict:
-        return {}
+        return dict()
 
     def _parameter_to_value(self, node: nodes.NodeNG | Sequence[nodes.NodeNG]) -> Tuple[Sequence[Any] | None, Any]:
         def _single_parameter_to_value(node: nodes.NodeNG) -> Tuple[bool, Any]:
             if isinstance(node, nodes.Const):
                 return False, node.value
             key = get_semantic_node_id(node)
+            if key not in self._key_to_id_mapping:
+                raise DilleException(f"Could not find ID for semantic key: {key}")
             value = self._key_to_id_mapping[key]
             return True, value
 

@@ -106,8 +106,7 @@ def _do_analysis(linter, paths):
             try:
                 transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
             except Exception as ex:
-                logger.error(f"AST transformation failed on file {path}: {ex}")
-                continue
+                raise DilleException('Failed preprocessing') from ex
             assert isinstance(transformed_pycode, str)
             output_py_path = temp_dir.joinpath(py_path.name)
             with open(output_py_path, "w+", encoding="utf-8") as output_py_file:
