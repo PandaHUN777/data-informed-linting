@@ -102,10 +102,11 @@ class PipelineCallNode(PipelineNode):
 
 
 class PipelineExtracter(AstroidCommandHelper):
-    def __init__(self, data_tracer: DataTracer, use_cache: bool = True):
+    def __init__(self, data_tracer: DataTracer, use_cache: bool = True, raise_on_exception: bool = True):
         super().__init__(subject=self, command_prefix="_extract_trace_for_")
         self._data_tracer = data_tracer
         self._use_cache = use_cache
+        self._raise_on_exception = raise_on_exception
         self._all_pipelines: MutableMapping[str, PipelineNode] = dict()
 
     def as_mapping(self) -> MutableMapping[str, PipelineNode]:
@@ -156,7 +157,9 @@ class PipelineExtracter(AstroidCommandHelper):
         try:
             pipeline = self._extract_for(node)
         except Exception as ex:
-            raise DilleException('Could not extract pipeline for node', node) from ex
+            if self._raise_on_exception:
+                raise DilleException('Could not extract pipeline for node', node) from ex
+            pipeline = None
         if pipeline is not None and self._use_cache:
             self._update_cache(pipeline)
         return pipeline
@@ -179,11 +182,7 @@ class PipelineExtracter(AstroidCommandHelper):
         if source_node is None:
             raise ValueError("source_node is None with node", node)
         if self.command_exists(source_node):
-            try:
-                parents = self.call(source_node)
-            except Exception as ex:
-                logger.warning(("Failed to extract parents from node", source_node, ex))
-                parents = None
+            parents = self.call(source_node)
         else:
             parents = self.extract_for(source_node)
         if parents is None or isinstance(parents, PipelineNode):

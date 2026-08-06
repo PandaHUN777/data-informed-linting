@@ -31,7 +31,7 @@ class CommandHelper:
         subject: Any,
         # TODO: Set default prefix to `visit_` to make it consistent with `ASTWalker` and `NodeVisitor`
         command_prefix: str,
-        command_resolver: Callable[[T], str] | None = None,
+        command_resolver: Callable[[Any], str] | None = None,
         pass_key_to_command: bool = False,
     ):
         self._subject = subject
@@ -90,10 +90,11 @@ class CommandHelper:
             res = method(self._subject, **kwargs)
         return res
 
-    def _resolve_key(self, key: T) -> str:
+    def _resolve_key(self, key: Any) -> str:
         """
         Resolves the key to a method name.
         """
+        assert self._command_resolver is not None
         try:
             key = self._command_resolver(key)
         except Exception as ex:
