@@ -23,6 +23,7 @@ class PlantUMLFormatter(BaseFormatter):
         "AssignName": "#FFD700",  # Soft Gold / Light Orange
     }
     DEFAULT_COLOR = "#D3D3D3"  # Light Gray
+    BROKEN_NODE_COLOR = "#FF6B6B"  # Coral Red / Soft Alert
 
     # Highlight color for fields that act as/reference inputs
     INPUT_REF_HIGHLIGHT = "#FFE4E1"  # Misty Rose / Soft Accent
@@ -37,6 +38,7 @@ class PlantUMLFormatter(BaseFormatter):
         for node_type, color in self.TYPE_COLORS.items():
             legend_lines.append(f"  <back:{color}>   </back> {node_type}")
         legend_lines.append(f"  <back:{self.DEFAULT_COLOR}>   </back> Default / Other")
+        legend_lines.append(f"  <back:{self.BROKEN_NODE_COLOR}>   </back> Broken Node")
         legend_lines.append(f"  <back:{self.INPUT_REF_HIGHLIGHT}>   </back> Referenced Field")
         legend_lines.append("endlegend")
         return legend_lines
@@ -56,14 +58,21 @@ class PlantUMLFormatter(BaseFormatter):
 
         # 1. Define nodes (classes) and their internal fields
         for node_id, data in nodes_data.items():
-            semantic_name = data.get("semantic_name") or data.get("type", "Node")
-            node_type = data.get("type", "")
-            color = self.TYPE_COLORS.get(node_type, self.DEFAULT_COLOR)
+            is_broken = data.get("is_broken_node", False)
+
+            if is_broken:
+                title = "⚠️ Broken Node"
+                color = self.BROKEN_NODE_COLOR
+            else:
+                semantic_name = data.get("semantic_name") or data.get("type", "Node")
+                node_type = data.get("type", "")
+                title = f"{semantic_name}: {node_type}"
+                color = self.TYPE_COLORS.get(node_type, self.DEFAULT_COLOR)
 
             # Check if this node has active references to highlight relevant fields
             has_references = bool(data.get(_REFERENCES_KEY, []))
 
-            lines.append(f'class "{semantic_name}: {node_type}" as {node_id} {color} {{')
+            lines.append(f'class "{title}" as {node_id} {color} {{')
 
             # Render parameters as class fields (highlighting referenced fields if present)
             if "parameters" in data and isinstance(data["parameters"], dict):

@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import Tuple, Optional, TypeAlias, Union, List
+from typing import Tuple, Optional, List
 from collections.abc import MutableMapping
 from copy import deepcopy
 
@@ -24,6 +24,7 @@ def get_semantic_node_id(node: nodes.NodeNG) -> str:
     :return: semantic ID for the specified node.
     :rtype: str
     """
+
     s = f"{type(node).__name__}({node.lineno}:{node.end_lineno},{node.col_offset}:{node.end_col_offset})"
 
     if isinstance(node, nodes.Name):
@@ -55,14 +56,7 @@ class PipelineNode:
     children: list["PipelineNode"] | None
 
     def __str__(self):
-        s = get_semantic_node_id(self.ast_node) + "\n"
-        for parent in self.parents:
-            str_parent = str(parent)
-            for line in str_parent.split("\n"):
-                if len(line.strip()) == 0:
-                    continue
-                line = f"\t{line}\n"
-                s += line
+        s = get_semantic_node_id(self.ast_node)
         return s
 
     def as_mapping(self) -> MutableMapping[str, "PipelineNode"]:
@@ -95,6 +89,17 @@ class PipelineCallNode(PipelineNode):
         idx = keywords.index(keyword)
         parent = self.parents[idx]
         return parent
+
+
+@dataclass
+class BrokenPipelineNode(PipelineNode):
+    """
+    Represents an area in the pipeline where our extractor failed,
+    and thus couldn't continue.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(ast_node=nodes.SYNTHETIC_ROOT, parents=list(), children=None)
 
 
 class PipelineExtracter(AstroidCommandHelper):
@@ -142,10 +147,10 @@ class PipelineExtracter(AstroidCommandHelper):
         for parent in pipeline.parents:
             self._update_cache(parent)
 
-    def extract_for(self, node: nodes.NodeNG) -> PipelineNode | None:
+    def extract_for(self, node: nodes.NodeNG) -> PipelineNode:
         if not self.command_exists(node):
             logger.error(f"Reached unsupported node of type {type(node)}, returning None as the sub-pipeline of {node}")
-            return None
+            return BrokenPipelineNode()
         if self._use_cache:
             pipeline = self._get_from_cache(node)
             if pipeline is not None:
@@ -155,8 +160,8 @@ class PipelineExtracter(AstroidCommandHelper):
         except Exception as ex:
             if self._raise_on_exception:
                 raise DilleException('Could not extract pipeline for node', node) from ex
-            pipeline = None
-        if pipeline is not None and self._use_cache:
+            pipeline = BrokenPipelineNode()
+        if self._use_cache:
             self._update_cache(pipeline)
         return pipeline
 
@@ -181,9 +186,8 @@ class PipelineExtracter(AstroidCommandHelper):
             parents = self.call(source_node)
         else:
             parents = self.extract_for(source_node)
-        if parents is None or isinstance(parents, PipelineNode):
+        if isinstance(parents, PipelineNode):
             parents = [parents]
-        parents = [p for p in parents if p is not None]
         pipeline = PipelineNode(node, parents, children=None)
         return pipeline
 
@@ -201,16 +205,13 @@ class PipelineExtracter(AstroidCommandHelper):
             args = (arg for arg in args if isinstance(arg, nodes.Name))
             for sub_arg in args:
                 sub_pipeline = self.extract_for(sub_arg)
-                if sub_pipeline is None:
-                    continue
                 parents.append(sub_pipeline)
         pl = PipelineCallNode(node, parents, children=None, kwargs=kwargs)
         return pl
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript) -> PipelineNode:
         sub_pipeline = self.extract_for(node.value)
-        sub_pipeline = [sub_pipeline] if sub_pipeline is not None else list()
-        pl = PipelineNode(node, sub_pipeline, children=None)
+        pl = PipelineNode(node, [sub_pipeline], children=None)
         return pl
 
     def _extract_trace_for_expr(self, node: nodes.Expr):
@@ -220,7 +221,7 @@ class PipelineExtracter(AstroidCommandHelper):
 
 def build_pipeline_trace_from(
     node: nodes.NodeNG, data_tracer: DataTracer, return_extracter: bool = False
-) -> None | PipelineNode | Tuple[None | PipelineNode, PipelineExtracter]:
+) -> PipelineNode | Tuple[PipelineNode, PipelineExtracter]:
     """
     Helper method to build a pipeline trace without
     instantiating a PipelineExtracter instance yourself.

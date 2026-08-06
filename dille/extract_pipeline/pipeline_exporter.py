@@ -5,10 +5,9 @@ from typing import Optional, Mapping
 import astroid.nodes as nodes
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode, get_semantic_node_id
+from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode
 from dille.extract_pipeline.formatters.factory import get_formatter_from_string
 from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.astroid.astroid_command_helper import AstroidVisitor
 
 
@@ -67,7 +66,7 @@ def export_pipeline(checker: DatasetApiConflictChecker, output_path: Path, expor
 def _topological_sort(pipeline: Mapping[str, PipelineNode]) -> dict[str, PipelineNode]:
     dependency_graph = dict()
     for key, node in pipeline.items():
-        parent_ids = [get_semantic_node_id(parent.ast_node) for parent in node.parents]
+        parent_ids = [str(parent) for parent in node.parents]
         dependency_graph[key] = parent_ids
     ts = TopologicalSorter(dependency_graph)
     sorted_dict = {key: pipeline[key] for key in ts.static_order()}
