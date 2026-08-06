@@ -42,7 +42,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             self._nodes[id] = base_extract
             self._key_to_id_mapping[key] = id
         # Removes replaced broken nodes.
-        self._nodes = {id: value for id, value in self._nodes.items() if not (id.startswith("C") and "is_broken_node" in id)}
+        self._nodes = {id: value for id, value in self._nodes.items() if not (id.startswith("C") and "is_broken_node" in value)}
         j_result = json.dumps(self._nodes, **self._json_kwargs)
         return j_result
 
@@ -67,13 +67,20 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         return extract
 
     def replace_broken_references(self, references: list[str]) -> list[str]:
+        dropped = set()
         for i in range(len(references)):
             reference = references[i]
             node = self._nodes[reference]
-            if "is_broken_node" in node:
+            if "is_broken_node" not in node:
+                continue
+            if node['reason'] == 'error':
                 broken_id = self._counter_broken.get_next()
                 references[i] = broken_id
                 self._nodes[broken_id] = node
+            elif node['reason'] == 'unsupported':
+                dropped.add(references[i])
+        for drop in dropped:
+            references.remove(drop)
         return references
 
     def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
@@ -146,7 +153,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         return dict()
 
     def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
-        return {"is_broken_node": True}
+        return {"is_broken_node": True, "reason": node.reason}
 
     def _parameter_to_value(self, node: nodes.NodeNG | Sequence[nodes.NodeNG]) -> Tuple[Sequence[Any] | None, Any]:
         def _single_parameter_to_value(node: nodes.NodeNG) -> Tuple[bool, Any]:

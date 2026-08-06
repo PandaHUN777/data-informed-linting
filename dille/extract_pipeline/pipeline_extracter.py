@@ -98,7 +98,8 @@ class BrokenPipelineNode(PipelineNode):
     and thus couldn't continue.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
         super().__init__(ast_node=nodes.SYNTHETIC_ROOT, parents=list(), children=None)
 
 
@@ -149,8 +150,9 @@ class PipelineExtracter(AstroidCommandHelper):
 
     def extract_for(self, node: nodes.NodeNG) -> PipelineNode:
         if not self.command_exists(node):
-            logger.error(f"Reached unsupported node of type {type(node)}, returning None as the sub-pipeline of {node}")
-            return BrokenPipelineNode()
+            logger.error(
+                f"Reached unsupported node of type {type(node)}, returning `BrokenPipelineNode` as the sub-pipeline of {node}")
+            return BrokenPipelineNode(reason='unsupported')
         if self._use_cache:
             pipeline = self._get_from_cache(node)
             if pipeline is not None:
@@ -160,7 +162,7 @@ class PipelineExtracter(AstroidCommandHelper):
         except Exception as ex:
             if self._raise_on_exception:
                 raise DilleException("Could not extract pipeline for node", node) from ex
-            pipeline = BrokenPipelineNode()
+            pipeline = BrokenPipelineNode(reason='error')
         if self._use_cache:
             self._update_cache(pipeline)
         return pipeline
