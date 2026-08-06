@@ -159,7 +159,7 @@ class PipelineExtracter(AstroidCommandHelper):
             pipeline = self.call(node)
         except Exception as ex:
             if self._raise_on_exception:
-                raise DilleException('Could not extract pipeline for node', node) from ex
+                raise DilleException("Could not extract pipeline for node", node) from ex
             pipeline = BrokenPipelineNode()
         if self._use_cache:
             self._update_cache(pipeline)

@@ -42,10 +42,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             self._nodes[id] = base_extract
             self._key_to_id_mapping[key] = id
         # Removes replaced broken nodes.
-        self._nodes = {
-            id: value for id, value in self._nodes.items()
-            if not (id.startswith('C') and 'is_broken_node' in id)
-        }
+        self._nodes = {id: value for id, value in self._nodes.items() if not (id.startswith("C") and "is_broken_node" in id)}
         j_result = json.dumps(self._nodes, **self._json_kwargs)
         return j_result
 
@@ -64,8 +61,8 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         if is_success:
             # Enforces that all referenced broken nodes
             # are stored separately.
-            if 'references' in enriched_extract:
-                enriched_extract['references'] = self.replace_broken_references(enriched_extract['references'])
+            if "references" in enriched_extract:
+                enriched_extract["references"] = self.replace_broken_references(enriched_extract["references"])
             extract.update(enriched_extract)
         return extract
 
@@ -73,7 +70,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         for i in range(len(references)):
             reference = references[i]
             node = self._nodes[reference]
-            if 'is_broken_node' in node:
+            if "is_broken_node" in node:
                 broken_id = self._counter_broken.get_next()
                 references[i] = broken_id
                 self._nodes[broken_id] = node
@@ -81,7 +78,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
 
     def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
         if isinstance(command, BrokenPipelineNode):
-            return f'{self._command_prefix}broken_node'
+            return f"{self._command_prefix}broken_node"
         node = command.ast_node
         clz = node.__class__.__name__.lower()
         method_key = f"{self._command_prefix}{clz}"
@@ -149,7 +146,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         return dict()
 
     def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
-        return {'is_broken_node': True}
+        return {"is_broken_node": True}
 
     def _parameter_to_value(self, node: nodes.NodeNG | Sequence[nodes.NodeNG]) -> Tuple[Sequence[Any] | None, Any]:
         def _single_parameter_to_value(node: nodes.NodeNG) -> Tuple[bool, Any]:
