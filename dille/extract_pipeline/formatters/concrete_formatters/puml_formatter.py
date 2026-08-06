@@ -27,9 +27,9 @@ class PlantUMLFormatter(BaseFormatter):
     # Highlight color for fields that act as/reference inputs
     INPUT_REF_HIGHLIGHT = "#FFE4E1"  # Misty Rose / Soft Accent
 
-    def __init__(self, **json_kwargs) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self._json_formatter = JSONFormatter(**json_kwargs)
+        self._json_formatter = JSONFormatter()
 
     def _generate_legend_lines(self) -> list[str]:
         """Generates a PlantUML legend detailing the color codes."""

@@ -34,17 +34,15 @@ class PipelineExporter(AstroidVisitor):
         if not isinstance(node.func, nodes.Attribute):
             return
         name = node.func.attrname
-        if name not in {"fit", "predict", "fit_predict", "transform"}:
-            return
-        if not isinstance(node.parent, (nodes.Assign, nodes.AnnAssign)):
+        if name not in {"fit", "predict", "transform", "fit_predict", "fit_transform"}:
             return
         if isinstance(node.parent, nodes.Assign):
-            if len(node.parent.targets) > 1:
-                raise DilleNotImplementedError()
-            assigned_name = node.parent.targets[0]
-        else:
-            assigned_name = node.parent.target
-        self._extracter.extract_for(assigned_name)
+            for target in node.parent.targets:
+                self._extracter.extract_for(target)
+        elif isinstance(node.parent, nodes.AnnAssign):
+            self._extracter.extract_for(node.parent.target)
+        elif isinstance(node.parent, nodes.Expr):
+            self._extracter.extract_for(node.parent)
 
     def _set_module(self):
         # Finds
