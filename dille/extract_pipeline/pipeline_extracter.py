@@ -12,6 +12,7 @@ from dille.tracing.data_tracer import DataTracer, DataTrace
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
+from dille.astroid.astroid_command_helper import AstroidCommandHelper
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +101,9 @@ class PipelineCallNode(PipelineNode):
         return parent
 
 
-class PipelineExtracter:
+class PipelineExtracter(AstroidCommandHelper):
     def __init__(self, data_tracer: DataTracer, use_cache: bool = True):
+        super().__init__(subject=self, command_prefix="_extract_trace_for_")
         self._data_tracer = data_tracer
         self._use_cache = use_cache
         self._all_pipelines: MutableMapping[str, PipelineNode] = dict()
@@ -176,14 +178,13 @@ class PipelineExtracter:
         source_node = source_node.value
         if source_node is None:
             raise ValueError("source_node is None with node", node)
-        if isinstance(source_node, nodes.Call):
-            parents = self._extract_trace_for_call(source_node)
-        elif isinstance(source_node, nodes.Subscript):
-            parents = self._extract_trace_for_subscript(source_node)
+        if self.command_exists(source_node):
+            try:
+                parents = self.call(source_node)
+            except Exception as ex:
+                logger.warning(("Failed to extract parents from node", source_node, ex))
+                parents = None
         else:
-            # TODO: Is this check necessary, considering we do the exact same one a couple lines earlier?
-            if source_node is None:
-                raise ValueError("source_node is None with node", node)
             parents = self.extract_for(source_node)
         if parents is None or isinstance(parents, PipelineNode):
             parents = [parents]
@@ -191,7 +192,7 @@ class PipelineExtracter:
         pipeline = PipelineNode(node, parents, children=None)
         return pipeline
 
-    def _extract_trace_for_call(self, node: nodes.Call) -> PipelineCallNode:
+    def _extract_trace_for_call(self, node: nodes.Call) -> PipelineCallNode | None:
         kwargs: EnrichedKwargs = extract_call_arguments_from_call(node, self._data_tracer, set_defaults=False)
         parents: List[PipelineNode] = list()
         for keyword in kwargs.keywords():

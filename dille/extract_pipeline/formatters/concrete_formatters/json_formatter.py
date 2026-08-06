@@ -1,6 +1,7 @@
 from typing import Any, Mapping, Sequence, Tuple
 import json
 import astroid.nodes as nodes
+import logging
 
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
 from dille.extract_pipeline.pipeline_extracter import PipelineNode, PipelineCallNode
@@ -10,6 +11,8 @@ from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import get_semantic_node_id
 
 _REFERENCES_KEY = "references"
+
+logger = logging.getLogger(__name__)
 
 
 class JSONFormatter(CommandHelper, BaseFormatter):
@@ -130,7 +133,8 @@ class JSONFormatter(CommandHelper, BaseFormatter):
                 return False, node.value
             key = get_semantic_node_id(node)
             if key not in self._key_to_id_mapping:
-                raise DilleException(f"Could not find ID for semantic key: {key}")
+                logger.warning(f"Could not find ID for semantic key: {key}")
+                return False, None
             value = self._key_to_id_mapping[key]
             return True, value
 
