@@ -29,9 +29,9 @@ class PlantUMLFormatter(BaseFormatter):
     # Highlight color for fields that act as/reference inputs
     INPUT_REF_HIGHLIGHT = "#FFE4E1"  # Misty Rose / Soft Accent
 
-    def __init__(self, **json_kwargs) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self._json_formatter = JSONFormatter(**json_kwargs)
+        self._json_formatter = JSONFormatter()
 
     def _generate_legend_lines(self) -> list[str]:
         """Generates a PlantUML legend detailing the color codes."""
@@ -52,7 +52,9 @@ class PlantUMLFormatter(BaseFormatter):
         # Extract the node metadata dictionary using JSONFormatter
         json_output = self._json_formatter.export(pipelines)
         nodes_data: dict[str, dict[str, Any]] = json.loads(json_output)
+        return self.export_from(nodes_data)
 
+    def export_from(self, nodes_data: dict[str, dict[str, Any]]):
         lines = [
             "@startuml",
             "left to right direction",
