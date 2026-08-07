@@ -19,14 +19,14 @@ class PlantUMLFormatter(BaseFormatter):
 
     # Hex color mapping based on node AST type
     TYPE_COLORS = {
-        "Call": "#ADD8E6",       # Light Blue
+        "Call": "#ADD8E6",  # Light Blue
         "Subscript": "#90EE90",  # Light Green
-        "Name": "#FFFFE0",       # Light Yellow
+        "Name": "#FFFFE0",  # Light Yellow
         "Attribute": "#FFB6C1",  # Light Pink
         "AssignName": "#FFD700",  # Soft Gold / Light Orange
-        "Const": "#E6E6FA",      # Lavender
+        "Const": "#E6E6FA",  # Lavender
     }
-    DEFAULT_COLOR = "#D3D3D3"      # Light Gray
+    DEFAULT_COLOR = "#D3D3D3"  # Light Gray
     BROKEN_NODE_COLOR = "#FF6B6B"  # Coral Red / Soft Alert
 
     # Highlight color for fields that act as/reference inputs

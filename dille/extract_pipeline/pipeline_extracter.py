@@ -86,7 +86,7 @@ class PipelineCallNode(PipelineNode):
 
     def __post_init__(self):
         if self.is_root_node:
-            raise ValueError('`PipelineCallNodes.is_root_node` must be false.')
+            raise ValueError("`PipelineCallNodes.is_root_node` must be false.")
 
     def get_parent_from_keyword(self, keyword: str) -> PipelineNode:
         """Returns the parent node based on the keyword argument."""

@@ -10,7 +10,6 @@ from dille.api import extract, analyze
 
 from tests.external_script_test.test_external_script import only_when_file_exists, SCRIPT_PATH
 
-
 logger = logging.getLogger(__name__)
 
 

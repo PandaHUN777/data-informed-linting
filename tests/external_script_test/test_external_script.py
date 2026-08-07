@@ -3,7 +3,6 @@ import logging
 
 from dille.api import extract, analyze
 
-
 SCRIPT_PATH = Path(__file__).parent.joinpath("data")
 SCRIPT_PATH = SCRIPT_PATH.joinpath("my_test_file.py")
 
@@ -12,11 +11,13 @@ logger = logging.getLogger(__name__)
 
 def only_when_file_exists(func):
     """Wrapper that automatically skips a test when the SCRIPT_PATH does not exist."""
+
     def wrapper(*args, **kwargs):
         if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
             logger.info("Skipping test because the testing target file does not exist.")
             return
         return func(*args, **kwargs)
+
     return wrapper
 
 

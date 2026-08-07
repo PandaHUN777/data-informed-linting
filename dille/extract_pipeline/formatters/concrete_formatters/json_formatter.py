@@ -47,8 +47,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             self._nodes[id] = base_extract
             self._key_to_id_mapping[key] = id
         self._nodes = {
-            key: value for key, value in self._nodes.items()
-            if not ('__delete_node' in value and value['id'] == key)
+            key: value for key, value in self._nodes.items() if not ("__delete_node" in value and value["id"] == key)
         }
         j_result = json.dumps(self._nodes, **self._json_kwargs)
         return j_result
@@ -63,7 +62,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             "end_col_offset": ast_node.end_col_offset,
             "lineno": ast_node.lineno,
             "end_lineno": ast_node.end_lineno,
-            "is_root_node": node.is_root_node
+            "is_root_node": node.is_root_node,
         }
         is_success, enriched_extract = self.safe_call(node)
         if is_success:
@@ -86,7 +85,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             references[idx] = broken_id
             self._nodes[broken_id] = node
         for id in dropped:
-            self._nodes[id]['__delete_node'] = True
+            self._nodes[id]["__delete_node"] = True
         return references
 
     def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
@@ -157,7 +156,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
 
     def _extract_from_const(self, node: PipelineNode) -> dict:
         assert isinstance(node.ast_node, nodes.Const)
-        return {'value': node.ast_node.value}
+        return {"value": node.ast_node.value}
 
     def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
         return {"is_broken_node": True, "reason": node.reason}
