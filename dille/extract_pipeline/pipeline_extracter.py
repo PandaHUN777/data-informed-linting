@@ -52,6 +52,7 @@ class PipelineNode:
     """Basic tree datastructure representing a pipeline."""
 
     ast_node: nodes.NodeNG
+    is_root_node: bool
     parents: list["PipelineNode"]
     children: list["PipelineNode"] | None
 
@@ -83,6 +84,10 @@ class PipelineNode:
 class PipelineCallNode(PipelineNode):
     kwargs: EnrichedKwargs
 
+    def __post_init__(self):
+        if self.is_root_node:
+            raise ValueError('`PipelineCallNodes.is_root_node` must be false.')
+
     def get_parent_from_keyword(self, keyword: str) -> PipelineNode:
         """Returns the parent node based on the keyword argument."""
         keywords = list(self.kwargs.keywords())
@@ -100,7 +105,7 @@ class BrokenPipelineNode(PipelineNode):
 
     def __init__(self, reason: str) -> None:
         self.reason = reason
-        super().__init__(ast_node=nodes.SYNTHETIC_ROOT, parents=list(), children=None)
+        super().__init__(ast_node=nodes.SYNTHETIC_ROOT, is_root_node=False, parents=list(), children=None)
 
 
 class PipelineExtracter(AstroidCommandHelper):
@@ -149,10 +154,13 @@ class PipelineExtracter(AstroidCommandHelper):
             self._update_cache(parent)
 
     def extract_for(self, node: nodes.NodeNG) -> PipelineNode:
+        if _is_terminal_node(node):
+            return PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
         if not self.command_exists(node):
             logger.error(
-                f"Reached unsupported node of type {type(node)}, returning `BrokenPipelineNode` as the sub-pipeline of {node}")
-            return BrokenPipelineNode(reason='unsupported')
+                f"Reached unsupported node of type {type(node)}, returning `BrokenPipelineNode` as the sub-pipeline of {node}"
+            )
+            return BrokenPipelineNode(reason="unsupported")
         if self._use_cache:
             pipeline = self._get_from_cache(node)
             if pipeline is not None:
@@ -162,7 +170,7 @@ class PipelineExtracter(AstroidCommandHelper):
         except Exception as ex:
             if self._raise_on_exception:
                 raise DilleException("Could not extract pipeline for node", node) from ex
-            pipeline = BrokenPipelineNode(reason='error')
+            pipeline = BrokenPipelineNode(reason="error")
         if self._use_cache:
             self._update_cache(pipeline)
         return pipeline
@@ -190,7 +198,7 @@ class PipelineExtracter(AstroidCommandHelper):
             parents = self.extract_for(source_node)
         if isinstance(parents, PipelineNode):
             parents = [parents]
-        pipeline = PipelineNode(node, parents, children=None)
+        pipeline = PipelineNode(node, is_root_node=False, parents=parents, children=None)
         return pipeline
 
     def _extract_trace_for_assignname(self, node: nodes.AssignName) -> PipelineNode:
@@ -208,17 +216,22 @@ class PipelineExtracter(AstroidCommandHelper):
             for sub_arg in args:
                 sub_pipeline = self.extract_for(sub_arg)
                 parents.append(sub_pipeline)
-        pl = PipelineCallNode(node, parents, children=None, kwargs=kwargs)
+        pl = PipelineCallNode(node, is_root_node=False, parents=parents, children=None, kwargs=kwargs)
         return pl
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript) -> PipelineNode:
         sub_pipeline = self.extract_for(node.value)
-        pl = PipelineNode(node, [sub_pipeline], children=None)
+        pl = PipelineNode(node, is_root_node=False, parents=[sub_pipeline], children=None)
         return pl
 
     def _extract_trace_for_expr(self, node: nodes.Expr):
         pl = self.extract_for(node.value)
         return pl
+
+
+def _is_terminal_node(node: nodes.NodeNG) -> bool:
+    is_terminal = isinstance(node, (nodes.Const))
+    return is_terminal
 
 
 def build_pipeline_trace_from(

@@ -13,6 +13,11 @@ _REFERENCES_KEY = "references"
 
 logger = logging.getLogger(__name__)
 
+# TODO: There is a bug in this script such that we use the nodes.Name
+# object rather than the nodes.AssignName object. This makes it seem
+# as if two different calls to the same object are to unique instances
+# of that name.
+
 
 class JSONFormatter(CommandHelper, BaseFormatter):
     KEY = "json"
@@ -41,8 +46,10 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             id = base_extract["id"]
             self._nodes[id] = base_extract
             self._key_to_id_mapping[key] = id
-        # Removes replaced broken nodes.
-        self._nodes = {id: value for id, value in self._nodes.items() if not (id.startswith("C") and "is_broken_node" in value)}
+        self._nodes = {
+            key: value for key, value in self._nodes.items()
+            if not ('__delete_node' in value and value['id'] == key)
+        }
         j_result = json.dumps(self._nodes, **self._json_kwargs)
         return j_result
 
@@ -56,31 +63,30 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             "end_col_offset": ast_node.end_col_offset,
             "lineno": ast_node.lineno,
             "end_lineno": ast_node.end_lineno,
+            "is_root_node": node.is_root_node
         }
         is_success, enriched_extract = self.safe_call(node)
         if is_success:
             # Enforces that all referenced broken nodes
             # are stored separately.
             if "references" in enriched_extract:
-                enriched_extract["references"] = self.replace_broken_references(enriched_extract["references"])
+                enriched_extract["references"] = self._replace_broken_references(enriched_extract["references"])
             extract.update(enriched_extract)
         return extract
 
-    def replace_broken_references(self, references: list[str]) -> list[str]:
+    def _replace_broken_references(self, references: list[str]) -> list[str]:
         dropped = set()
-        for i in range(len(references)):
-            reference = references[i]
-            node = self._nodes[reference]
+        for idx in range(len(references)):
+            reference_id = references[idx]
+            node = self._nodes[reference_id]
             if "is_broken_node" not in node:
                 continue
-            if node['reason'] == 'error':
-                broken_id = self._counter_broken.get_next()
-                references[i] = broken_id
-                self._nodes[broken_id] = node
-            elif node['reason'] == 'unsupported':
-                dropped.add(references[i])
-        for drop in dropped:
-            references.remove(drop)
+            dropped.add(reference_id)
+            broken_id = self._counter_broken.get_next()
+            references[idx] = broken_id
+            self._nodes[broken_id] = node
+        for id in dropped:
+            self._nodes[id]['__delete_node'] = True
         return references
 
     def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
@@ -150,7 +156,8 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         return self._extract_from_name(node)
 
     def _extract_from_const(self, node: PipelineNode) -> dict:
-        return dict()
+        assert isinstance(node.ast_node, nodes.Const)
+        return {'value': node.ast_node.value}
 
     def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
         return {"is_broken_node": True, "reason": node.reason}
