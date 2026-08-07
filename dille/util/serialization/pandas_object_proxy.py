@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import Type, Any
+from typing import Any, Type
 
 from pandas.core.base import PandasObject
 

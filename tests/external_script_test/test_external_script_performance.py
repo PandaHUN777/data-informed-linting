@@ -1,14 +1,13 @@
-from pathlib import Path
-import signal
 import cProfile
+import logging
+import os
+import signal
 import subprocess
 from contextlib import contextmanager
-import os
-import logging
+from pathlib import Path
 
-from dille.api import extract, analyze
-
-from tests.external_script_test.test_external_script import only_when_file_exists, SCRIPT_PATH
+from dille.api import analyze, extract
+from tests.external_script_test.test_external_script import SCRIPT_PATH, only_when_file_exists
 
 logger = logging.getLogger(__name__)
 

@@ -1,20 +1,20 @@
-from collections.abc import Mapping, Sequence, Callable
-from dataclasses import dataclass
 import importlib
 import inspect
 import logging
 import os
-from pathlib import Path
 import pkgutil
 import shutil
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 
 import astroid
 import astroid.nodes as nodes
 
 from tests.resources.data_generators.data_generator_decorator import (
-    IS_GENERATOR_FLAG,
-    GENERATOR_DATASET_NAME,
     GENERATOR_DATASET_FILE_NAME,
+    GENERATOR_DATASET_NAME,
+    IS_GENERATOR_FLAG,
 )
 
 logger = logging.getLogger(__name__)

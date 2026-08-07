@@ -1,14 +1,14 @@
-from numbers import Number
 from collections.abc import MutableMapping, Sequence
+from numbers import Number
 from typing import Any, Tuple
 
 import astroid.nodes as nodes
 import numpy
 from pandas.api.types import is_numeric_dtype
 
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.util.stats import safe_is_nan
 
 

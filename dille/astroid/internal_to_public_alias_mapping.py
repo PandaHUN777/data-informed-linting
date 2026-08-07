@@ -5,8 +5,8 @@ which is used internally and cannot be used externally, meaning it should
 be transformed to its public counterpart `pandas.DataFrame`.
 """
 
-from collections.abc import Mapping, Set, Sequence
 import json
+from collections.abc import Mapping, Sequence, Set
 from pathlib import Path
 from typing import Tuple
 

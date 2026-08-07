@@ -1,6 +1,6 @@
-from typing import List, Generator
-from collections.abc import Sequence, Callable
+from collections.abc import Callable, Sequence
 from functools import partial
+from typing import Generator, List
 
 from astroid.nodes import NodeNG
 

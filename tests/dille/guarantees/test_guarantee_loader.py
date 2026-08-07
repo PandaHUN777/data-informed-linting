@@ -1,13 +1,13 @@
 """Class which test ChainIndexingPandasChecker."""
 
-from collections.abc import Sequence, Callable
 import inspect
+from collections.abc import Callable, Sequence
 from typing import get_type_hints
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.loading import GuaranteeLoader
 from dille.guarantees.guarantee import Guarantee
+from dille.guarantees.loading import GuaranteeLoader
 from dille.util.dynamic_imports import import_object
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 

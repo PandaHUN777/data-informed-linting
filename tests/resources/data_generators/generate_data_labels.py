@@ -1,10 +1,10 @@
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-from tests.resources.data_generators.data_generator_decorator import is_data_generator
 import tests.resources.data_generators.generator_defaults as defaults
+from tests.resources.data_generators.data_generator_decorator import is_data_generator
 
 
 @is_data_generator("multiclass_labels")

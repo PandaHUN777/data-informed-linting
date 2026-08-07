@@ -1,20 +1,20 @@
-from collections.abc import Mapping, Sequence
-from functools import cache
 import inspect
 import logging
+from collections.abc import Mapping, Sequence
+from functools import cache
 
 import astroid.nodes as nodes
 
-from dille.astroid.node_timestamp import get_timestamp_from
 from dille.astroid.internal_to_public_alias_mapping import (
-    map_to_public_alias,
     find_related_aliases,
-    try_map_to_public_alias,
     is_public_alias,
+    map_to_public_alias,
+    try_map_to_public_alias,
 )
-from dille.tracing.data_tracer import DataTracer
+from dille.astroid.node_timestamp import get_timestamp_from
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.tracing.data_tracer import DataTracer
 from dille.util.dynamic_imports import import_object
 
 logger = logging.getLogger(__name__)

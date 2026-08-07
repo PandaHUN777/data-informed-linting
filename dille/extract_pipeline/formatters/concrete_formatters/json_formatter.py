@@ -1,13 +1,14 @@
-from typing import Any, Mapping, Sequence, Tuple
 import json
-import astroid.nodes as nodes
 import logging
+from typing import Any, Mapping, Sequence, Tuple
 
-from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
-from dille.extract_pipeline.pipeline_extracter import PipelineNode, PipelineCallNode, BrokenPipelineNode, get_semantic_node_id
-from dille.util.pylint_id_counter import PylintIDCounter
-from dille.util.command_helper import CommandHelper
+import astroid.nodes as nodes
+
 from dille.exceptions.dille_exception import DilleException
+from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
+from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode, get_semantic_node_id
+from dille.util.command_helper import CommandHelper
+from dille.util.pylint_id_counter import PylintIDCounter
 
 _REFERENCES_KEY = "references"
 

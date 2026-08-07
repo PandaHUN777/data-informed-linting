@@ -3,7 +3,6 @@ from pathlib import Path
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.extract_pipeline.pipeline_exporter import PipelineExporter
-
 from tests.resources.resource_management import load_data_based_script
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 

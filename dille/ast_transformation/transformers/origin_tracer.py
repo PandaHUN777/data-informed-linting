@@ -2,11 +2,10 @@ from typing import List
 
 import astroid.nodes as nodes
 
-from dille.ast_transformation.base_transformers.priority import PriorityLevel, transformation_priority
-from dille.ast_transformation.node_identity import has_identity, set_identity
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
+from dille.ast_transformation.base_transformers.priority import PriorityLevel, transformation_priority
+from dille.ast_transformation.node_identity import NodeIdentity, has_identity, set_identity
 from dille.ast_transformation.types import TransformerRegistration
-from dille.ast_transformation.node_identity import NodeIdentity
 
 
 class IdentityTracer(AstroidTransformer):

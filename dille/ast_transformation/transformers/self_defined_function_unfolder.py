@@ -1,22 +1,21 @@
-from typing import Union, List, Optional, Dict, TypeAlias, Tuple
+from typing import Dict, List, Optional, Tuple, TypeAlias, Union
 
 import astroid.nodes as nodes
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 from dille.ast_transformation.base_transformers.body_injection_transformer import BodyInjectionTransformer
-from dille.ast_transformation.types import TransformerRegistration
-from dille.ast_transformation.node_identity import safe_deepcopy
 from dille.ast_transformation.node_factories import (
+    build_assign,
+    build_assign_name,
+    build_const,
+    build_dict,
     build_empty_node,
     build_name,
-    build_assign,
-    build_const,
-    build_assign_name,
-    build_dict,
     build_tuple,
 )
+from dille.ast_transformation.node_identity import safe_deepcopy
+from dille.ast_transformation.types import AssignmentLike, NodeWithBody, TransformerRegistration
 from dille.ast_transformation.util import NameGenerator, get_body_and_root_statement
-from dille.ast_transformation.types import NodeWithBody, AssignmentLike
 
 _FunctionArguments: TypeAlias = Dict[str, Optional[nodes.NodeNG | List[nodes.NodeNG] | Dict[str, nodes.NodeNG]]]
 

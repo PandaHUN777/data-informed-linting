@@ -1,9 +1,9 @@
-from collections.abc import Mapping, Sequence, Generator, Callable, Set
 import json
 import logging
-from pathlib import Path
-from typing import Tuple, Optional
+from collections.abc import Callable, Generator, Mapping, Sequence, Set
 from functools import partial
+from pathlib import Path
+from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
 

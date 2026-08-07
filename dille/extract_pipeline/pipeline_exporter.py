@@ -1,14 +1,14 @@
 from graphlib import TopologicalSorter
 from pathlib import Path
-from typing import Optional, Mapping
+from typing import Mapping, Optional
 
 import astroid.nodes as nodes
 
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode
-from dille.extract_pipeline.formatters.factory import get_formatter_from_string
-from dille.exceptions.dille_exception import DilleException
 from dille.astroid.astroid_command_helper import AstroidVisitor
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.exceptions.dille_exception import DilleException
+from dille.extract_pipeline.formatters.factory import get_formatter_from_string
+from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode
 
 
 class PipelineExporter(AstroidVisitor):

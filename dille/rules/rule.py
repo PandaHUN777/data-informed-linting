@@ -1,14 +1,11 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Optional, Any
 from copy import deepcopy
+from dataclasses import dataclass
+from typing import Any, Optional
 
 from dille.definitions.definition import Definition
-from dille.definitions.prerequisites.parameter_prerequisite import (
-    ConstructorParameterPrerequisite,
-    CallParameterPrerequisite,
-)
 from dille.definitions.definition_loader import filter_kwargs
+from dille.definitions.prerequisites.parameter_prerequisite import CallParameterPrerequisite, ConstructorParameterPrerequisite
 
 
 @dataclass(frozen=True, kw_only=True)

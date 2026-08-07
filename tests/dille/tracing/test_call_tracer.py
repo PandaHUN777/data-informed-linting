@@ -1,12 +1,11 @@
 """Class which test ChainIndexingPandasChecker."""
 
 import astroid
-import pytest
 import pylint.testutils
+import pytest
 
-
-from dille.tracing.call_tracer import CallTracer, NoSuchCallException
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.tracing.call_tracer import CallTracer, NoSuchCallException
 
 
 class TestCallTracer(pylint.testutils.CheckerTestCase):

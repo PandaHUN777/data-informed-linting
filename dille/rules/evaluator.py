@@ -1,21 +1,21 @@
-from collections.abc import Sequence, Mapping, Callable
+import logging
+import operator
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from functools import reduce
-import logging
-import operator
 
 import astroid.nodes as nodes
 
 from dille.astroid.call_name_resolver import CallNameResolver
-from dille.rules.rule import Rule, BasicRule, CompositeRule
-from dille.properties.property_helper import PropertyHelper
+from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
+from dille.exceptions.dille_exception import DilleException
+from dille.properties.property_helper import PropertyHelper
+from dille.rules.rule import BasicRule, CompositeRule, Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
-from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 

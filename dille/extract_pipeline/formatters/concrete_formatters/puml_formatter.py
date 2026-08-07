@@ -2,10 +2,7 @@ import json
 from typing import Any, Mapping
 
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
-from dille.extract_pipeline.formatters.concrete_formatters.json_formatter import (
-    JSONFormatter,
-    _REFERENCES_KEY,
-)
+from dille.extract_pipeline.formatters.concrete_formatters.json_formatter import _REFERENCES_KEY, JSONFormatter
 from dille.extract_pipeline.pipeline_extracter import PipelineNode
 
 

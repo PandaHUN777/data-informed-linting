@@ -1,5 +1,4 @@
 from dille.ast_transformation.transformers.inplace_to_explicit_assignments import InplaceToExplicitAssignment
-
 from tests.util.transformer_test_case import TransformerTestCase
 
 

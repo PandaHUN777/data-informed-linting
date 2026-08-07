@@ -4,17 +4,13 @@ import astroid
 import pandas as pd
 from scipy.stats import chisquare
 
-from dille.astroid.kwargs import extract_call_arguments
 from dille.astroid.function_interface import get_function_interface
-from dille.util.dynamic_imports import import_object
+from dille.astroid.kwargs import extract_call_arguments
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.loaders.rapid_csv import RapidCSVCalculator
 from dille.data_loading.loaders.sampling.rapid_csv_sampler import RapidCsvSampler
-from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-
-from tests.resources.resource_management import (
-    get_dataset_path,
-    load_data_based_script_and_path,
-)
+from dille.util.dynamic_imports import import_object
+from tests.resources.resource_management import get_dataset_path, load_data_based_script_and_path
 
 
 class TestTestDatasetRead:

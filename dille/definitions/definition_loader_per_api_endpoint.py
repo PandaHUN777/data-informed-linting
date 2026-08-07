@@ -1,5 +1,5 @@
-from collections.abc import Sequence, Mapping
 import logging
+from collections.abc import Mapping, Sequence
 
 from dille.definitions.definition_loader import DefinitionLoader, TDefinition
 from dille.util.dicts.safe_dict import SafeDict

@@ -1,5 +1,5 @@
-from collections.abc import Callable, Sequence, Mapping
-from typing import TypeVar, Any, Optional
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Optional, TypeVar
 
 import astroid.nodes as nodes
 

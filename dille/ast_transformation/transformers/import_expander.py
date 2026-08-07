@@ -1,12 +1,12 @@
-from typing import Dict, Union, TypeAlias, Set, List
 from itertools import pairwise
+from typing import Dict, List, Set, TypeAlias, Union
 
 import astroid.nodes as nodes
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 from dille.ast_transformation.base_transformers.child_injection_transformer import ChildInjectionTransformer
+from dille.ast_transformation.node_factories import build_attribute, build_import, build_name
 from dille.ast_transformation.types import TransformerRegistration
-from dille.ast_transformation.node_factories import build_import, build_name, build_attribute
 
 _Import: TypeAlias = Union[nodes.Import, nodes.ImportFrom]
 

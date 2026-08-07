@@ -1,9 +1,9 @@
-from typing import Tuple, List
+from typing import List, Tuple
 
 import astroid.nodes as nodes
 
+from dille.ast_transformation.base_transformers.priority import PriorityLevel, transformation_priority
 from dille.ast_transformation.types import TransformerMethod
-from dille.ast_transformation.base_transformers.priority import transformation_priority, PriorityLevel
 
 
 class ChildInjectionTransformer:

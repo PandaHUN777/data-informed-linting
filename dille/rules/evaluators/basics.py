@@ -1,5 +1,5 @@
-from collections.abc import Sequence
 import logging
+from collections.abc import Sequence
 from numbers import Number
 
 import astroid.nodes as nodes
@@ -7,12 +7,12 @@ import numpy
 from pandas.api.types import is_numeric_dtype
 from scipy import stats
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
-from dille.rules.decorators import dataframe_rule
-from dille.rules.evaluators.outliers import max_iqr_helper
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.dille_exception import DilleException
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.rules.decorators import dataframe_rule
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.outliers import max_iqr_helper
 
 logger = logging.getLogger(__name__)
 

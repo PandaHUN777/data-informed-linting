@@ -1,7 +1,7 @@
-from pathlib import Path
 import logging
+from pathlib import Path
 
-from dille.api import extract, analyze
+from dille.api import analyze, extract
 
 SCRIPT_PATH = Path(__file__).parent.joinpath("data")
 SCRIPT_PATH = SCRIPT_PATH.joinpath("my_test_file.py")

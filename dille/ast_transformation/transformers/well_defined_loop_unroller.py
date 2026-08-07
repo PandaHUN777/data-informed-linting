@@ -1,13 +1,13 @@
-from typing import Optional, TypeAlias, Union, Iterable, List, Tuple
-from itertools import chain
 import logging
+from itertools import chain
+from typing import Iterable, List, Optional, Tuple, TypeAlias, Union
 
 import astroid.nodes as nodes
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 from dille.ast_transformation.base_transformers.body_injection_transformer import BodyInjectionTransformer
+from dille.ast_transformation.node_factories import build_assign, build_const, build_pass, build_tuple
 from dille.ast_transformation.node_identity import safe_deepcopy
-from dille.ast_transformation.node_factories import build_pass, build_const, build_tuple, build_assign
 from dille.ast_transformation.types import NodeWithBody, TransformerRegistration
 from dille.ast_transformation.util import get_body_and_root_statement
 

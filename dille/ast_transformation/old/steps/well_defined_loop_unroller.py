@@ -1,13 +1,11 @@
 import ast
 from collections.abc import Sequence
-from typing import Tuple, Optional
 from copy import deepcopy
-
-from dille.util.dicts.safe_dict import SafeDict
-
-from dille.ast_transformation.old.steps.trace_decorator import trace_new_nodes
+from typing import Optional, Tuple
 
 from dille.ast_transformation.old.steps.helpers.name_replacer import NameReplacer
+from dille.ast_transformation.old.steps.trace_decorator import trace_new_nodes
+from dille.util.dicts.safe_dict import SafeDict
 
 # TODO: This does not work well with cases where:
 # ```

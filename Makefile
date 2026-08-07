@@ -22,3 +22,7 @@ test:
 
 metrics:
 	python ./scripts/project_complexity/update_complexity_metrics.py
+
+clean:
+	uv run --active isort dille tests
+	uv run --active black dille tests

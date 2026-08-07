@@ -1,12 +1,12 @@
 from collections.abc import Sequence
 from typing import Optional, Union
 
-from astroid import Context
 import astroid.nodes as nodes
+from astroid import Context
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
+from dille.ast_transformation.node_factories import build_assign, build_assign_attr, build_assign_name, build_subscript
 from dille.ast_transformation.types import TransformerRegistration
-from dille.ast_transformation.node_factories import build_assign, build_assign_name, build_assign_attr, build_subscript
 
 _DEFAULT_INPLACE_KEYS = ("inplace",)
 

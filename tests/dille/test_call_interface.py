@@ -1,12 +1,11 @@
 import astroid
-
-# import unittest
-
 import pylint.testutils
 
+from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.tracing.data_tracer import DataTracer
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
+
+# import unittest
 
 
 class TestConstantHelper(pylint.testutils.CheckerTestCase):

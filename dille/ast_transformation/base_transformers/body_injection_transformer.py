@@ -2,9 +2,9 @@ from collections.abc import Iterable
 
 import astroid.nodes as nodes
 
-from dille.ast_transformation.base_transformers.priority import transformation_priority, PriorityLevel
-from dille.ast_transformation.types import TransformerRegistration, NodeWithBody
+from dille.ast_transformation.base_transformers.priority import PriorityLevel, transformation_priority
 from dille.ast_transformation.node_factories import build_empty_node
+from dille.ast_transformation.types import NodeWithBody, TransformerRegistration
 
 
 class BodyInjectionTransformer:

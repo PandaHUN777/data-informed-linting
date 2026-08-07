@@ -1,8 +1,8 @@
-import importlib.util
-from typing import Type, TypeVar, List, Union
-from pathlib import Path
-import inspect
 import importlib
+import importlib.util
+import inspect
+from pathlib import Path
+from typing import List, Type, TypeVar, Union
 
 
 def import_object(dotted_path: str):

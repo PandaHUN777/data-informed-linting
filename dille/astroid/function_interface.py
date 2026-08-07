@@ -1,7 +1,7 @@
-from dataclasses import dataclass, field
 import inspect
+from dataclasses import dataclass, field
 from types import FunctionType, MethodType
-from typing import Union, List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional, Union
 
 
 @dataclass

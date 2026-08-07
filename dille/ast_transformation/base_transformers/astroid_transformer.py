@@ -1,6 +1,6 @@
-from typing import Type, Optional, Set
-from collections.abc import Iterable, Callable
 import logging
+from collections.abc import Callable, Iterable
+from typing import Optional, Set, Type
 
 from astroid.nodes import NodeNG
 

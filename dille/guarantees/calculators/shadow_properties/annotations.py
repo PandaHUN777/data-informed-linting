@@ -1,12 +1,12 @@
 from collections.abc import Callable
 from enum import Enum
-from typing import TypeVar, Any, TypeAlias
+from typing import Any, TypeAlias, TypeVar
 
 import pandas
 
+from dille.exceptions.dille_exception import DilleException
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation
-from dille.exceptions.dille_exception import DilleException
 
 IS_PROP_CALCULATOR_FLAG = "_is_property_calculator"
 

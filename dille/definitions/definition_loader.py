@@ -1,13 +1,13 @@
-from collections.abc import Mapping, Sequence
-from copy import deepcopy
 import itertools
 import logging
-from typing import TypeVar, Callable, Optional, Type, Generic
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
+from typing import Callable, Generic, Optional, Type, TypeVar
 
 from dille.definitions.definition import Definition
-from dille.util.json_directory_reader import DirectoryReader
-from dille.util.dicts.safe_dict import SafeDict
 from dille.definitions.definition_id_builder import DefintionIDBuilder
+from dille.util.dicts.safe_dict import SafeDict
+from dille.util.json_directory_reader import DirectoryReader
 
 TDefinition = TypeVar("TDefinition", bound=Definition)
 

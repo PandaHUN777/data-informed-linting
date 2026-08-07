@@ -1,9 +1,9 @@
-from typing import Any, Tuple, TypeVar
-from collections.abc import Callable
-import regex as re
 import inspect
-
 import logging
+from collections.abc import Callable
+from typing import Any, Tuple, TypeVar
+
+import regex as re
 
 from dille.exceptions.dille_exception import DilleException
 

@@ -1,6 +1,6 @@
 from collections.abc import Set
-from typing import Tuple
 from pathlib import Path
+from typing import Tuple
 
 import astroid
 import astroid.nodes as nodes
@@ -8,8 +8,7 @@ from pylint.testutils.output_line import MessageTest
 
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.util.json_directory_reader import DirectoryReader
-
-from tests.resources.resource_management import load_data_based_script, DEFAULT_GENERATED_DATASET_DIRECTORY
+from tests.resources.resource_management import DEFAULT_GENERATED_DATASET_DIRECTORY, load_data_based_script
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 
