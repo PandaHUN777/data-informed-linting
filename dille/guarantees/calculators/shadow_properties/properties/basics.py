@@ -1,7 +1,7 @@
-from pandas import Series, DataFrame
+from pandas import DataFrame, Series
 
-from dille.guarantees.calculators.shadow_properties.annotations import shadow_property, CalculatorType
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.shadow_properties.annotations import CalculatorType, shadow_property
 from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from
 
 

@@ -5,12 +5,11 @@ import astroid
 import astroid.nodes as nodes
 import regex as re
 
-from dille.util.json_directory_reader import DirectoryReader
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+from dille.util.json_directory_reader import DirectoryReader
 from tests.resources.resource_management import load_data_based_script
 from tests.util.capture_log_handler import CaptureLogHandler
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 logger = logging.getLogger(__name__)
 

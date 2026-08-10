@@ -1,10 +1,10 @@
 import astroid.nodes as nodes
 
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.resources.resource_management import load_data_based_script
-from tests.util.regex_message_test import assert_adds_messages, RegexMessageTest
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.ast_node_finder import find_node, string_match
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+from tests.util.dille_output_definition_ids import get_pattern_for_definition
+from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 
 NO_HIGH_CORRELATION_NAME = get_pattern_for_definition("No High Correlation")
 

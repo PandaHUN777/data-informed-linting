@@ -1,5 +1,5 @@
-import numpy
 import astroid.nodes as nodes
+import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self

@@ -1,15 +1,16 @@
-import logging
-import numpy as np
 import itertools
-from typing import Tuple, List, Mapping
-import astroid.nodes as nodes
+import logging
+from typing import List, Mapping, Tuple
 
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-from dille.rules.evaluator import RuleEvaluationContext
+import astroid.nodes as nodes
+import numpy as np
+
 from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
-from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode, PipelineCallNode, get_semantic_node_id
-from dille.util.command_helper import CommandHelper
 from dille.exceptions.dille_exception import DilleException
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode, get_semantic_node_id
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.util.command_helper import CommandHelper
 
 logger = logging.getLogger(__name__)
 

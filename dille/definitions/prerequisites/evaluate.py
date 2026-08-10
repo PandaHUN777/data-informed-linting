@@ -1,17 +1,14 @@
-from collections.abc import Mapping, Sequence
 import operator
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.definitions.prerequisites.parameter_prerequisite import (
-    ConstructorParameterPrerequisite,
-    CallParameterPrerequisite,
-)
+from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
+from dille.definitions.prerequisites.parameter_prerequisite import CallParameterPrerequisite, ConstructorParameterPrerequisite
+from dille.exceptions.dille_exception import DilleException
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
-from dille.exceptions.dille_exception import DilleException
 
 # TODO: The naming `set` and `set to` etc. is inconsistent across this script and the definitions.
 # TODO: We probably want  to replace this with something like conjunctive normal form as that's much

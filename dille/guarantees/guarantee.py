@@ -1,14 +1,9 @@
-from dataclasses import dataclass
-from typing import Optional, Any
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Optional
 
 from dille.definitions.definition import Definition
-from dille.definitions.prerequisites.parameter_prerequisite import (
-    ConstructorParameterPrerequisite,
-    CallParameterPrerequisite,
-)
-
-
+from dille.definitions.prerequisites.parameter_prerequisite import CallParameterPrerequisite, ConstructorParameterPrerequisite
 from dille.exceptions.dille_exception import DilleException
 
 

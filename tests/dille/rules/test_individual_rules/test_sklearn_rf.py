@@ -7,11 +7,11 @@ from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.regex_message_test import (
+    RegexMessageTest,
     assert_adds_messages,
     assert_adds_messages_from,
-    assert_not_adds_messages_with_pattern,
     assert_not_adds_messages_from,
-    RegexMessageTest,
+    assert_not_adds_messages_with_pattern,
 )
 
 IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced")

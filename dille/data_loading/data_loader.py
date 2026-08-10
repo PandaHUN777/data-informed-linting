@@ -1,6 +1,6 @@
 from collections.abc import Mapping
-from typing import Type
 from pathlib import Path
+from typing import Type
 
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator

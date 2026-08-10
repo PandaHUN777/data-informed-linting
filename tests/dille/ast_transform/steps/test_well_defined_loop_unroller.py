@@ -1,13 +1,12 @@
 import re
 
 from dille.ast_transformation.transformers.well_defined_loop_unroller import WellDefinedLoopUnroller
-
-from tests.util.transformer_test_case import TransformerTestCase
 from tests.dille.ast_transform.steps.util import (
     assert_line_count_equals,
-    assert_statement_order_exactly_once,
     assert_statement_order_exactly_n_times,
+    assert_statement_order_exactly_once,
 )
+from tests.util.transformer_test_case import TransformerTestCase
 
 
 class TestWellDefinedLoopUnroller(TransformerTestCase):

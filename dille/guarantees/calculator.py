@@ -1,19 +1,19 @@
-from collections.abc import Sequence, Mapping, Callable
-from dataclasses import dataclass
 import logging
-from typing import Optional, Any, TypeAlias, TYPE_CHECKING
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Optional, TypeAlias
 
 import astroid.nodes as nodes
 
+from dille.astroid.call_name_resolver import CallNameResolver
+from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
+from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
+from dille.exceptions.dille_exception import DilleException
 from dille.guarantees.guarantee import Guarantee
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
 from dille.util.dynamic_imports import import_object
-from dille.exceptions.dille_exception import DilleException
-from dille.base.config_loading import DatasetApiConflictCheckerConfig
 
 if TYPE_CHECKING:
     # NOTE: Importing like this is necessary as we have a cyclic

@@ -1,8 +1,8 @@
 import astroid.nodes as nodes
 
+from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.basics import no_multiclass_support
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 
 
 def sklearn_svm_SVC_fit_multiclass_ovr(context: RuleEvaluationContext) -> bool:

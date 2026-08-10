@@ -1,11 +1,12 @@
 import csv
+import logging
 import os
 import random
-import regex as re
-import logging
-from collections.abc import Sequence, Generator
+from collections.abc import Generator, Sequence
 from pathlib import Path
 from typing import Any, Tuple
+
+import regex as re
 
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-from typing import Union, TypeAlias, List
+from typing import List, TypeAlias, Union
 
 import astroid.nodes as nodes
 

@@ -1,7 +1,7 @@
 import astroid.nodes as nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.decorators import dataframe_rule
+from dille.rules.evaluator import RuleEvaluationContext
 
 
 @dataframe_rule()

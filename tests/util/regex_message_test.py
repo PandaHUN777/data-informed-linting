@@ -1,10 +1,9 @@
+import re
 from collections.abc import Sequence
-from typing import Union
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union
 
 import astroid.nodes as nodes
-import re
 from pylint.testutils import CheckerTestCase
 from pylint.testutils.output_line import MessageTest
 

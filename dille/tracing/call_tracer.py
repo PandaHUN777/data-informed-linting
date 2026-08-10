@@ -1,18 +1,18 @@
-from collections.abc import Sequence
 import logging
+from collections.abc import Sequence
 from typing import Optional
 
 import astroid
 import astroid.nodes as nodes
 
+from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.astroid.call_name_resolver import CallNameResolver
+from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
 from dille.astroid.name import resolve_named_object
 from dille.astroid.node_timestamp import get_timestamp_from
-from dille.tracing.data_tracer import DataTracer
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
-from dille.astroid.astroid_command_helper import AstroidCommandHelper
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.tracing.data_tracer import DataTracer
 from dille.util.dicts.safe_dict import SafeDict
 
 logger = logging.getLogger(__name__)

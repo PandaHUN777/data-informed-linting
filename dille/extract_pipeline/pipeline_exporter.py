@@ -1,15 +1,14 @@
 from graphlib import TopologicalSorter
 from pathlib import Path
-from typing import Optional, Mapping
+from typing import Mapping, Optional
 
 import astroid.nodes as nodes
 
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode, get_semantic_node_id
-from dille.extract_pipeline.formatters.factory import get_formatter_from_string
-from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.astroid.astroid_command_helper import AstroidVisitor
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.exceptions.dille_exception import DilleException
+from dille.extract_pipeline.formatters.factory import get_formatter_from_string
+from dille.extract_pipeline.pipeline_extracter import PipelineExtracter, PipelineNode
 
 
 class PipelineExporter(AstroidVisitor):
@@ -18,7 +17,7 @@ class PipelineExporter(AstroidVisitor):
     def __init__(self, checker: DatasetApiConflictChecker, export_format: str = "puml") -> None:
         super().__init__(self, "visit_")
         self._checker = checker
-        self._extracter = PipelineExtracter(checker._data_tracer, use_cache=True)
+        self._extracter = PipelineExtracter(checker._data_tracer, use_cache=True, raise_on_exception=False)
         self._formatter = get_formatter_from_string(export_format)
 
     def export(self, output_path: Path):
@@ -34,17 +33,15 @@ class PipelineExporter(AstroidVisitor):
         if not isinstance(node.func, nodes.Attribute):
             return
         name = node.func.attrname
-        if name not in {"fit", "predict", "fit_predict", "transform"}:
-            return
-        if not isinstance(node.parent, (nodes.Assign, nodes.AnnAssign)):
+        if name not in {"fit", "predict", "transform", "fit_predict", "fit_transform"}:
             return
         if isinstance(node.parent, nodes.Assign):
-            if len(node.parent.targets) > 1:
-                raise DilleNotImplementedError()
-            assigned_name = node.parent.targets[0]
-        else:
-            assigned_name = node.parent.target
-        self._extracter.extract_for(assigned_name)
+            for target in node.parent.targets:
+                self._extracter.extract_for(target)
+        elif isinstance(node.parent, nodes.AnnAssign):
+            self._extracter.extract_for(node.parent.target)
+        elif isinstance(node.parent, nodes.Expr):
+            self._extracter.extract_for(node.parent)
 
     def _set_module(self):
         # Finds
@@ -69,7 +66,7 @@ def export_pipeline(checker: DatasetApiConflictChecker, output_path: Path, expor
 def _topological_sort(pipeline: Mapping[str, PipelineNode]) -> dict[str, PipelineNode]:
     dependency_graph = dict()
     for key, node in pipeline.items():
-        parent_ids = [get_semantic_node_id(parent.ast_node) for parent in node.parents]
+        parent_ids = [str(parent) for parent in node.parents]
         dependency_graph[key] = parent_ids
     ts = TopologicalSorter(dependency_graph)
     sorted_dict = {key: pipeline[key] for key in ts.static_order()}

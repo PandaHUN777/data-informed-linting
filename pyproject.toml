@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dille"
-version = "0.11.1"
+version = "0.11.2"
 description = "`dille` is a pylint plugin for linting data science and machine learning code using data-informed linting."
 readme = "README.md"
 license = { text = "MIT License" }
@@ -62,12 +62,12 @@ exclude = '''
 skip = 'scripts'
 
 [tool.bumpver]
-current_version = "0.11.1"
+current_version = "0.11.2"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
 tag_scope = "default"
-pre_commit_hook = "./scripts/project_complexity/update_complexity_metrics.sh"
+pre_commit_hook = "./scripts/bumpver_pre_commit_hook.sh"
 post_commit_hook = ""
 commit = true
 tag = true

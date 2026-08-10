@@ -1,13 +1,13 @@
 from collections.abc import Mapping, Sequence
-from numbers import Number
 from enum import Enum
+from numbers import Number
 
 import astroid.nodes as nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
-from dille.rules.decorators import dataframe_rule
 from dille.exceptions.dille_exception import DilleException
+from dille.rules.decorators import dataframe_rule
+from dille.rules.evaluator import RuleEvaluationContext
 
 
 def parameter_must_be_specified(context: RuleEvaluationContext) -> bool:

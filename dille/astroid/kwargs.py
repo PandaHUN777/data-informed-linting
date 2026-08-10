@@ -1,12 +1,12 @@
-from dille.astroid.function_interface import FunctionInterface
-from collections.abc import Sequence, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.astroid.function_interface import FunctionInterface
 from dille.exceptions.dille_exception import DilleException
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
 @dataclass

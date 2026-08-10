@@ -1,6 +1,6 @@
-from pathlib import Path
 import json
 import pickle
+from pathlib import Path
 
 from dille.util.serialization.pandas_and_numpy_type_encoder import PandasAndNumpyTypeEncoder
 

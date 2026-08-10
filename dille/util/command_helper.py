@@ -1,9 +1,9 @@
-from typing import Any, Tuple, TypeVar
-from collections.abc import Callable
-import regex as re
 import inspect
-
 import logging
+from collections.abc import Callable
+from typing import Any, Tuple, TypeVar
+
+import regex as re
 
 from dille.exceptions.dille_exception import DilleException
 
@@ -31,7 +31,7 @@ class CommandHelper:
         subject: Any,
         # TODO: Set default prefix to `visit_` to make it consistent with `ASTWalker` and `NodeVisitor`
         command_prefix: str,
-        command_resolver: Callable[[T], str] | None = None,
+        command_resolver: Callable[[Any], str] | None = None,
         pass_key_to_command: bool = False,
     ):
         self._subject = subject
@@ -61,18 +61,27 @@ class CommandHelper:
         res = self._call_method(method, command, **kwargs)
         return True, res
 
-    def call(self, command: str | T, **kwargs) -> Any:
+    def call(self, command: str | Any, **kwargs) -> Any:
         method = self.get_command(command)
         res = self._call_method(method, command, **kwargs)
         return res
 
-    def get_command(self, command: str | T) -> Callable:
-        if self._command_resolver is not None:
-            command = self._resolve_key(command)
-        if command not in self._methods:
+    def get_command(self, command: str | Any) -> Callable:
+        command, exists = self._command_exists(command)
+        if not exists:
             raise CommandResolverException("Could not find command", command)
         method = self._methods[command]
         return method
+
+    def command_exists(self, command: str | Any) -> bool:
+        _, exists = self._command_exists(command)
+        return exists
+
+    def _command_exists(self, command: str | T) -> Tuple[str | T, bool]:
+        if self._command_resolver is not None:
+            command = self._resolve_key(command)
+        exists = command in self._methods
+        return command, exists
 
     def _call_method(self, method: Callable, command, **kwargs):
         if self._pass_key_to_command:
@@ -81,10 +90,11 @@ class CommandHelper:
             res = method(self._subject, **kwargs)
         return res
 
-    def _resolve_key(self, key: T) -> str:
+    def _resolve_key(self, key: Any) -> str:
         """
         Resolves the key to a method name.
         """
+        assert self._command_resolver is not None
         try:
             key = self._command_resolver(key)
         except Exception as ex:

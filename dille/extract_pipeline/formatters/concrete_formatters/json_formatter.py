@@ -1,15 +1,23 @@
-from typing import Any, Mapping, Sequence, Tuple
 import json
+import logging
+from typing import Any, Mapping, Sequence, Tuple
+
 import astroid.nodes as nodes
 
-from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
-from dille.extract_pipeline.pipeline_extracter import PipelineNode, PipelineCallNode
-from dille.util.pylint_id_counter import PylintIDCounter
-from dille.util.command_helper import CommandHelper
 from dille.exceptions.dille_exception import DilleException
-from dille.extract_pipeline.pipeline_extracter import get_semantic_node_id
+from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
+from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode, get_semantic_node_id
+from dille.util.command_helper import CommandHelper
+from dille.util.pylint_id_counter import PylintIDCounter
 
 _REFERENCES_KEY = "references"
+
+logger = logging.getLogger(__name__)
+
+# TODO: There is a bug in this script such that we use the nodes.Name
+# object rather than the nodes.AssignName object. This makes it seem
+# as if two different calls to the same object are to unique instances
+# of that name.
 
 
 class JSONFormatter(CommandHelper, BaseFormatter):
@@ -19,13 +27,14 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         CommandHelper.__init__(
             self,
             subject=self,
-            command_prefix="extract_from_",
+            command_prefix="_extract_from_",
             command_resolver=self._transform_pipeline_node_to_command,
             pass_key_to_command=True,
         )
         self._counter = PylintIDCounter(id_type="C")
+        self._counter_broken = PylintIDCounter(id_type="E")
         self._key_to_id_mapping = dict()
-        self._nodes = dict()
+        self._nodes: dict[str, dict] = dict()
         self._json_kwargs = json_kwargs
         try:
             json.dumps({"test_value": [{"inner_test_value": 1}]})
@@ -38,6 +47,9 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             id = base_extract["id"]
             self._nodes[id] = base_extract
             self._key_to_id_mapping[key] = id
+        self._nodes = {
+            key: value for key, value in self._nodes.items() if not ("__delete_node" in value and value["id"] == key)
+        }
         j_result = json.dumps(self._nodes, **self._json_kwargs)
         return j_result
 
@@ -51,19 +63,41 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             "end_col_offset": ast_node.end_col_offset,
             "lineno": ast_node.lineno,
             "end_lineno": ast_node.end_lineno,
+            "is_root_node": node.is_root_node,
         }
         is_success, enriched_extract = self.safe_call(node)
         if is_success:
+            # Enforces that all referenced broken nodes
+            # are stored separately.
+            if "references" in enriched_extract:
+                enriched_extract["references"] = self._replace_broken_references(enriched_extract["references"])
             extract.update(enriched_extract)
         return extract
 
+    def _replace_broken_references(self, references: list[str]) -> list[str]:
+        dropped = set()
+        for idx in range(len(references)):
+            reference_id = references[idx]
+            node = self._nodes[reference_id]
+            if "is_broken_node" not in node:
+                continue
+            dropped.add(reference_id)
+            broken_id = self._counter_broken.get_next()
+            references[idx] = broken_id
+            self._nodes[broken_id] = node
+        for id in dropped:
+            self._nodes[id]["__delete_node"] = True
+        return references
+
     def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
+        if isinstance(command, BrokenPipelineNode):
+            return f"{self._command_prefix}broken_node"
         node = command.ast_node
         clz = node.__class__.__name__.lower()
         method_key = f"{self._command_prefix}{clz}"
         return method_key
 
-    def extract_from_call(self, node: PipelineCallNode) -> dict:
+    def _extract_from_call(self, node: PipelineCallNode) -> dict:
         kwargs = dict()
         all_references = list()
         for keyword in node.kwargs.keywords():
@@ -90,7 +124,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             enriched[_REFERENCES_KEY] = all_references
         return enriched
 
-    def extract_from_subscript(self, node: PipelineNode) -> dict:
+    def _extract_from_subscript(self, node: PipelineNode) -> dict:
         ast_node = node.ast_node
         assert isinstance(ast_node, nodes.Subscript)
         all_references = list()
@@ -108,29 +142,36 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             enriched[_REFERENCES_KEY] = all_references
         return enriched
 
-    def extract_from_name(self, node: PipelineNode) -> dict:
+    def _extract_from_name(self, node: PipelineNode) -> dict:
         references = list()
         for parent in node.parents:
-            value = get_semantic_node_id(parent.ast_node)
+            value = str(parent)
             id_ = self._key_to_id_mapping[value]
             references.append(id_)
         enriched = {"references": references}
 
         return enriched
 
-    def extract_from_assignname(self, node: PipelineNode) -> dict:
-        return self.extract_from_name(node)
+    def _extract_from_assignname(self, node: PipelineNode) -> dict:
+        return self._extract_from_name(node)
 
-    def extract_from_const(self, node: PipelineNode) -> dict:
-        return {}
+    def _extract_from_const(self, node: PipelineNode) -> dict:
+        assert isinstance(node.ast_node, nodes.Const)
+        return {"value": node.ast_node.value}
+
+    def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
+        return {"is_broken_node": True, "reason": node.reason}
 
     def _parameter_to_value(self, node: nodes.NodeNG | Sequence[nodes.NodeNG]) -> Tuple[Sequence[Any] | None, Any]:
         def _single_parameter_to_value(node: nodes.NodeNG) -> Tuple[bool, Any]:
             if isinstance(node, nodes.Const):
                 return False, node.value
             key = get_semantic_node_id(node)
-            value = self._key_to_id_mapping[key]
-            return True, value
+            if key not in self._key_to_id_mapping:
+                logger.warning(f"Could not find ID for semantic key: {key}")
+                return False, None
+            value_id = self._key_to_id_mapping[key]
+            return True, value_id
 
         if isinstance(node, list):
             parts = [_single_parameter_to_value(ele) for ele in node]

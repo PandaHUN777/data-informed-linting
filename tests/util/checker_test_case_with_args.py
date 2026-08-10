@@ -1,6 +1,5 @@
 import astroid
 import astroid.nodes as nodes
-
 from pylint.testutils import CheckerTestCase
 from pylint.testutils.unittest_linter import UnittestLinter
 

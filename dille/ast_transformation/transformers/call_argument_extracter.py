@@ -4,7 +4,7 @@ import astroid.nodes as nodes
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 from dille.ast_transformation.base_transformers.body_injection_transformer import BodyInjectionTransformer
-from dille.ast_transformation.node_factories import build_name, build_assign, build_assign_name
+from dille.ast_transformation.node_factories import build_assign, build_assign_name, build_name
 from dille.ast_transformation.types import NodeWithBody, TransformerRegistration
 from dille.ast_transformation.util import NameGenerator, get_body_and_root_statement
 

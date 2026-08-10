@@ -6,7 +6,7 @@ sudo rm -f /etc/apt/sources.list.d/yarn.list
 sudo apt-get update
 
 # Packages used by vscode plugins (i.e., dev-dependencies).
-sudo apt-get install -y graphviz socat default-jre ripgrep
+sudo apt-get install -y graphviz socat default-jre
 
 # The project uses uv for dependency management.
 pip install --upgrade pip

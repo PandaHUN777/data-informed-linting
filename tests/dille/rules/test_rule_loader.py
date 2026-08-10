@@ -1,19 +1,19 @@
 """Class which test ChainIndexingPandasChecker."""
 
-from collections.abc import Sequence, Callable
 import inspect
+from collections.abc import Callable, Sequence
 from typing import get_type_hints
 
 import astroid
 
+from dille.astroid.function_interface import get_function_interface
+from dille.astroid.kwargs import extract_call_arguments
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.loading import RuleLoader
 from dille.rules.rule import Rule
 from dille.util.dynamic_imports import import_object
 from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
-from dille.astroid.kwargs import extract_call_arguments
-from dille.astroid.function_interface import get_function_interface
 
 
 class TestRuleLoader:

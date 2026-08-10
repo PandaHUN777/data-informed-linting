@@ -1,7 +1,7 @@
 import astroid.nodes as nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
+from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.stats import aggregate_t_test
 
 

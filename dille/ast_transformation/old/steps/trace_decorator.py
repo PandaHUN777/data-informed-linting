@@ -1,6 +1,5 @@
-from functools import wraps
-
 import ast
+from functools import wraps
 
 ROOT_KEY = "__dille_ast_transform_source"
 

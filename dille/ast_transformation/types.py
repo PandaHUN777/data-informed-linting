@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Type, Tuple, TypeAlias, Union, TypeVar
+from typing import Tuple, Type, TypeAlias, TypeVar, Union
 
 import astroid.nodes as nodes
 

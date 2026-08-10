@@ -1,9 +1,8 @@
 import numpy
+from pandas import DataFrame, Series
 from scipy import stats
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 from statsmodels.tools.tools import add_constant
-
-from pandas import Series, DataFrame
 
 from dille.guarantees.calculators.shadow_properties.annotations import shadow_property
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation

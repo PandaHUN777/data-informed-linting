@@ -1,19 +1,19 @@
-from typing import List, Optional, Dict, Tuple, Literal
+import logging
 import os
 import tempfile
 from pathlib import Path
-import logging
+from typing import Dict, List, Literal, Optional, Tuple
 
 from pylint.lint import PyLinter
 from pylint.message import Message
 from pylint.reporters.json_reporter import JSONReporter
 
 from dille import LOG_FORMAT, register
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.base.config_loading import load_config
 from dille.ast_transformation.old.transform import preprocess_pycode
-from dille.extract_pipeline.pipeline_exporter import export_pipeline
+from dille.base.config_loading import load_config
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.dille_exception import DilleException
+from dille.extract_pipeline.pipeline_exporter import export_pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -106,8 +106,7 @@ def _do_analysis(linter, paths):
             try:
                 transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
             except Exception as ex:
-                logger.error(f"AST transformation failed on file {path}: {ex}")
-                continue
+                raise DilleException("Failed preprocessing") from ex
             assert isinstance(transformed_pycode, str)
             output_py_path = temp_dir.joinpath(py_path.name)
             with open(output_py_path, "w+", encoding="utf-8") as output_py_file:

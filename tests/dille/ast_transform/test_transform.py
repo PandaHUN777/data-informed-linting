@@ -1,20 +1,15 @@
 """Class which test ChainIndexingPandasChecker."""
 
-import astroid.nodes as nodes
 import astroid
-
-from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.resources.resource_management import load_data_based_script
-from tests.util.regex_message_test import (
-    assert_adds_messages,
-    RegexMessageTest,
-)
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
-from tests.util.ast_node_finder import find_node, string_match
+import astroid.nodes as nodes
 
 from dille.ast_transformation.transform import MLCodeTransformer
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from tests.resources.resource_management import load_data_based_script
+from tests.util.ast_node_finder import find_node, string_match
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+from tests.util.dille_output_definition_ids import get_pattern_for_definition
+from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 
 IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced")
 

@@ -1,13 +1,13 @@
 """Main module for the Pylint plugin."""
 
 import logging
-from typing import TYPE_CHECKING, Optional, Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 if TYPE_CHECKING:
     from pylint.lint import PyLinter
 
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.config_loading import load_config
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 
 logger = logging.getLogger(__name__)
 

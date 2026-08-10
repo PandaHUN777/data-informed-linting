@@ -1,14 +1,14 @@
 import logging
-from pathlib import Path
 from io import StringIO
+from pathlib import Path
 
 import pandas as pd
 
 from dille.astroid.kwargs import Kwargs
+from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator
 from dille.data_loading.loaders.sampling.rapid_csv_sampler import RapidCsvSampler
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.util.depricated import dille_deprecated
-from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator
 
 logger = logging.getLogger(__name__)
 

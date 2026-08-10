@@ -1,23 +1,22 @@
-from collections.abc import Sequence
-from typing import Optional, List, Type, Union, Dict, get_args
-from typing import get_origin
 import logging
+from collections.abc import Sequence
+from typing import Dict, List, Optional, Type, Union, get_args, get_origin
 
 import astroid
 import astroid.nodes as nodes
 
 from dille.ast_transformation.base_transformers.astroid_transformer import AstroidTransformer
 from dille.ast_transformation.base_transformers.priority import get_priority
-from dille.ast_transformation.transformers.origin_tracer import IdentityTracer
-from dille.ast_transformation.transformers.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
-from dille.ast_transformation.transformers.inplace_to_explicit_assignments import InplaceToExplicitAssignment
-from dille.ast_transformation.transformers.well_defined_loop_unroller import WellDefinedLoopUnroller
-from dille.ast_transformation.transformers.import_expander import ImportExpander
-from dille.ast_transformation.transformers.class_remover import ClassRemover
+from dille.ast_transformation.node_identity import get_identity, has_identity, set_identity
 from dille.ast_transformation.transformers.call_argument_extracter import CallArgumentExtractor
 from dille.ast_transformation.transformers.chain_splitter import ChainSplitter
-from dille.ast_transformation.node_identity import has_identity, get_identity, set_identity
-from dille.ast_transformation.types import NodeNGType, TransformerRegistration, TransformerMethod
+from dille.ast_transformation.transformers.class_remover import ClassRemover
+from dille.ast_transformation.transformers.import_expander import ImportExpander
+from dille.ast_transformation.transformers.inplace_to_explicit_assignments import InplaceToExplicitAssignment
+from dille.ast_transformation.transformers.origin_tracer import IdentityTracer
+from dille.ast_transformation.transformers.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
+from dille.ast_transformation.transformers.well_defined_loop_unroller import WellDefinedLoopUnroller
+from dille.ast_transformation.types import NodeNGType, TransformerMethod, TransformerRegistration
 
 logger = logging.getLogger(__name__)
 

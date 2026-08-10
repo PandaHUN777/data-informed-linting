@@ -1,7 +1,8 @@
-from typing import Tuple, Any
-from scipy import stats
-import numpy
 from numbers import Number
+from typing import Any, Tuple
+
+import numpy
+from scipy import stats
 
 
 def safe_is_nan(ele: Any) -> bool:

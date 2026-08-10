@@ -1,16 +1,16 @@
-from collections.abc import Mapping
 import logging
-from typing import Tuple, Optional, Dict
+from collections.abc import Mapping
+from typing import Dict, Optional, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid.name import resolve_named_object, format_as_subscript
-from dille.astroid.node_timestamp import get_timestamp_from
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
-from dille.util.command_helper import CommandResolverException
+from dille.astroid.name import format_as_subscript, resolve_named_object
+from dille.astroid.node_timestamp import get_timestamp_from
+from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.properties.property_container import PropertyContainer
-from dille.exceptions.dille_exception import DilleException
+from dille.util.command_helper import CommandResolverException
 
 logger = logging.getLogger(__name__)
 

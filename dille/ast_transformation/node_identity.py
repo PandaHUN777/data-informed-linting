@@ -6,7 +6,7 @@ AST.
 
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Dict, TypeVar, Optional
+from typing import Dict, Optional, TypeVar
 
 import astroid.nodes as nodes
 

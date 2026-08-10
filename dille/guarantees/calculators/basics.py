@@ -1,9 +1,10 @@
-from typing import Any
 import logging
+from typing import Any
+
 import astroid.nodes as nodes
 
-from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
+from dille.guarantees.calculator import GuaranteeCalculationContext
 
 logger = logging.getLogger(__name__)
 
