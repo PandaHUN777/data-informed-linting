@@ -39,7 +39,6 @@ class AstroidCommandHelper(CommandHelper):
         return res
 
     def _astroid_object_to_key(self, node: nodes.NodeNG):
-        # TODO: Use CamelCase such that it's consistent with `NodeVisitor` and `ASTWalker`
         if not isinstance(node, nodes.NodeNG):
             raise DilleException(f"Object {node} is not an astroid object")
         clz = node.__class__.__name__.lower()
