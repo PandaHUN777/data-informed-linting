@@ -140,7 +140,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         # We need to know what result we're requesting if
         # the method assigns to a tuple.
         node_idx = None
-        if isinstance(last_prop_node.parent, nodes.Tuple):
+        if isinstance(last_prop_node.parent, nodes.Tuple | nodes.List):
             node_idx = last_prop_node.parent.elts.index(last_prop_node)
 
         if isinstance(assigned_value, nodes.Call):
