@@ -3,6 +3,7 @@ from pathlib import Path
 
 import astroid
 import astroid.nodes as nodes
+import pytest
 import regex as re
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
@@ -72,6 +73,7 @@ class _BulkExecutor(DilleCheckerTestCase):
             self.logs.append(tracer.messages)
 
 
+@pytest.mark.order("last")
 class TestBulk:
     """
     This is a catch-all test, testing all scenarios that are tested in other test cases,
@@ -95,7 +97,8 @@ class TestBulk:
         has_error = False
         msg = ""
         for (path, script, datasets), logs in zip(self._bulk_executor.collected_args, self._bulk_executor.logs):
-            errors = [log for levelno, log in logs if levelno == logging.ERROR and not not_implemented_pattern.search(log)]
+            errors = [log for levelno, log in logs if levelno == logging.ERROR]
+            errors = [log for levelno, log in errors if not not_implemented_pattern.search(log)]
             if len(errors) == 0:
                 continue
             has_error = True

@@ -4,6 +4,7 @@ from typing import Tuple
 
 import astroid
 import astroid.nodes as nodes
+import pytest
 from pylint.testutils.output_line import MessageTest
 
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
@@ -62,7 +63,7 @@ class TestPrecomputedWritingAndLoading(DilleCheckerTestCase):
     CHECKER_KWARGS = {"config": SAMPLED_GLOBAL_CONFIG}
 
     def setup_method(self):
-        self._collected_args: Set[Tuple[str, Tuple[str, ...]]] = set()
+        self._collected_args: Set[Tuple[str, str, Tuple[str, ...]]] = set()
         self._collect_test_args()
         super().setup_method()
 
@@ -78,7 +79,7 @@ class TestPrecomputedWritingAndLoading(DilleCheckerTestCase):
             tree = astroid.parse(py_code)
             calls = tree.nodes_of_class(nodes.Call)
             for call in calls:
-                if not hasattr(call.func, "name") or call.func.name not in {
+                if not hasattr(call.func, "name") or getattr(call.func, "name") not in {
                     "load_data_based_script",
                     "load_data_based_script_as_ast",
                     "load_data_based_script_as_ast_body",
@@ -101,11 +102,13 @@ class TestPrecomputedWritingAndLoading(DilleCheckerTestCase):
                 self._collected_args.add((file_path, script, datasets))
         assert len(self._collected_args) > 0, "Did not collect any test cases"
 
+    @pytest.mark.order("last")
     def test_equivalent_flags_real_data_and_global_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:
             self._evaluate_results_of_one_experiment(script, list(datasets), SAMPLED_GLOBAL_CONFIG, PRECOMP_GLOBAL_CONFIG)
 
+    @pytest.mark.order("last")
     def test_equivalent_flags_real_data_and_local_precomputed(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
         for _, script, datasets in self._collected_args:

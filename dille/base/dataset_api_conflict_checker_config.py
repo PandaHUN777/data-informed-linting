@@ -33,9 +33,6 @@ class DatasetApiConflictCheckerConfig:
         "global_precomputed_properties.parquet"
     )
 
-    # Flag config
-    fail_rules_on_dille_exception: bool = False
-
     # Precompute config
     precompute_loader_type: str = "parquet"
     precompute_writer_type: str = "parquet"
@@ -45,9 +42,6 @@ class DatasetApiConflictCheckerConfig:
     local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.parquet"
     rule_definition_path: Path = _APP_ROOT.joinpath("rules").joinpath("definitions")
     guarantee_definition_path: Path = _APP_ROOT.joinpath("guarantees").joinpath("definitions")
-
-    # Debug options
-    write_transformed_ast_to_tmp_file: bool = False
 
     def __post_init__(self):
         if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:

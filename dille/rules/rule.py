@@ -1,11 +1,13 @@
 from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Optional, TypeAlias
 
 from dille.definitions.definition import Definition
 from dille.definitions.definition_loader import filter_kwargs
 from dille.definitions.prerequisites.parameter_prerequisite import CallParameterPrerequisite, ConstructorParameterPrerequisite
+
+FULLNAME_FORMAT = "{api}.{endpoint}"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,7 +29,7 @@ class CompositeRule(BasicRule):
     sub_rules: list[BasicRule]
 
 
-Rule = BasicRule | CompositeRule
+Rule: TypeAlias = BasicRule | CompositeRule
 _SUB_DEF_KEY = "sub_rules"
 
 

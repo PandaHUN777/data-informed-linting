@@ -1,25 +1,8 @@
-import logging
-from pathlib import Path
+import astroid
 
 from dille.api import analyze, extract
 from dille.ast_transformation.old.transform import preprocess_pycode
-
-SCRIPT_PATH = Path(__file__).parent.joinpath("data")
-SCRIPT_PATH = SCRIPT_PATH.joinpath("my_test_file.py")
-
-logger = logging.getLogger(__name__)
-
-
-def only_when_file_exists(func):
-    """Wrapper that automatically skips a test when the SCRIPT_PATH does not exist."""
-
-    def wrapper(*args, **kwargs):
-        if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
-            logger.info("Skipping test because the testing target file does not exist.")
-            return
-        return func(*args, **kwargs)
-
-    return wrapper
+from tests.external_script_test.external_script_test_case import SCRIPT_PATH, only_when_file_exists
 
 
 class TestExternalScript:
@@ -51,4 +34,7 @@ class TestExternalScript:
         output_file = SCRIPT_PATH.with_name(f"transformed_{SCRIPT_PATH.name}").with_suffix(".py")
         with open(output_file, "w+") as output_file:
             output_file.write(transformed)
+
+        # Parses the transformed file to an astroid AST, as this will crash when there's a syntax error.
+        _ = astroid.parse(transformed, module_name="", path=str(output_file), apply_transforms=False)
         pass

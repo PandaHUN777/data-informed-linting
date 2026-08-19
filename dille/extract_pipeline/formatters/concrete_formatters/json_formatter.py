@@ -2,11 +2,13 @@ import json
 import logging
 from typing import Any, Mapping, Sequence, Tuple
 
-import astroid.nodes as nodes
+from astroid import nodes
 
+from dille.astroid.node_to_string import node_to_string
 from dille.exceptions.dille_exception import DilleException
+from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
-from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode, get_semantic_node_id
+from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode
 from dille.util.command_helper import CommandHelper
 from dille.util.pylint_id_counter import PylintIDCounter
 
@@ -14,34 +16,31 @@ _REFERENCES_KEY = "references"
 
 logger = logging.getLogger(__name__)
 
-# TODO: There is a bug in this script such that we use the nodes.Name
-# object rather than the nodes.AssignName object. This makes it seem
-# as if two different calls to the same object are to unique instances
-# of that name.
 
-
-class JSONFormatter(CommandHelper, BaseFormatter):
+class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
     KEY = "json"
 
     def __init__(self, **json_kwargs) -> None:
         CommandHelper.__init__(
             self,
-            subject=self,
+            invoker=self,
             command_prefix="_extract_from_",
-            command_resolver=self._transform_pipeline_node_to_command,
-            pass_key_to_command=True,
+            command_suffix_resolver=self._pipeline_node_to_suffix,
+            pass_command_to_invoker=True,
         )
         self._counter = PylintIDCounter(id_type="C")
         self._counter_broken = PylintIDCounter(id_type="E")
-        self._key_to_id_mapping = dict()
+        self._key_to_id_mapping: dict[str, str] = dict()
         self._nodes: dict[str, dict] = dict()
         self._json_kwargs = json_kwargs
-        try:
-            json.dumps({"test_value": [{"inner_test_value": 1}]})
-        except json.JSONDecodeError:
-            raise DilleException(f"Passed Json keyword arguments are invalid: {json_kwargs}")
+        _test_json_kwargs(self._json_kwargs)
 
     def export(self, pipelines: Mapping[str, PipelineNode]) -> str:
+        self.export_as_dict(pipelines)
+        j_result = json.dumps(self._nodes, **self._json_kwargs)
+        return j_result
+
+    def export_as_dict(self, pipelines: Mapping[str, PipelineNode]) -> dict:
         for key, value in pipelines.items():
             base_extract = self._extract_from_pipeline_node(value)
             id = base_extract["id"]
@@ -50,23 +49,32 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         self._nodes = {
             key: value for key, value in self._nodes.items() if not ("__delete_node" in value and value["id"] == key)
         }
-        j_result = json.dumps(self._nodes, **self._json_kwargs)
-        return j_result
+        return self._nodes
+
+    def _pipeline_node_to_suffix(self, command: PipelineNode) -> str:
+        """Helper method for the `CommandHelper` interface."""
+        if isinstance(command, BrokenPipelineNode):
+            return "broken_node"
+        node = command.ast_node
+        clz = node.__class__.__name__.lower()
+        return clz
 
     def _extract_from_pipeline_node(self, node: PipelineNode) -> dict:
         ast_node = node.ast_node
         extract = {
             "id": self._counter.get_next(),
             "type": str(type(ast_node).__qualname__),
-            "semantic_name": _get_semantic_name(ast_node),
+            "semantic_name": str(node),
             "col_offset": ast_node.col_offset,
             "end_col_offset": ast_node.end_col_offset,
             "lineno": ast_node.lineno,
             "end_lineno": ast_node.end_lineno,
             "is_root_node": node.is_root_node,
         }
-        is_success, enriched_extract = self.safe_call(node)
+        is_success, enriched_extract = self.safe_invoke_command(node)
         if is_success:
+            if enriched_extract is None:
+                raise DilleException("`enriched_extract` is None, is This should not happen.")
             # Enforces that all referenced broken nodes
             # are stored separately.
             if "references" in enriched_extract:
@@ -89,15 +97,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             self._nodes[id]["__delete_node"] = True
         return references
 
-    def _transform_pipeline_node_to_command(self, command: PipelineNode) -> str:
-        if isinstance(command, BrokenPipelineNode):
-            return f"{self._command_prefix}broken_node"
-        node = command.ast_node
-        clz = node.__class__.__name__.lower()
-        method_key = f"{self._command_prefix}{clz}"
-        return method_key
-
-    def _extract_from_call(self, node: PipelineCallNode) -> dict:
+    def _extract_from_call(self, node: PipelineCallNode) -> dict[str, Any]:
         kwargs = dict()
         all_references = list()
         for keyword in node.kwargs.keywords():
@@ -122,24 +122,13 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         enriched: dict = {"parameters": kwargs}
         if len(all_references) > 0:
             enriched[_REFERENCES_KEY] = all_references
+        # NOTE: This line is unrelated to keywords the whole keywords
+        # extraction thing.
+        enriched["imported_name"] = node.imported_name
         return enriched
 
-    def _extract_from_subscript(self, node: PipelineNode) -> dict:
-        ast_node = node.ast_node
-        assert isinstance(ast_node, nodes.Subscript)
-        all_references = list()
-        value_references, value = self._parameter_to_value(ast_node.value)
-        if value_references is not None:
-            all_references.extend(value_references)
-        slice_references, slice_value = self._parameter_to_value(ast_node.slice)
-        if slice_references is not None:
-            all_references.extend(slice_references)
-        enriched: dict = {
-            "value": value,
-            "slice": slice_value,
-        }
-        if len(all_references) > 0:
-            enriched[_REFERENCES_KEY] = all_references
+    def _extract_from_subscript(self, node: PipelineCallNode) -> dict:
+        enriched = self._extract_from_call(node)
         return enriched
 
     def _extract_from_name(self, node: PipelineNode) -> dict:
@@ -159,6 +148,15 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         assert isinstance(node.ast_node, nodes.Const)
         return {"value": node.ast_node.value}
 
+    def _extract_from_list(self, node: PipelineNode) -> dict:
+        assert isinstance(node.ast_node, nodes.List)
+        # TODO: Right now, we don't support non-constant values
+        if not all(isinstance(ele, nodes.Const) for ele in node.ast_node.elts):
+            raise DilleNotImplementedError("List with non-constant elements is not supported.")
+        elements = [ele.value for ele in node.ast_node.elts]  # type: ignore
+        enriched = {"elements": elements}
+        return enriched
+
     def _extract_from_broken_node(self, node: BrokenPipelineNode) -> dict:
         return {"is_broken_node": True, "reason": node.reason}
 
@@ -166,7 +164,7 @@ class JSONFormatter(CommandHelper, BaseFormatter):
         def _single_parameter_to_value(node: nodes.NodeNG) -> Tuple[bool, Any]:
             if isinstance(node, nodes.Const):
                 return False, node.value
-            key = get_semantic_node_id(node)
+            key = node_to_string(node)
             if key not in self._key_to_id_mapping:
                 logger.warning(f"Could not find ID for semantic key: {key}")
                 return False, None
@@ -193,17 +191,9 @@ class JSONFormatter(CommandHelper, BaseFormatter):
             return reference, value
 
 
-def _get_semantic_name(node: nodes.NodeNG):
-    suffix = None
-    if isinstance(node, (nodes.Name, nodes.AssignName)):
-        suffix = node.name
-    elif isinstance(node, nodes.Attribute):
-        suffix = node.attrname
-    elif isinstance(node, (nodes.FunctionDef, nodes.ClassDef)):
-        suffix = node.name
-    elif isinstance(node, nodes.Call):
-        if isinstance(node.func, (nodes.Name, nodes.AssignName)):
-            suffix = node.func.name
-        elif isinstance(node.func, nodes.Attribute):
-            suffix = node.func.attrname
-    return suffix
+def _test_json_kwargs(json_kwargs: dict) -> None:
+    try:
+        test_entry = {"test_value": [{"inner_test_value": 1}]}
+        json.dumps(test_entry, **json_kwargs)
+    except json.JSONDecodeError as ex:
+        raise DilleException(f"Passed Json keyword arguments are invalid: {json_kwargs}") from ex

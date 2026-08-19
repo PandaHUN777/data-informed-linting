@@ -1,53 +1,26 @@
 import logging
-from collections.abc import MutableMapping
-from copy import deepcopy
+from collections.abc import Generator, MutableMapping
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 import astroid.nodes as nodes
 
 from dille.astroid.astroid_command_helper import AstroidCommandHelper
-from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
-from dille.astroid.node_timestamp import get_root_timestamp
+from dille.astroid.call_name_resolver import CallNameResolver
+from dille.astroid.kwargs.enriched_kwargs import (
+    EnrichedKwargs,
+    build_enriched_kwargs_from_call,
+    build_enriched_kwargs_from_subscript,
+)
+from dille.astroid.node_to_string import node_to_string
+from dille.astroid.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
-from dille.tracing.data_tracer import DataTrace, DataTracer
+from dille.tracing.data_tracer import DataTracer
 
 logger = logging.getLogger(__name__)
 
 
-def get_semantic_node_id(node: nodes.NodeNG) -> str:
-    """
-    Generates a semantic unique ID for the specified node.
-
-    :param node: The node for which you want the semantic ID.
-    :type node: astroid.nodes.NodeNG
-    :return: semantic ID for the specified node.
-    :rtype: str
-    """
-
-    s = f"{type(node).__name__}({node.lineno}:{node.end_lineno},{node.col_offset}:{node.end_col_offset})"
-
-    if isinstance(node, nodes.Name):
-        suffix = node.name
-    elif isinstance(node, nodes.AssignName):
-        suffix = node.name
-    elif isinstance(node, nodes.Call):
-        if isinstance(node.func, nodes.Name):
-            suffix = node.func.name
-        elif isinstance(node.func, nodes.Attribute):
-            suffix = node.func.attrname
-        else:
-            raise ValueError(f"Unexpected type {type(node)}")
-    else:
-        suffix = None
-
-    if suffix is not None:
-        s = f'{s} "{suffix}"'
-
-    return s
-
-
-@dataclass
+@dataclass(kw_only=True)
 class PipelineNode:
     """Basic tree datastructure representing a pipeline."""
 
@@ -57,32 +30,30 @@ class PipelineNode:
     children: list["PipelineNode"] | None
 
     def __str__(self):
-        s = get_semantic_node_id(self.ast_node)
+        s = node_to_string(self.ast_node)
         return s
 
     def as_mapping(self) -> MutableMapping[str, "PipelineNode"]:
-        my_mapping = self._as_mapping()
-        my_mapping = deepcopy(my_mapping)
+        my_mapping = self._generate_pipeline()
+        my_mapping = {key: value for key, value in my_mapping}
         return my_mapping
 
-    def _as_mapping(self) -> MutableMapping[str, "PipelineNode"]:
-        my_mapping = dict()
-        my_name = get_semantic_node_id(self.ast_node)
-        my_mapping[my_name] = self
+    def _generate_pipeline(self) -> Generator[Tuple[str, "PipelineNode"], None, None]:
+        yield str(self), self
         for parent in self.parents:
-            parent_mapping = parent._as_mapping()
-            my_mapping.update(parent_mapping)
-        return my_mapping
+            yield from parent._generate_pipeline()
 
     def add_child(self, child: "PipelineNode"):
         if self.children is None:
             self.children = list()
-        self.children.append(child)
+        if child not in self.children:
+            self.children.append(child)
 
 
-@dataclass
+@dataclass(kw_only=True)
 class PipelineCallNode(PipelineNode):
     kwargs: EnrichedKwargs
+    imported_name: Optional[str] = None
 
     def __post_init__(self):
         if self.is_root_node:
@@ -96,7 +67,7 @@ class PipelineCallNode(PipelineNode):
         return parent
 
 
-@dataclass
+@dataclass(kw_only=True)
 class BrokenPipelineNode(PipelineNode):
     """
     Represents an area in the pipeline where our extractor failed,
@@ -108,130 +79,132 @@ class BrokenPipelineNode(PipelineNode):
         super().__init__(ast_node=nodes.SYNTHETIC_ROOT, is_root_node=False, parents=list(), children=None)
 
 
+# TODO: Should we encode order here too? Such that fit comes before predict and such?
+
+
 class PipelineExtracter(AstroidCommandHelper):
     def __init__(self, data_tracer: DataTracer, use_cache: bool = True, raise_on_exception: bool = True):
-        super().__init__(subject=self, command_prefix="_extract_trace_for_")
+        super().__init__(invoker=self, command_prefix="_extract_trace_for_")
         self._data_tracer = data_tracer
         self._use_cache = use_cache
         self._raise_on_exception = raise_on_exception
-        self._all_pipelines: MutableMapping[str, PipelineNode] = dict()
+        self._name_resolver = CallNameResolver(data_tracer)
+        self._all_nodes: dict[str, PipelineNode] = dict()
 
-    def as_mapping(self) -> MutableMapping[str, PipelineNode]:
-        """
-        Extracts all of the requested pipelines
-        that were previously requested.
-        """
-        if not self._use_cache:
-            logger.warning(
-                "Calling as_mapping with use_cache=False does not return any"
-                "new data compared to the previously requested pipeline."
-            )
-        c = deepcopy(self._all_pipelines)
-        return c
+    def get_all_pipeline_nodes(self) -> list[PipelineNode]:
+        res = list(self._all_nodes.values())
+        return res
 
     def set_children(self):
+        # TODO: Remove this, it's redundant.
         # TODO: There is some sort of bug here with caching. Even though a cached object should be used,
         # sometimes, pipelines use a new instance anyways. idk... The consequence is that the generated
         # children are inaccurate. This probably also affects the correctness of the output of as_mapping,
         # as it will point to one of the potentially multiple representatives of a particular PipelineNode.
-        for node in self._all_pipelines.values():
+        for node in self._all_nodes.values():
             for parent in node.parents:
                 parent.add_child(node)
 
     def _get_from_cache(self, node: nodes.NodeNG) -> Optional[PipelineNode]:
-        nodename = get_semantic_node_id(node)
-        if nodename in self._all_pipelines:
-            node_ = self._all_pipelines[nodename]
+        nodename = node_to_string(node)
+        if nodename in self._all_nodes:
+            node_ = self._all_nodes[nodename]
             return node_
         return None
 
-    def _update_cache(self, pipeline: PipelineNode):
-        nodename = get_semantic_node_id(pipeline.ast_node)
-        if nodename in self._all_pipelines:
-            return
-        self._all_pipelines[nodename] = pipeline
-        for parent in pipeline.parents:
-            self._update_cache(parent)
+    def _update_cache(self, node: nodes.NodeNG, pipeline: PipelineNode):
+        nodename = node_to_string(node)
+        self._all_nodes[nodename] = pipeline
 
     def extract_for(self, node: nodes.NodeNG) -> PipelineNode:
-        if _is_terminal_node(node):
-            return PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
+        if not self._use_cache:
+            pipeline = self._extract_for(node)
+            return pipeline
+        pipeline = self._get_from_cache(node)
+        if pipeline is not None:
+            return pipeline
+        pipeline = self._extract_for(node)
+        self._update_cache(node, pipeline)
+        return pipeline
+
+    def _extract_for(self, node: nodes.NodeNG) -> PipelineNode:
         if not self.command_exists(node):
             logger.error(
                 f"Reached unsupported node of type {type(node)}, returning `BrokenPipelineNode` as the sub-pipeline of {node}"
             )
-            return BrokenPipelineNode(reason="unsupported")
-        if self._use_cache:
-            pipeline = self._get_from_cache(node)
-            if pipeline is not None:
-                return pipeline
+            return BrokenPipelineNode(reason=f"unsupported ({type(node).__qualname__})")
         try:
-            pipeline = self.call(node)
+            pipeline = self.invoke_command(node)
         except Exception as ex:
             if self._raise_on_exception:
                 raise DilleException("Could not extract pipeline for node", node) from ex
-            pipeline = BrokenPipelineNode(reason="error")
-        if self._use_cache:
-            self._update_cache(pipeline)
+            pipeline = BrokenPipelineNode(reason=f"error ({type(ex).__qualname__})")
+        # Update parental lines.
+        for parent in pipeline.parents:
+            parent.add_child(pipeline)
         return pipeline
 
-    def _extract_trace_for_name(self, node: nodes.Name | nodes.AssignName) -> PipelineNode:
-        trace = self._data_tracer.get_trace(node, raise_on_unsupported_node_type=False)
-        if trace is None or not isinstance(trace, DataTrace):
-            raise ValueError("Trace does not exist for node", node)
-        # Taking the root's timestamp allows us to deal with multi-line statements.
-        timestamp = get_root_timestamp(node)
-        source_node = trace.get_node_at(node, timestamp=timestamp)
+    def _extract_trace_for_name(self, node: AstroidName) -> PipelineNode:
+        canonical_name_node = self._data_tracer.resolve_to_canonical_name_node(node)
+        source_node = self._data_tracer.resolve_to_assigned_value_node(node)
         if source_node is None:
-            raise ValueError("Could not find source node", node)
-        source_node = source_node.parent
-        while isinstance(source_node, nodes.Tuple):
-            source_node = source_node.parent
-        if not isinstance(source_node, (nodes.Assign, nodes.AnnAssign)):
-            raise ValueError(f"Cannot deal with node of type {type(source_node)}")
-        source_node = source_node.value
-        if source_node is None:
-            raise ValueError("source_node is None with node", node)
-        if self.command_exists(source_node):
-            parents = self.call(source_node)
-        else:
-            parents = self.extract_for(source_node)
+            return BrokenPipelineNode(reason="error (no source)")
+        parents = self.extract_for(source_node)
         if isinstance(parents, PipelineNode):
             parents = [parents]
-        pipeline = PipelineNode(node, is_root_node=False, parents=parents, children=None)
+        pipeline = PipelineNode(ast_node=canonical_name_node, is_root_node=False, parents=parents, children=None)
         return pipeline
 
     def _extract_trace_for_assignname(self, node: nodes.AssignName) -> PipelineNode:
         pl = self._extract_trace_for_name(node)
         return pl
 
-    def _extract_trace_for_call(self, node: nodes.Call) -> PipelineCallNode:
-        kwargs: EnrichedKwargs = extract_call_arguments_from_call(node, self._data_tracer, set_defaults=False)
+    def _extract_trace_for_call(self, node: nodes.Call) -> PipelineCallNode | BrokenPipelineNode:
+        try:
+            kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._data_tracer, set_defaults=False)
+        except ImportError as ex:
+            logger.error(("Could not extract enriched kwargs", ex))
+            return BrokenPipelineNode(reason="import error")
         parents: List[PipelineNode] = list()
         for keyword in kwargs.keywords():
             args = kwargs.get(keyword)
             if isinstance(args, nodes.NodeNG):
                 args = [args]
-            args = (arg for arg in args if isinstance(arg, nodes.Name))
+            args = (arg for arg in args if isinstance(arg, AstroidName))
             for sub_arg in args:
                 sub_pipeline = self.extract_for(sub_arg)
                 parents.append(sub_pipeline)
-        pl = PipelineCallNode(node, is_root_node=False, parents=parents, children=None, kwargs=kwargs)
+        # NOTE: There's no reason for a try-catch here; if we managed to
+        # extract the enriched kwargs, we can get the name here too.
+        imported_name = self._name_resolver.resolve(node)
+        pl = PipelineCallNode(
+            ast_node=node, is_root_node=False, parents=parents, children=None, kwargs=kwargs, imported_name=imported_name
+        )
         return pl
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript) -> PipelineNode:
-        sub_pipeline = self.extract_for(node.value)
-        pl = PipelineNode(node, is_root_node=False, parents=[sub_pipeline], children=None)
+        sub_pipeline_of_name = self.extract_for(node.value)
+        parents = [sub_pipeline_of_name]
+        if isinstance(node.slice, AstroidName):
+            sub_pipeline_of_slice = self.extract_for(node.slice)
+            parents.append(sub_pipeline_of_slice)
+        kwargs = build_enriched_kwargs_from_subscript(node, self._data_tracer)
+        pl = PipelineCallNode(ast_node=node, is_root_node=False, parents=parents, children=None, kwargs=kwargs)
         return pl
 
-    def _extract_trace_for_expr(self, node: nodes.Expr):
+    def _extract_trace_for_expr(self, node: nodes.Expr) -> PipelineNode:
         pl = self.extract_for(node.value)
         return pl
 
+    def _extract_trace_for_list(self, node: nodes.List) -> PipelineNode:
+        if all(isinstance(ele, nodes.Const) for ele in node.elts):
+            pl = PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
+            return pl
+        return BrokenPipelineNode(reason="unsupported (non-constant List)")
 
-def _is_terminal_node(node: nodes.NodeNG) -> bool:
-    is_terminal = isinstance(node, (nodes.Const))
-    return is_terminal
+    def _extract_trace_for_const(self, node: nodes.Const) -> PipelineNode:
+        pl = PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
+        return pl
 
 
 def build_pipeline_trace_from(

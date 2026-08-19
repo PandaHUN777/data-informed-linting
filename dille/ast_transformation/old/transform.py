@@ -7,6 +7,7 @@ import astor
 
 from dille.ast_transformation.old.steps.call_argument_extractor import CallArgumentExtractor
 from dille.ast_transformation.old.steps.chain_splitter import ChainSplitter
+from dille.ast_transformation.old.steps.expression_to_assignment import ExpressionToAssignment
 from dille.ast_transformation.old.steps.extract_self_defined_functions_and_classes import ExtractSelfDefinedFunctionsAndClasses
 from dille.ast_transformation.old.steps.identity_tracer import IdentityTracer
 from dille.ast_transformation.old.steps.import_expander import ImportExpander
@@ -100,6 +101,8 @@ def preprocess_pycode(pycode: str, directory: Path, get_trace: bool = False) -> 
         CallArgumentExtractor(qae1.counter),
         # Remove self-defined classes
         ClassRemover(),
+        # Removes all expressions
+        ExpressionToAssignment(),
     ]
 
     pycode, serialized_trace = _preprocess_pycode(pycode, directory, transformers)

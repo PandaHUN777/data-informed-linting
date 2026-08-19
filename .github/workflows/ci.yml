@@ -20,7 +20,7 @@ jobs:
       with:
         enable-cache: true
     - name: Install dependencies
-      run: uv sync --dev --locked
+      run: uv sync --dev
     - name: Lint with Black and Flake8
       run: |
         uv run black --check dille tests
@@ -31,4 +31,4 @@ jobs:
     - name: Build package
       run: |
         uv build
-        uv pip install ./dist/dille-0.11.2.tar.gz
+        uv pip install ./dist/dille-0.12.0.tar.gz

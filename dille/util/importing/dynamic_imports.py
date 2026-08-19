@@ -1,11 +1,24 @@
 import importlib
 import importlib.util
 import inspect
+from functools import cache
 from pathlib import Path
-from typing import List, Type, TypeVar, Union
+from types import ModuleType
+from typing import Any, Callable, List, Type
 
 
-def import_object(dotted_path: str):
+def import_method(dotted_path: str) -> Callable:
+    """
+    Wrapper method of `import_object` that asserts the loaded object
+    is a Callable object.
+    """
+    method = import_object(dotted_path)
+    assert isinstance(method, Callable), type(method)
+    return method
+
+
+@cache
+def import_object(dotted_path: str) -> ModuleType | Any:
     """
     Imports an object without assuming what parts are modules and are entities
     inside that module; i.e., it is able to load a class from some module, and
@@ -34,15 +47,12 @@ def import_object(dotted_path: str):
         try:
             obj = getattr(obj, attr)
         except AttributeError as ex:
-            raise ImportError(f"Attribute '{attr}' not found in '{obj}'", ex)
+            raise ImportError(f"Attribute '{attr}' not found in '{obj}'") from ex
 
     return obj
 
 
-T = TypeVar("T")
-
-
-def load_subclasses_from_folder(folder_path: Union[str, Path], base_class: Type[T]) -> List[Type[T]]:
+def load_subclasses_from_folder[T](folder_path: str | Path, base_class: Type[T]) -> List[Type[T]]:
     """
     Dynamically imports all .py files in a local directory path
     and returns subclasses of `base_class`.

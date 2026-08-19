@@ -8,14 +8,14 @@ from functools import reduce
 import astroid.nodes as nodes
 
 from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
+from dille.astroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
-from dille.exceptions.dille_exception import DilleException
-from dille.properties.property_helper import PropertyHelper
+from dille.exceptions.safe import safe
 from dille.rules.rule import BasicRule, CompositeRule, Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
-from dille.util.dynamic_imports import import_object
+from dille.tracing.property_resolver import PropertyResolver
+from dille.util.importing.dynamic_imports import import_object
 
 logger = logging.getLogger(__name__)
 
@@ -61,27 +61,12 @@ class RuleEvalState(Enum):
 
 @dataclass
 class RuleEvaluationContext:
-    property_helper: PropertyHelper
+    property_resolver: PropertyResolver
     call_node: nodes.Call
     call_tracer: CallTracer
     data_tracer: DataTracer
     rule: BasicRule
     kwargs: EnrichedKwargs
-
-    def __post_init__(self):
-
-        if self.property_helper is None:
-            raise DilleException("property_helper cannot be None")
-        if self.call_node is None:
-            raise DilleException("call_node cannot be None")
-        if self.call_tracer is None:
-            raise DilleException("call_tracer cannot be None")
-        if self.data_tracer is None:
-            raise DilleException("data_tracer cannot be None")
-        if self.rule is None:
-            raise DilleException("rule cannot be None")
-        if self.kwargs is None:
-            raise DilleException("kwargs cannot be None")
 
 
 class RuleEvaluator:
@@ -89,9 +74,8 @@ class RuleEvaluator:
         self,
         data_tracer: DataTracer,
         call_tracer: CallTracer,
-        property_helper: PropertyHelper,
+        property_helper: PropertyResolver,
         rules: Mapping[str, Sequence[Rule]],
-        fail_rules_on_dille_exception: bool,
         is_allowed_rule: Callable[[Rule], bool],
     ):
         self._data_tracer = data_tracer
@@ -99,8 +83,7 @@ class RuleEvaluator:
         self._property_helper = property_helper
         self._rules = rules
         self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
-        self._fail_rules_on_dille_exception = fail_rules_on_dille_exception
-        self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
+        self._name_resolver = CallNameResolver(self._data_tracer)
         self._is_allowed_rule = is_allowed_rule
 
     def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
@@ -108,18 +91,14 @@ class RuleEvaluator:
         Identifies what rule(s) should be evaluated, tests their prerequisites,
         and performs the evaluation, returning its results.
         """
-        try:
-            func_id = self._name_resolver.resolve(call_node)
-        except Exception as ex:
-            # NOTE: Yes, this should be a tuple.
-            logger.error(("Failed resolving function ID for call node", call_node, ex))
-            return []
-
-        # func_id2 = call_node.inferred()
+        func_id = self._name_resolver.resolve(call_node)
+        if func_id is None:
+            return list()
 
         if func_id not in self._rules:
             logger.warning(f"Could not find rules for function id '{func_id}'")
-            return []
+            func_id = self._name_resolver.resolve(call_node)
+            return list()
 
         logger.info(f"Evaluating contract for '{func_id}'")
         rules = self._rules[func_id]
@@ -130,6 +109,8 @@ class RuleEvaluator:
             self._prerequisite_evaluator.meets_constructor_set_requirement,
             self._prerequisite_evaluator.meets_constructor_set_to_requirement,
         ]
+        # TODO: If we pass the constructor's name to the prerequisite somehow,
+        # it will be much faster.
         rules = [rule for rule in rules if all(prereq(rule, call_node) for prereq in prereqs)]
         failed_rules = [rule for rule in rules if self.evaluate(call_node, rule) == RuleEvalState.Failed]
         if len(failed_rules) > 0:
@@ -146,22 +127,22 @@ class RuleEvaluator:
 
     def _evaluate_basic_rule(self, node: nodes.Call, rule: BasicRule) -> RuleEvalState:
         eval_method = import_object(rule.evaluator_function)
-        kwargs = extract_call_arguments_from_call(node, self._data_tracer)
+        kwargs = build_enriched_kwargs_from_call(node, self._data_tracer)
         context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)
-        try:
-            passed = eval_method(context)
-            state = RuleEvalState.Passed if passed else RuleEvalState.Failed
-        except Exception as ex:
-            # NOTE: Yes, this should be a tuple.
-            logger.error((f"Failed evaluating rule (with {self._fail_rules_on_dille_exception=})", rule, node, ex))
-            if self._fail_rules_on_dille_exception and isinstance(ex, DilleException):
-                state = RuleEvalState.Failed
-            else:
-                state = RuleEvalState.Error
+        state = self._run_eval_method(eval_method, context)
+        if state is None:
+            state = RuleEvalState.Error
+        return state
+
+    @safe
+    def _run_eval_method(self, eval_method: Callable, context: RuleEvaluationContext) -> RuleEvalState:
+        passed = eval_method(context)
+        state = RuleEvalState.Passed if passed else RuleEvalState.Failed
         return state
 
     def composite(self, node: nodes.Call, rule: CompositeRule) -> RuleEvalState:
         # TODO: Validate this when loading the rules.
+        assert isinstance(rule.variables, dict), type(rule.variables)
         op = rule.variables["operator"]
         if op not in _OPERATOR_MAP:
             raise ValueError(f"Using unsupported operator {operator}")

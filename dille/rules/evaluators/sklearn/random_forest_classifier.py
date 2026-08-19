@@ -5,10 +5,13 @@ from typing import List, Mapping, Tuple
 import astroid.nodes as nodes
 import numpy as np
 
-from dille.astroid.enriched_kwargs import EnrichedKwargs, extract_call_arguments_from_call
+from dille.astroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.astroid.node_timestamp import get_timestamp_from
+from dille.astroid.node_to_string import node_to_string
+from dille.astroid.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode, get_semantic_node_id
+from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
@@ -35,7 +38,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     input_data = context.kwargs.get("X")
     if not isinstance(input_data, nodes.NodeNG):
         raise ValueError("input_data must be astroid.nodes.NodeNG")
-    column_count = context.property_helper.get_properties(node=input_data, properties="column_count")
+    column_count = context.property_resolver.get_properties(node=input_data, properties="column_count")
     max_features = _map_max_features_to_number(max_features, column_count)
     minimum_number_of_features = context.rule.get_variable("minimum_number_of_features")
     if max_features <= minimum_number_of_features:
@@ -63,7 +66,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
         labels = context.kwargs.get("y")
         if not isinstance(labels, nodes.NodeNG):
             raise ValueError("labels must be astroid.nodes.NodeNG")
-        row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+        row_count = context.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
         if not isinstance(row_count, float | int):
             raise ValueError("row_count must be a float or integer.")
         row_count = int(row_count)
@@ -76,8 +79,8 @@ def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    nunique, row_count = context.property_helper.get_properties(
-        node=labels, properties=["nunique", "row_count"], column_name=None
+    nunique, row_count = context.property_resolver.get_properties(
+        node=labels, properties=["nunique", "row_count"], with_any_column=True
     )
     minimum_rows_threshold = context.rule.get_variable("minimum_rows_threshold")
     uniqueness_threshold = context.rule.get_variable("uniqueness_threshold")
@@ -90,7 +93,7 @@ def active_tree_size_management(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    row_count = context.property_helper.get_properties(node=labels, properties="row_count")
+    row_count = context.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
     minimum_row_count = context.rule.get_variable("minimum_row_count")
     if row_count < minimum_row_count:
         return True
@@ -105,7 +108,7 @@ def proportional_feature_count(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get("y")
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    column_count = context.property_helper.get_properties(node=labels, properties="column_count")
+    column_count = context.property_resolver.get_properties(node=labels, properties="column_count", with_any_column=True)
     min_column_count = context.rule.get_variable("min_column_count")
     if column_count < min_column_count:
         return True
@@ -122,9 +125,9 @@ def proportional_feature_count(context: RuleEvaluationContext) -> bool:
 def low_feature_correlation(context: RuleEvaluationContext) -> bool:
     data = context.kwargs.get("X")
     corr_matrix = dict()
-    columns = context.property_helper.get_properties(node=data, properties="columns")
+    columns = context.property_resolver.get_properties(node=data, properties="columns")
     for feature in columns:
-        corr = context.property_helper.get_properties(node=data, properties="spearman", column_name=feature)
+        corr = context.property_resolver.get_properties(node=data, properties="spearman", column_name=feature)
         corr_matrix[feature] = corr
     max_correlation_threshold = context.rule.get_variable("max_correlation_threshold")
     low_enough_pairwise = all(
@@ -141,14 +144,15 @@ def low_feature_correlation(context: RuleEvaluationContext) -> bool:
     # return low_enough_vif
 
 
-class PipelineConsistencyEvaluator:
+class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
     # NOTE: Please, in this class, keep everything in the order: train, test. Otherwise, it'll get confusing.
 
     _TRAIN_TRANSFORMATIONS = {"fit_transform", "transform"}
     _TEST_TRANSFORMATIONS = {"transform"}
-    _COMMAND_PREFIX = "_evaluate_pipeline_"
 
     def __init__(self, context: RuleEvaluationContext) -> None:
+        super().__init__(command_prefix="_evaluate_pipeline_", command_suffix_resolver=self._pipeline_node_to_suffix)
+
         self._context = context
 
         self._train_pipeline: Mapping[str, PipelineNode]
@@ -157,33 +161,16 @@ class PipelineConsistencyEvaluator:
         # Initial population; tuple = (train_node, test_node)
         self._work_queue: List[Tuple[PipelineNode, PipelineNode]] = list()
 
-        self._evaluate_pipeline = CommandHelper(
-            self, self._COMMAND_PREFIX, command_resolver=self._get_command_key_from_pipeline_node
-        )
-
-    def _get_command_key_from_pipeline_node(self, node: PipelineNode) -> str:
-        # This is more or less copied from `AstroidCommandHelper._astroid_object_to_key`
+    def _pipeline_node_to_suffix(self, node: PipelineNode) -> str:
         clz = node.ast_node.__class__.__name__.lower()
-        method_key = f"{self._COMMAND_PREFIX}{clz}"
-        return method_key
+        return clz
 
     def evaluate(self):
         """
         Evaluates the structural consistency of the code's pipeline.
         """
-        res = self._evaluate()
-        return res
-
-    def _evaluate(self):
-        """
-        Template method managing the general evaluation logic.
-        """
 
         train_leaf, test_leaf = self._build_pipelines()
-
-        if not self._have_identical_internal_structure(train_leaf, test_leaf):
-            return False
-
         self._update_work_queue(train_leaf, test_leaf)
 
         while len(self._work_queue) > 0:
@@ -194,39 +181,39 @@ class PipelineConsistencyEvaluator:
         return True
 
     def _build_pipelines(self):
-        xtest: nodes.Name = self._context.kwargs.get("X")  # type: ignore
+
+        def __get_pipeline_leaf(node: AstroidName):
+            """Helper method to standardize extraction for train/test pipelines."""
+            try:
+                pipeline = pe.extract_for(node)
+            except Exception as ex:
+                raise DilleException(f"Failed constructing pipeline {node_to_string(node)}") from ex
+            pipeline = pipeline.as_mapping()
+            canonical_name = self._context.data_tracer.resolve_to_canonical_name_node(node)
+            canonical_name = node_to_string(canonical_name)
+            leaf = pipeline[canonical_name]
+            return pipeline, leaf
+
+        # Extracts the predict/fit calls.
+        xtest: AstroidName = self._context.kwargs.get("X")
         last_fit = self._context.call_tracer.get_last_call_of_type(
             self._context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
         )
-        fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(last_fit, self._context.data_tracer, set_defaults=False)
-        xtrain: nodes.Name = fit_kwargs.get("X")  # type: ignore
+        assert last_fit is not None
+        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, self._context.data_tracer, set_defaults=False)
+        xtrain: AstroidName = fit_kwargs.get("X")
         pe = PipelineExtracter(self._context.data_tracer)
+
         # We extract the train and test pipelines pipelines.
         # Note that this pipeline does not include the random forest model and the fit call.
         # We're querying its input data; i.e., up until and including the penultimate step.
-        try:
-            train_pipeline = pe.extract_for(xtrain)
-        except Exception as ex:
-            raise DilleException(f"Failed constructing pipeline for {xtrain}", ex)
-        try:
-            test_pipeline = pe.extract_for(xtest)
-        except Exception as ex:
-            raise DilleException(f"Failed constructing pipeline for {xtest}", ex)
-
-        if train_pipeline is None or test_pipeline is None:
-            raise DilleException("Could not extract train/test pipelines.")
-
-        train_pipeline = train_pipeline.as_mapping()
-        test_pipeline = test_pipeline.as_mapping()
+        train_pipeline, train_leaf = __get_pipeline_leaf(xtrain)
+        test_pipeline, test_leaf = __get_pipeline_leaf(xtest)
 
         # We remove their intersect, as that's identical by definition.
         shared_pipeline = {key for key in test_pipeline.keys() if key in train_pipeline}
         self._train_pipeline = {key: value for key, value in train_pipeline.items() if key not in shared_pipeline}
         self._test_pipeline = {key: value for key, value in test_pipeline.items() if key not in shared_pipeline}
-
-        # We grab the leaves so we can traverse backwards through the DAG.
-        train_leaf = train_pipeline[get_semantic_node_id(xtrain)]
-        test_leaf = test_pipeline[get_semantic_node_id(xtest)]
 
         return train_leaf, test_leaf
 
@@ -234,8 +221,8 @@ class PipelineConsistencyEvaluator:
         """Adds entries to the work queue based on the type of AST node that is address."""
         # We skip names because the pipeline represents both the data and control flow, where
         # names are data flow elements, which we do not care about in this context, as
-        if isinstance(train_node.ast_node, nodes.Name):
-            # and isinstance(test_leaf.node, nodes.Name) # redundant check as we know they're the same type.
+        if isinstance(train_node.ast_node, AstroidName):
+            # and isinstance(test_leaf.node, AstroidName) # redundant check as we know they're the same type.
             # parents are always the same length, as we tested that before.
             for train_parent, test_parent in zip(train_node.parents, test_node.parents):
                 self._add_to_work_queue(train_parent, test_parent)
@@ -247,8 +234,8 @@ class PipelineConsistencyEvaluator:
         Adds the specified nodes to the work queue, if they are not identical.
         Typically, this is exclusvely used by `_update_work_queue`.
         """
-        train_id = get_semantic_node_id(train_node.ast_node)
-        test_id = get_semantic_node_id(test_node.ast_node)
+        train_id = node_to_string(train_node.ast_node)
+        test_id = node_to_string(test_node.ast_node)
         if train_id == test_id:
             # We skip these, as they are identical by definition.
             # We do this using semantic IDs, as these are unique enough
@@ -259,27 +246,31 @@ class PipelineConsistencyEvaluator:
         pair = (train_node, test_node)
         self._work_queue.append(pair)
 
-    def _evaluate_pipeline_step(self):
-        train_step, test_step = self._work_queue.pop()  # type: ignore
+    def _evaluate_pipeline_step(self) -> bool:
+        train_step, test_step = self._work_queue.pop()
+
         # We are looking at isomorphisms in terms of transformations.
         # NOTE: Requiring an isomorphic relation might be too strict.
-
         if not self._have_identical_internal_structure(train_step, test_step):
             return False
 
-        # We can choose train_step, as we know their ast_nodes are the same type. This is the only
-        # thing that matters when resolving the command.
-
-        result = self._evaluate_pipeline(command=train_step, train_step=train_step, test_step=test_step)
-
+        # We resolve the command with the train step as its type is identical to the test step.
+        result = self.invoke_command(command=train_step, train_step=train_step, test_step=test_step)
         return result
 
-    def _evaluate_pipeline_call(self, train_step: PipelineCallNode, test_step: PipelineCallNode):
-        # We can make the assumption that the train_step and test_step are
-        # `PipelineCallNode` objects here, as that's always the case for calls.
+    def _evaluate_pipeline_assignname(self, train_step: PipelineNode, test_step: PipelineNode) -> bool:
+        # There's nothing to evaluate for names, so we're just passing through.
+        for train_parent, test_parent in zip(train_step.parents, test_step.parents):
+            self._update_work_queue(train_parent, test_parent)
+        return True
 
-        # We can always get these properties, as we transform the AST to
-        # only do these calls on objects.
+    def _evaluate_pipeline_call(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        assert isinstance(train_step.ast_node, nodes.Call) and isinstance(train_step.ast_node.func, nodes.Attribute), type(
+            train_step.ast_node
+        )
+        assert isinstance(test_step.ast_node, nodes.Call) and isinstance(test_step.ast_node.func, nodes.Attribute), type(
+            test_step.ast_node
+        )
         train_name = train_step.ast_node.func.attrname  # type: ignore
         test_name = test_step.ast_node.func.attrname  # type: ignore
         if (train_name in self._TRAIN_TRANSFORMATIONS) ^ (test_name in self._TEST_TRANSFORMATIONS):
@@ -294,37 +285,41 @@ class PipelineConsistencyEvaluator:
         if not self._have_identical_internal_structure(train_model_name, test_model_name):
             return False
 
-        if train_model_name.ast_node.name != test_model_name.ast_node.name:  # type: ignore
+        assert isinstance(train_model_name.ast_node, AstroidName), type(train_model_name.ast_node)
+        assert isinstance(test_model_name.ast_node, AstroidName), type(test_model_name.ast_node)
+        if train_model_name.ast_node.name != test_model_name.ast_node.name:
             logger.info("Train and test data are not transformed using the same model.")
             return False
 
         # Verifies if the test data was transformed using the training data.
         fit_call = self._context.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
-        fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(fit_call, self._context.data_tracer, set_defaults=False)
+        assert fit_call is not None
+        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(fit_call, self._context.data_tracer, set_defaults=False)
         if not fit_kwargs.has("X"):
             raise DilleNotImplementedError("No support for transforms with data argument names other than 'X'")
         # TODO: It's not the standard that this argument is called `X`. Some libraries use another
         # argument name; e.g., `TfidfVectorizer.fit`
-        fit_dataset: nodes.Name = fit_kwargs.get("X")  # type: ignore
-        train_dataset = train_step.get_parent_from_keyword("X")
-        if fit_dataset.name != train_dataset.ast_node.name:  # type: ignore
+        fit_dataset: AstroidName = fit_kwargs.get("X")
+        train_dataset: AstroidName = train_step.kwargs.get("X")
+        assert isinstance(train_dataset, AstroidName), type(train_dataset)
+        if fit_dataset.name != train_dataset.name:
             # It should be trained on the train dataset.
             return False
 
-        # The fitting of this transformation must have happened either at the transformation step of the
-        # training data (fit_transform), or before that, but not during or before the previous
-        # transformation on the training data.
-        # We make the assumption here
-        if len(train_dataset.parents) > 1:
-            raise DilleNotImplementedError("No support for data flow object with more than one parent.")
-        previous_train_step = train_dataset.parents[0]
-        is_before_prev_transform = fit_dataset.lineno <= previous_train_step.ast_node.end_lineno  # type: ignore
-        is_after_fit = fit_dataset.end_lineno >= train_step.ast_node.lineno and train_name != "fit_transform"  # type: ignore
-        is_after_fit_transform = (
-            fit_dataset.end_lineno > train_step.ast_node.lineno and train_name == "fit_transform"  # type: ignore
-        )
-        if is_before_prev_transform or is_after_fit or is_after_fit_transform:
-            # If it's out of place, it's wrong.
+        # The fit step must have happened before (or at [`fit_transform`]) the transformation step.
+        fit_timestamp = get_timestamp_from(fit_call)
+        transform_timestamp = get_timestamp_from(train_step.ast_node)
+        if transform_timestamp < fit_timestamp:
+            return False
+
+        # The fit step cannot have happened before the previous transformation,
+        # as that would mean its fitted on different data.
+        prev_data = train_step.get_parent_from_keyword("X")
+        if len(prev_data.parents) > 1:
+            raise DilleNotImplementedError("The queried data was assigned a tuple value.")
+        prev_train_transform = prev_data.parents[0]
+        prev_train_transform_timestamp = get_timestamp_from(prev_train_transform.ast_node)
+        if fit_timestamp <= prev_train_transform_timestamp:
             return False
 
         for train_parent, test_parent in zip(train_step.parents, test_step.parents):
@@ -359,14 +354,14 @@ def identical_train_an_test_pipelines(context: RuleEvaluationContext) -> bool:
 
 
 def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
-    xtest: nodes.Name = context.kwargs.get("X")  # type: ignore
+    xtest: AstroidName = context.kwargs.get("X")
     last_fit = context.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
     if last_fit is None:
         raise DilleException("Could not find a last fit call.")
     if not isinstance(last_fit, nodes.Call):
         raise DilleException("Last fit was not a Call object.")
-    fit_kwargs: EnrichedKwargs = extract_call_arguments_from_call(last_fit, context.data_tracer, set_defaults=False)
-    xtrain: nodes.Name = fit_kwargs.get("X")  # type: ignore
+    fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, context.data_tracer, set_defaults=False)
+    xtrain: AstroidName = fit_kwargs.get("X")
     pe = PipelineExtracter(context.data_tracer)
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
@@ -403,8 +398,8 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     # If they have different splits, they could still yield the
     # same results if their seeds are the same.
     if len(shared_train_test_split) == 0 and not has_no_train_test_split:
-        train_kwargs = extract_call_arguments_from_call(train_split[0].ast_node, context.data_tracer)
-        test_kwargs = extract_call_arguments_from_call(test_split[0].ast_node, context.data_tracer)
+        train_kwargs = build_enriched_kwargs_from_call(train_split[0].ast_node, context.data_tracer)
+        test_kwargs = build_enriched_kwargs_from_call(test_split[0].ast_node, context.data_tracer)
         train_seed = train_kwargs.get_const("random_state")
         test_seed = test_kwargs.get_const("random_state")
         if train_seed != test_seed:
@@ -476,8 +471,8 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
         raise DilleNotImplementedError("No support for multiple read_csv calls")
     if len(train_file) == 0 or len(test_file) == 0:
         return False
-    train_file_kwargs = extract_call_arguments_from_call(train_file[0].ast_node, context.data_tracer)
-    test_file_kwargs = extract_call_arguments_from_call(test_file[0].ast_node, context.data_tracer)
+    train_file_kwargs = build_enriched_kwargs_from_call(train_file[0].ast_node, context.data_tracer)
+    test_file_kwargs = build_enriched_kwargs_from_call(test_file[0].ast_node, context.data_tracer)
     test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
     train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
     are_same = test_file_path == train_file_path

@@ -3,7 +3,7 @@ from typing import Mapping, Type
 
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
-from dille.util.dynamic_imports import load_subclasses_from_folder
+from dille.util.importing.dynamic_imports import load_subclasses_from_folder
 
 _FORMATTERS: Mapping[str, Type[BaseFormatter]] = {
     ConcreteFormatter.KEY: ConcreteFormatter
@@ -13,9 +13,15 @@ _FORMATTERS: Mapping[str, Type[BaseFormatter]] = {
 }
 
 
-def get_formatter_from_string(type_: str) -> BaseFormatter:
+def get_formatter_from_string(type_: str, **kwargs) -> BaseFormatter:
     if type_ in _FORMATTERS:
         FormatterType = _FORMATTERS[type_]
-        formatter = FormatterType()
+        formatter = FormatterType(**kwargs)
         return formatter
     raise DilleNotImplementedError(f"_BaseFormatter.from_string with {type_=}")
+
+
+def get_supported_formatting_types() -> list[str]:
+    supported = list(_FORMATTERS.keys())
+    supported.sort(reverse=True)
+    return supported

@@ -1,4 +1,4 @@
-from typing import Any, List, Tuple
+from typing import Any, List, Optional, Tuple
 
 import astroid.nodes as nodes
 from astroid.const import Context
@@ -15,7 +15,8 @@ def build_dict(parent: nodes.NodeNG) -> nodes.Dict:
 
 
 def build_const(parent: nodes.NodeNG, value: Any) -> nodes.Const:
-    node = nodes.Const(value, parent=parent)
+    kind = "u" if isinstance(value, str) else None
+    node = nodes.Const(value=value, parent=parent, kind=kind)
     return node
 
 
@@ -25,13 +26,15 @@ def build_empty_node(parent: nodes.NodeNG) -> nodes.EmptyNode:
 
 
 def build_name(parent: nodes.NodeNG, value: str) -> nodes.Name:
-    node = nodes.Name(value, parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None)  # type: ignore
+    node = nodes.Name(
+        name=value, parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None
+    )  # type: ignore
     return node
 
 
 def build_assign_name(parent: nodes.NodeNG, value: str) -> nodes.AssignName:
     node = nodes.AssignName(
-        value, parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None  # type: ignore
+        name=value, parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None  # type: ignore
     )
     return node
 
@@ -65,7 +68,7 @@ def build_assign_attr(parent: nodes.NodeNG, attrname: str) -> nodes.AssignAttr:
     return node
 
 
-def build_subscript(parent: nodes.NodeNG, ctx: Context) -> nodes.Subscript:
+def build_subscript(parent: nodes.NodeNG, ctx: Optional[Context] = None) -> nodes.Subscript:
     node = nodes.Subscript(
         ctx=ctx, parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None  # type: ignore
     )
@@ -74,4 +77,14 @@ def build_subscript(parent: nodes.NodeNG, ctx: Context) -> nodes.Subscript:
 
 def build_pass(parent: nodes.NodeNG) -> nodes.Pass:
     node = nodes.Pass(parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None)
+    return node
+
+
+def build_call(parent: nodes.NodeNG) -> nodes.Call:
+    node = nodes.Call(parent=parent, lineno=None, col_offset=None, end_lineno=None, end_col_offset=None)
+    return node
+
+
+def build_list(parent: nodes.NodeNG) -> nodes.List:
+    node = nodes.List(parent=parent)
     return node
