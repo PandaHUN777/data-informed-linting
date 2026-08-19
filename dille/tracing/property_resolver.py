@@ -164,6 +164,23 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         prop = self._resolve_property(new_context)
         return prop
 
+    def _resolve_property_for_list(self, node: nodes.List, context: _CalculatePropertyContext) -> _Property:
+        prop = self._resolve_property_for_tuple(node, context)
+        return prop
+
+    def _resolve_property_for_tuple(self, node: nodes.Tuple | nodes.List, context: _CalculatePropertyContext) -> _Property:
+        assert isinstance(context.node_idx, int), type(context.node_idx)
+        source_node = node.elts[context.node_idx]
+        assert isinstance(source_node, nodes.NodeNG), type(source_node)
+        new_context = _CalculatePropertyContext(
+            node=source_node,
+            property_name=context.property_name,
+            node_idx=None,
+            column_name=context.column_name
+        )
+        prop = self._resolve_property(new_context)
+        return prop
+
     def _resolve_property_for_subscript(self, node: nodes.Subscript, context: _CalculatePropertyContext) -> _Property:
         if context.column_name is None:
             # If no column name is specified, some property of the entire dataset
