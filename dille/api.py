@@ -34,7 +34,7 @@ def analyze(
     return reporter.messages
 
 
-def extract(path: str, export_format: Literal["json", "puml"], verbose: bool = False):
+def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: bool = False):
     """
     Run the dille linter on the specified files or directories.
     """

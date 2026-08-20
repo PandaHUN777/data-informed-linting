@@ -13,8 +13,13 @@ class TestExternalScript:
     """
 
     @only_when_file_exists
-    def test_api_extract(self):
+    def test_api_extract_puml(self):
         extract(str(SCRIPT_PATH), verbose=True, export_format="puml")
+        pass
+
+    @only_when_file_exists
+    def test_api_extract_html(self):
+        extract(str(SCRIPT_PATH), verbose=True, export_format="html")
         pass
 
     @only_when_file_exists
