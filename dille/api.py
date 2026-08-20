@@ -96,7 +96,7 @@ def _register_linter(config: Optional[dict], dille_only: bool) -> Tuple[PyLinter
 
 def _do_analysis(linter, paths):
     # Run the linting process over the paths
-    with tempfile.TemporaryDirectory() as temp_dir_str:
+    with tempfile.TemporaryDirectory(delete=False) as temp_dir_str:
         transformed_paths = list()
         temp_dir = Path(temp_dir_str)
         for path in paths:
