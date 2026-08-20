@@ -20,6 +20,16 @@ class SelfDefinedFunctionUnfolder(ast.NodeTransformer):
         self._self_defined_functions = dict()
         self._counter_function = counter_function
         self._counter = 0
+        self._prepass_done = False
+
+    def visit(self, node):
+        # Pre-pass: collect all function definitions before evaluating the tree
+        if not self._prepass_done:
+            self._prepass_done = True
+            for child in ast.walk(node):
+                if isinstance(child, ast.FunctionDef):
+                    self._self_defined_functions[child.name] = child
+        return super().visit(node)
 
     def _next_name(self, infix):
         if self._counter_function is not None:
