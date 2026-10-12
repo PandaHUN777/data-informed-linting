@@ -7,8 +7,8 @@ from functools import reduce
 
 import astroid.nodes as nodes
 
-from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.exceptions.safe import safe
 from dille.rules.rule import BasicRule, CompositeRule, Rule

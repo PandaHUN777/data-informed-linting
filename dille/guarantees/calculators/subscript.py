@@ -2,7 +2,7 @@ from typing import Generator, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid.types import AstroidName
+from dille.dastroid.types import AstroidName
 from dille.exceptions import DilleNotImplementedError
 from dille.guarantees.calculator import GuaranteeCalculationContext
 

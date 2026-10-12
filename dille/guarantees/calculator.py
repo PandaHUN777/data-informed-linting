@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 import astroid.nodes as nodes
 
-from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.kwargs.enriched_kwargs import (
+from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.dastroid.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,

@@ -6,8 +6,8 @@ from typing import get_type_hints
 
 import astroid
 
-from dille.astroid.kwargs.function_interface import get_function_interface
-from dille.astroid.kwargs.kwargs import build_kwargs_from_call
+from dille.dastroid.kwargs.function_interface import get_function_interface
+from dille.dastroid.kwargs.kwargs import build_kwargs_from_call
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.loading import RuleLoader

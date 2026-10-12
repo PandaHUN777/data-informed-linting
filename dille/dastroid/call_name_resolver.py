@@ -6,7 +6,7 @@ from functools import cache
 
 import astroid.nodes as nodes
 
-from dille.astroid.node_timestamp import get_timestamp_from
+from dille.dastroid.node_timestamp import get_timestamp_from
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.definitions.definition import Definition
 from dille.exceptions.dille_exception import DilleException

@@ -1,6 +1,6 @@
 import astroid.nodes as nodes
 
-from dille.astroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.basics import no_multiclass_support
 

@@ -7,7 +7,7 @@ import numpy
 from pandas.api.types import is_numeric_dtype
 from scipy import stats
 
-from dille.astroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.decorators import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext

@@ -1,6 +1,6 @@
 from astroid import nodes
 
-from dille.astroid.types import AstroidName
+from dille.dastroid.types import AstroidName
 
 
 def node_to_string(node: nodes.NodeNG) -> str:

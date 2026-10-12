@@ -3,8 +3,8 @@ from typing import Optional, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid.node_timestamp import get_timestamp_from
-from dille.astroid.node_to_string import node_to_string
+from dille.dastroid.node_timestamp import get_timestamp_from
+from dille.dastroid.node_to_string import node_to_string
 
 logger = logging.getLogger(__name__)
 

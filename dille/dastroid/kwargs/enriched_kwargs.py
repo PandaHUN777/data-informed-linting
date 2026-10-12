@@ -3,10 +3,10 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.kwargs.function_interface import get_function_interface
-from dille.astroid.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_entry, build_kwargs_from_call
-from dille.astroid.types import AstroidName
+from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.dastroid.kwargs.function_interface import get_function_interface
+from dille.dastroid.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_entry, build_kwargs_from_call
+from dille.dastroid.types import AstroidName
 from dille.exceptions import DilleNotImplementedError
 from dille.tracing.data_tracer import DataTracer
 from dille.util.importing.dynamic_imports import import_method

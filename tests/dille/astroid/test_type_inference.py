@@ -1,4 +1,4 @@
-from dille.astroid.call_name_resolver import CallNameResolver
+from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from tests.resources.resource_management import load_data_based_script_as_ast
 from tests.util.ast_node_finder import find_node, string_match

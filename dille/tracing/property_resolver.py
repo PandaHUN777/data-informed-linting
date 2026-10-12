@@ -6,9 +6,9 @@ from typing import Any, Optional, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid.astroid_command_helper import AstroidCommandHelper
-from dille.astroid.node_timestamp import get_root_timestamp
-from dille.astroid.types import AstroidName
+from dille.dastroid.astroid_command_helper import AstroidCommandHelper
+from dille.dastroid.node_timestamp import get_root_timestamp
+from dille.dastroid.types import AstroidName
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeRequest
 from dille.tracing.call_tracer import CallTracer

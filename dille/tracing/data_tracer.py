@@ -6,8 +6,8 @@ from typing import Tuple, TypeAlias
 import astroid.nodes as nodes
 from astroid.const import Context
 
-from dille.astroid.astroid_command_helper import AstroidCommandHelper
-from dille.astroid.types import AstroidName
+from dille.dastroid.astroid_command_helper import AstroidCommandHelper
+from dille.dastroid.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.tracing.data_trace import DataTrace
