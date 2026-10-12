@@ -185,6 +185,14 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             pl = self._extract_for(parent)
             return pl
 
+    def _extract_trace_for_dict(self, node: nodes.Dict, **kwargs) -> PipelineNode:
+        if all(isinstance(key, nodes.Const) and isinstance(value, nodes.Const) for key, value in node.items):
+            return PipelineNode(
+                ast_node=node, is_root_node=True, parents=list(), children=None
+            )
+        else:
+            return BrokenPipelineNode(reason='Unsupported (non-constant dict)')
+
     def _extract_trace_for_call(self, node: nodes.Call,  **kwargs) -> PipelineCallNode | BrokenPipelineNode:
         kwargs_: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._data_tracer, set_defaults=False)
         parents: List[PipelineNode] = list()

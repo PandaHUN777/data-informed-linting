@@ -1,9 +1,12 @@
 import astroid
+import logging
 
 from dille.api import analyze, extract
 from dille.ast_transformation.old.transform import preprocess_pycode
 from dille.exceptions.safe import set_global_run_safe
 from tests.external_script_test.external_script_test_case import SCRIPT_PATH, only_when_file_exists
+
+logging.basicConfig(level=logging.DEBUG)
 
 
 class TestExternalScript:
@@ -13,8 +16,8 @@ class TestExternalScript:
     `test_external_script_copy.py`. That file is ignored by the .gitignore.
     """
 
-    def setup_method(self):
-        set_global_run_safe(run_safe=False)
+    # def setup_method(self):
+    #     set_global_run_safe(run_safe=False)
 
     @only_when_file_exists
     def test_api_extract_puml(self):

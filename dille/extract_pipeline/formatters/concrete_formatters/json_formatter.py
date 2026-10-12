@@ -38,6 +38,53 @@ _REASON_KEY = "reason"
 _DELETE_MARKER_KEY = "__delete_node"
 
 
+import json
+from typing import Any
+
+_MISSING = object()
+
+class BestEffortEncoder(json.JSONEncoder):
+    def encode(self, o: Any) -> str:
+        sanitized_obj = self._sanitize_for_json(o)
+        if sanitized_obj is _MISSING:
+            sanitized_obj = None
+        encoded_str = super().encode(sanitized_obj)
+        return encoded_str
+
+    
+    def _sanitize_for_json(self, obj: Any) -> Any:
+        if isinstance(obj, dict):
+            cleaned_dict = dict()
+            for k, v in obj.items():
+                # JSON keys must be strings, ints, floats, bools, or None
+                if not isinstance(k, (str, int, float, bool)) and k is not None:
+                    continue
+                
+                cleaned_val = self._sanitize_for_json(v)
+                if cleaned_val is not _MISSING:
+                    cleaned_dict[k] = cleaned_val
+            result = cleaned_dict
+            return result
+
+        elif isinstance(obj, (list, tuple, set)):
+            cleaned_list = list()
+            for item in obj:
+                cleaned_item = self._sanitize_for_json(item)
+                if cleaned_item is not _MISSING:
+                    cleaned_list.append(cleaned_item)
+            result = cleaned_list
+            return result
+
+        else:
+            try:
+                json.dumps(obj)
+                result = obj
+            except (TypeError, OverflowError):
+                result = _MISSING
+            return result
+
+
+
 class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
     """Formats a pipeline (a mapping of semantic-key -> `PipelineNode`) into JSON.
 
@@ -61,6 +108,8 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         self._key_to_id_mapping: dict[str, NodeId] = dict()
         self._nodes: dict[NodeId, JSONDict] = dict()
         self._json_kwargs = json_kwargs
+        if 'cls' not in json_kwargs:
+            json_kwargs['cls'] = BestEffortEncoder
         _validate_json_kwargs(self._json_kwargs)
 
     # ------------------------------------------------------------------ #
@@ -191,12 +240,18 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
 
     def _resolve_literal_keyword(self, node: PipelineCallNode, keyword: str) -> Tuple[Any, list[NodeId]]:
         """Resolves a keyword that has no tracked pipeline parent (a literal/const)."""
-        raw_value = node.kwargs.get(keyword)
-        references, value = self._parameter_to_value(raw_value)
+        try:
+            raw_value = node.kwargs.get_const(keyword)
+            references: list[NodeId] = list()
+            value = raw_value
+        except:
+            raw_value = node.kwargs.get(keyword)
+            references_, value = self._parameter_to_value(raw_value)
+            references = list(references_) if references_ is not None else list()
         if references:
             for reference in references:
                 self._backfill_constant_value(node, keyword, reference)
-        return value, references or []
+        return value, references
 
     def _backfill_constant_value(self, node: PipelineCallNode, keyword: str, reference: NodeId) -> None:
         """HACK: if the referenced name node has no references of its own, it's
