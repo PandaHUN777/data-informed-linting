@@ -63,20 +63,20 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
             except Exception as ex:
                 raise DilleException(f"Failed constructing pipeline {node_to_string(node)}") from ex
             pipeline = pipeline.as_mapping()
-            canonical_name = self._context.data_tracer.resolve_to_canonical_name_node(node)
+            canonical_name = self._context.state.data_tracer.resolve_to_canonical_name_node(node)
             canonical_name = node_to_string(canonical_name)
             leaf = pipeline[canonical_name]
             return pipeline, leaf
 
         # Extracts the predict/fit calls.
         xtest: AstroidName = self._context.kwargs.get("X")
-        last_fit = self._context.call_tracer.get_last_call_of_type(
+        last_fit = self._context.state.call_tracer.get_last_call_of_type(
             self._context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
         )
         assert last_fit is not None
-        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, self._context.data_tracer, set_defaults=False)
+        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, self._context.state, set_defaults=False)
         xtrain: AstroidName = fit_kwargs.get("X")
-        pe = PipelineExtracter(self._context.data_tracer)
+        pe = PipelineExtracter(self._context.state)
 
         # We extract the train and test pipelines pipelines.
         # Note that this pipeline does not include the random forest model and the fit call.
@@ -170,9 +170,9 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
             return False
 
         # Verifies if the test data was transformed using the training data.
-        fit_call = self._context.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
+        fit_call = self._context.state.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
         assert fit_call is not None
-        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(fit_call, self._context.data_tracer, set_defaults=False)
+        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(fit_call, self._context.state, set_defaults=False)
         if not fit_kwargs.has("X"):
             raise DilleNotImplementedError("No support for transforms with data argument names other than 'X'")
         # TODO: It's not the standard that this argument is called `X`. Some libraries use another
@@ -239,14 +239,14 @@ def use_random_train_and_test_data(context: RuleEvaluationContext, *, test_data_
     data_parameter = "arrays"
 
     xtest: AstroidName = context.kwargs.get(test_data_parameter)
-    last_fit = context.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
+    last_fit = context.state.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
     if last_fit is None:
         raise DilleException("Could not find a last fit call.")
     if not isinstance(last_fit, nodes.Call):
         raise DilleException("Last fit was not a Call object.")
-    fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, context.data_tracer, set_defaults=False)
+    fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, context.state, set_defaults=False)
     xtrain: AstroidName = fit_kwargs.get(train_data_parameter)
-    pe = PipelineExtracter(context.data_tracer)
+    pe = PipelineExtracter(context.state)
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
     # We're querying its input data; i.e., up until and including the penultimate step.
@@ -286,8 +286,8 @@ def use_random_train_and_test_data(context: RuleEvaluationContext, *, test_data_
         test_call = test_split[0].ast_node
         if not isinstance(train_call, nodes.Call) or not isinstance(test_call, nodes.Call):
             raise RuntimeError("Train or test node was not a nodes.Call object.")
-        train_kwargs = build_enriched_kwargs_from_call(train_call, context.data_tracer)
-        test_kwargs = build_enriched_kwargs_from_call(test_call, context.data_tracer)
+        train_kwargs = build_enriched_kwargs_from_call(train_call, context.state)
+        test_kwargs = build_enriched_kwargs_from_call(test_call, context.state)
         train_seed = train_kwargs.get_const(random_state_parameter)
         test_seed = test_kwargs.get_const(random_state_parameter)
         if train_seed != test_seed:
@@ -359,8 +359,8 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
         raise DilleNotImplementedError("No support for multiple read_csv calls")
     if len(train_file) == 0 or len(test_file) == 0:
         return False
-    train_file_kwargs = build_enriched_kwargs_from_call(train_file[0].ast_node, context.data_tracer)
-    test_file_kwargs = build_enriched_kwargs_from_call(test_file[0].ast_node, context.data_tracer)
+    train_file_kwargs = build_enriched_kwargs_from_call(train_file[0].ast_node, context.state)
+    test_file_kwargs = build_enriched_kwargs_from_call(test_file[0].ast_node, context.state)
     test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
     train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
     are_same = test_file_path == train_file_path
@@ -373,14 +373,14 @@ def preserve_column_order(
     current = context.kwargs.get(target)
     if not isinstance(current, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    current_columns = context.property_resolver.get_properties(node=current, properties="columns")
+    current_columns = context.state.property_resolver.get_properties(node=current, properties="columns")
 
-    fit_call = context.call_tracer.get_last_call_of_type(context.call_node, other_methods)
+    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
     if fit_call is None:
         raise DilleException(f"Could not find any previous call matching {other_methods}")
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.data_tracer)
+    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_data = fit_kwargs.get(other_target)
     if not isinstance(fitted_data, nodes.NodeNG):
         raise ValueError(f"{other_target} in the fitted call must be an astroid node")
-    fitted_columns = context.property_resolver.get_properties(node=fitted_data, properties="columns")
+    fitted_columns = context.state.property_resolver.get_properties(node=fitted_data, properties="columns")
     return list(current_columns) == list(fitted_columns)

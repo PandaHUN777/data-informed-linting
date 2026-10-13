@@ -1,24 +1,17 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.base.config_loading import DatasetApiConflictCheckerConfig
-from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.dastroid.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,
 )
 from dille.guarantees.guarantee import Guarantee
-from dille.guarantees.guarantee_registry import GuaranteeRegistry
-from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer
-
-if TYPE_CHECKING:
-    from dille.tracing.property_resolver import PropertyResolver
+from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 
@@ -31,12 +24,11 @@ class GuaranteeSelectionError(RuntimeError):
 class GuaranteeRequest:
     """A request for a property on a particular dataset or dataframe column."""
 
+    state: CheckerState
     node: nodes.Call | nodes.Subscript
-    property_resolver: "PropertyResolver"
     property_name: str
     output_idx: int | None
     target_column: str | None
-    config: DatasetApiConflictCheckerConfig
 
     def __post_init__(self):
         if self.output_idx is not None and self.output_idx < -1:
@@ -50,34 +42,23 @@ class GuaranteeRequest:
 class GuaranteeCalculationContext(GuaranteeRequest):
     """The request enriched with the objects needed to evaluate a guarantee."""
 
-    call_tracer: CallTracer
-    data_tracer: DataTracer
     guarantee: Guarantee
     kwargs: EnrichedKwargs
-    name_resolver: CallNameResolver
 
 
 class GuaranteeCalculator:
-    def __init__(
-        self,
-        call_tracer: CallTracer,
-        data_tracer: DataTracer,
-        guarantee_registry: GuaranteeRegistry,
-    ):
-        self._call_tracer = call_tracer
-        self._data_tracer = data_tracer
-        self._guarantee_registry = guarantee_registry
-        self._name_resolver = CallNameResolver(data_tracer)
+    def __init__(self, state: CheckerState):
+        self._state = state
 
     def calculate(self, request: GuaranteeRequest) -> Any:
         if isinstance(request.node, nodes.Call):
-            api_endpoint = self._name_resolver.resolve(request.node)
+            api_endpoint = self._state.call_name_resolver.resolve(request.node)
             if not isinstance(api_endpoint, str):
                 raise GuaranteeSelectionError(f"Could not resolve API endpoint for call: {request.node}")
-            kwargs = build_enriched_kwargs_from_call(request.node, self._data_tracer)
+            kwargs = build_enriched_kwargs_from_call(request.node, self._state)
         elif isinstance(request.node, nodes.Subscript):
             api_endpoint = "dille.guarantees.subscript"
-            kwargs = build_enriched_kwargs_from_subscript(request.node, self._data_tracer)
+            kwargs = build_enriched_kwargs_from_subscript(request.node, self._state)
         else:
             raise TypeError(f"Unsupported guarantee request node: {type(request.node).__name__}")
 
@@ -94,7 +75,7 @@ class GuaranteeCalculator:
     def _find_guarantees(self, api_endpoint: str, property_name: str) -> list[Guarantee]:
         return [
             guarantee
-            for guarantee in self._guarantee_registry.for_endpoint(api_endpoint)
+            for guarantee in self._state.guarantee_registry.for_endpoint(api_endpoint)
             if ("*" in guarantee.applies_to or property_name in guarantee.applies_to)
             and (guarantee.applies_not_to is None or property_name not in guarantee.applies_not_to)
         ]
@@ -103,17 +84,13 @@ class GuaranteeCalculator:
         self, guarantee: Guarantee, request: GuaranteeRequest, kwargs: EnrichedKwargs
     ) -> GuaranteeCalculationContext:
         return GuaranteeCalculationContext(
+            state=self._state,
             node=request.node,
-            property_resolver=request.property_resolver,
             property_name=request.property_name,
             output_idx=request.output_idx,
             target_column=request.target_column,
-            config=request.config,
-            call_tracer=self._call_tracer,
-            data_tracer=self._data_tracer,
             guarantee=guarantee,
             kwargs=kwargs,
-            name_resolver=self._name_resolver,
         )
 
 

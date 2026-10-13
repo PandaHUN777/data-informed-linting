@@ -223,7 +223,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     (see T. Breiman. 2001. Random Forests)'
     """
     # Test the prerequisite that bootstrap is enabled.
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
     expected_bootstrap = {'bootstrap': [True]}
@@ -237,12 +237,12 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     wide_data_threshold = 500
 
     # Evaluate the rule
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_features = hyperparams.get_const("max_features")
     input_data = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(input_data, nodes.NodeNG):
         raise ValueError("input_data must be astroid.nodes.NodeNG")
-    column_count = context.property_resolver.get_property(node=input_data, property="column_count")
+    column_count = context.state.property_resolver.get_property(node=input_data, property="column_count")
     max_features = __map_max_features_to_number(max_features, column_count)
     if max_features <= minimum_number_of_features:
         # This range captures where sqrt(max_features) >= 0.5 * max_features.
@@ -287,7 +287,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
     """
     # Test the prerequisite that bootstrap is enabled.
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
     expected_bootstrap = {'bootstrap': [True]}
@@ -299,7 +299,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     max_fraction_of_rows = 0.8
 
     # Evaluate the rule
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_samples = hyperparams.get_const("max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
@@ -307,7 +307,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
         labels = context.kwargs.get(LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
             raise ValueError("labels must be astroid.nodes.NodeNG")
-        row_count = context.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
+        row_count = context.state.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
         if not isinstance(row_count, float | int):
             raise ValueError("row_count must be a float or integer.")
         row_count = int(row_count)
@@ -325,7 +325,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     e.g., imputation. (see C. Strobl et al. 2007. Unbiased split
     selection for classification trees based on the Gini Index.)'
     """
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
     expected = {'criterion': ['gini']}
@@ -346,7 +346,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     and min_samples_leaf. (see scikit-learn (#8594, #8721))
     """
     # Check prerequisites.
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
@@ -359,11 +359,11 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG, not", type(labels))
-    row_count = context.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
+    row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
     minimum_row_count = 100_000
     if row_count < minimum_row_count:
         return True
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     is_managed = any(not hyperparams.is_default_kwarg(p) for p in target_params)
     return is_managed
 
@@ -382,10 +382,10 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     labels = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    column_count = context.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
+    column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     max_features = hyperparams.get_const("max_features")
     max_features = __map_max_features_to_number(max_features, column_count)
     mf_ratio = max_features / column_count
@@ -407,13 +407,14 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id='RFC-0201', api_endpoint=FIT_ENDPOINT, tags=['structural'])
+@rule(rule_id='RFC-0201', api_endpoint=FIT_ENDPOINT, tags=['structural', 'not implemented'])
 def use_cross_vaidation(context: RuleEvaluationContext) -> bool:
     """
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
     """
     raise NotImplementedError('use_cross_vaidation')
+
 
 
 @multi_rule(

@@ -25,11 +25,11 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
             col = __columns_after_subscript(ele, context)
             yield from col
     elif isinstance(slice_node, AstroidName):
-        value = context.data_tracer.resolve_to_assigned_value_node(slice_node)
+        value = context.state.data_tracer.resolve_to_assigned_value_node(slice_node)
         if isinstance(value, nodes.Const | nodes.List):
             yield from __columns_after_subscript(value, context)
         else:
-            columns = context.property_resolver.get_properties(node=slice_node, properties="columns")
+            columns = context.state.property_resolver.get_properties(node=slice_node, properties="columns")
             yield from columns
     else:
         raise DilleNotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
@@ -44,6 +44,6 @@ def column_count_after_subscript(context: GuaranteeCalculationContext) -> int:
 def shape_after_subscript(context: GuaranteeCalculationContext) -> Tuple[int, int]:
     n_cols = column_count_after_subscript(context)
     df = context.kwargs.get(keyword="self")
-    shape = context.property_resolver.get_properties(node=df, properties="shape")
+    shape = context.state.property_resolver.get_properties(node=df, properties="shape")
     new_shape = (shape[0], n_cols)
     return new_shape

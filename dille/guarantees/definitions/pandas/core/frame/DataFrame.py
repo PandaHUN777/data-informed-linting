@@ -31,7 +31,7 @@ def dataframe_fillna_hasna(context: GuaranteeCalculationContext) -> bool:
     applies_to=("columns", "column_count", "shape"),
 )
 def dataframe_fillna_structure(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "self")
+    return inherit_property(context, data_parameter="self")
 
 
 @multi_guarantee(
@@ -76,7 +76,7 @@ def dataframe_drop_columns_guarantee(context: GuaranteeCalculationContext) -> li
     applies_to=("*",),
 )
 def dataframe_copy_properties(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "self")
+    return inherit_property(context, data_parameter="self")
 
 
 @multi_guarantee(
@@ -94,7 +94,7 @@ def dataframe_dropna_hasna(context: GuaranteeCalculationContext) -> bool:
     applies_to=("columns", "column_count", "l2_norm", "min", "max", "spearman", "pearson", "kendall", "variance"),
 )
 def dataframe_dropna_inherited_properties(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "self")
+    return inherit_property(context, data_parameter="self")
 
 
 @multi_guarantee(

@@ -5,7 +5,6 @@ import astroid.nodes as nodes
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.regex_message_test import (
     RegexMessageTest,
     assert_adds_messages,
@@ -14,10 +13,10 @@ from tests.util.regex_message_test import (
     assert_not_adds_messages_with_pattern,
 )
 
-IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced")
+IMBALANCE_RULE_ID = "RFC-0102"
 
-NONLEAKY_RULE_ID = get_pattern_for_definition("Non-leaky preprocessing")
-TRAIN_TEST_RULE_ID = get_pattern_for_definition("Random training and validation data")
+NONLEAKY_RULE_ID = "RFC-0202-3"
+TRAIN_TEST_RULE_ID = "RFC-0203-3"
 
 
 class TestSklearnRandomForest(DilleCheckerTestCase):

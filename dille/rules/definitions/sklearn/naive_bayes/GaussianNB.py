@@ -9,7 +9,7 @@ from dille.rules.evaluators.data import (
     max_iqr,
     more_than_one_label,
     no_class_imbalance,
-    no_high_pairwise_correlation,
+    no_high_pairwise_spearman_correlation,
     no_missing_data,
     require_consistent_sample_size,
     input_must_be_matrix,
@@ -178,7 +178,7 @@ def features_have_low_kurtosis(context: RuleEvaluationContext) -> bool:
 )
 def features_have_low_correlation(context: RuleEvaluationContext) -> bool:
     """Highly correlated features undermine the naive conditional-independence assumption."""
-    return no_high_pairwise_correlation(data_parameter="X", context=context, max_correlation=0.7)
+    return no_high_pairwise_spearman_correlation(data_parameter="X", context=context, max_correlation_threshold=0.7)
 
 
 @multi_rule(

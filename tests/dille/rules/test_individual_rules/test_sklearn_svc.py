@@ -5,13 +5,12 @@ import astroid.nodes as nodes
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 
-RANGE_IS_EQUAL_RULE_ID = get_pattern_for_definition("Data Has Equal Ranges")
-SCALE_IS_EQUAL_RULE_ID = get_pattern_for_definition("Data Has Equal Scales")
-IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced")
-FUNCTION_SHAPE_RULE_ID = get_pattern_for_definition("Decision Function Shape Configuration")
+RANGE_IS_EQUAL_RULE_ID = "SVC-0104"
+SCALE_IS_EQUAL_RULE_ID = "SVC-0103"
+IMBALANCE_RULE_ID = "SVC-0101"
+FUNCTION_SHAPE_RULE_ID = "SVC-0201-1"
 
 
 class TestSklearnSVC(DilleCheckerTestCase):

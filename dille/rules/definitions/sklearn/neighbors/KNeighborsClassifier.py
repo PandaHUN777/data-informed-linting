@@ -118,7 +118,7 @@ def avoid_high_dimensionality(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="KNC-0105", api_endpoint=FIT, tags=["deprecated", "data"])
 def continuous_metric_requires_numeric_features(context: RuleEvaluationContext) -> bool:
     """Euclidean, Manhattan, and Minkowski metrics require numeric features."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve KNeighborsClassifier constructor")
     if not has_expected_parameters(constructor, context, {"metric": ["euclidean", "manhattan", "minkowski"]}):
@@ -129,7 +129,7 @@ def continuous_metric_requires_numeric_features(context: RuleEvaluationContext) 
 @rule(rule_id="KNC-0106", api_endpoint=FIT, tags=["deprecated", "data"])
 def categorical_metric_requires_categorical_features(context: RuleEvaluationContext) -> bool:
     """Hamming and Jaccard metrics require categorical features."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve KNeighborsClassifier constructor")
     if not has_expected_parameters(constructor, context, {"metric": ["hamming", "jaccard"]}):

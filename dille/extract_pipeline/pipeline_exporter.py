@@ -26,7 +26,7 @@ class PipelineExporter(AstroidVisitor):
     def __init__(self, checker: DatasetApiConflictChecker, export_format: str = "puml") -> None:
         super().__init__()
         self._checker = checker
-        self._extracter = PipelineExtracterv2(checker._data_tracer)
+        self._extracter = PipelineExtracterv2(checker._state)
         # TODO: We should add some logic that allows you to pass export_format-
         # specific settings from the config file to the formatter.
         self._formatter = get_formatter_from_string(export_format)
@@ -83,7 +83,7 @@ class PipelineExporter(AstroidVisitor):
 
     def _set_module(self):
         # Finds
-        trace_data = self._checker._data_tracer._data
+        trace_data = self._checker._state.data_tracer._data
         if len(trace_data) == 0:
             raise DilleException("Cannot export pipeline if there is no pipeline...")
         some_key = next(iter(trace_data))

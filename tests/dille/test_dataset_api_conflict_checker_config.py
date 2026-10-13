@@ -23,9 +23,7 @@ def test_to_dict():
 
     paths = [
         "global_precomputed_output_file_path",
-        "global_precomputed_input_file_path",
-        "rule_definition_path",
-        "guarantee_definition_path",
+        "global_precomputed_input_file_path"
     ]
     for p in paths:
         assert p in config_dict, f"{p} is missing from dict"

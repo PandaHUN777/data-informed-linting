@@ -58,7 +58,7 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext, parameter: st
 
 
 def has_expected_parameters(call_node: nodes.Call, context: RuleEvaluationContext, expected_parameters: Mapping[str, list[Any] | SetToAnything]) -> bool:
-    kwargs = build_enriched_kwargs_from_call(call_node, context.data_tracer)
+    kwargs = build_enriched_kwargs_from_call(call_node, context.state)
     for key, expected in expected_parameters.items():
         if isinstance(expected, list):
             got = kwargs.get_const(key)
@@ -99,10 +99,10 @@ def no_constructor_hyperparameter_incompatibility(
     required_constructor_parameters: Mapping[str, Any] | None = None,
 ) -> bool:
     """Check an estimator's constructor parameters, optionally under a prerequisite."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
 
     if required_constructor_parameters:
         for parameter, expected in required_constructor_parameters.items():
@@ -134,13 +134,13 @@ def property_less_than_constructor_hyperparameter(
     source = context.kwargs.get(data_parameter)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{data_parameter} must be an astroid node")
-    property_value = context.property_resolver.get_properties(
+    property_value = context.state.property_resolver.get_properties(
         node=source, properties=property_name, with_any_column=True
     )
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
     hyperparameter_value = constructor_kwargs.get_const(parameter)
     if not isinstance(property_value, int | float) or not isinstance(hyperparameter_value, int | float):
         return False

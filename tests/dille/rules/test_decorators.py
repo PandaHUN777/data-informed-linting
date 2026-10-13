@@ -8,6 +8,7 @@ from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
+from dille.base.checker_state import CheckerState
 
 
 class FakeKwargs:
@@ -31,11 +32,13 @@ def _context() -> RuleEvaluationContext:
     call_node = expression.value
     assert isinstance(call_node, nodes.Call)
     rule = Rule(id="TEST-1", name="test", api_endpoint="test", evaluator=lambda _: True)
+    state = CheckerState()
+    state.property_resolver = cast(PropertyResolver, FakePropertyResolver())
+    state.call_tracer= cast(CallTracer, None)
+    state.data_tracer = cast(DataTracer, None)
     return RuleEvaluationContext(
-        property_resolver=cast(PropertyResolver, FakePropertyResolver()),
+        state=state,
         call_node=call_node,
-        call_tracer=cast(CallTracer, None),
-        data_tracer=cast(DataTracer, None),
         rule=rule,
         kwargs=cast(
             EnrichedKwargs,

@@ -6,14 +6,14 @@ import astroid
 import astroid.nodes as nodes
 
 from dille.dastroid.astroid_command_helper import AstroidCommandHelper
-from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.dastroid.node_timestamp import get_timestamp_from
 from dille.dastroid.node_to_string import node_to_string
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-from dille.tracing.data_tracer import DataTrace, DataTracer, format_as_subscript
+from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.util.dicts.safe_dict import SafeDict
+from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +25,9 @@ class NoSuchCallException(DilleException):
 
 
 class CallTracer(AstroidCommandHelper[None]):
-    def __init__(self, data_tracer: DataTracer):
-        self._data_tracer = data_tracer
+    def __init__(self, state: CheckerState):
+        self._state = state
         self._call_trace = SafeDict[tuple, list](default_value=list)
-        self._name_resolver = CallNameResolver(self._data_tracer)
         super().__init__(command_prefix="_add_trace_for_")
 
     def add_trace(self, node: nodes.NodeNG):
@@ -88,9 +87,9 @@ class CallTracer(AstroidCommandHelper[None]):
             current = current.expr
         if not isinstance(current, nodes.Name):
             raise DilleNotImplementedError(f"Identifying constructor with type {type(current)}.")
-        trace = self._data_tracer.get_trace(current)
+        trace = self._state.data_tracer.get_trace(current)
         assert isinstance(trace, DataTrace), type(trace)
-        constr_call = self._data_tracer.resolve_to_assigned_value_node(current)
+        constr_call = self._state.data_tracer.resolve_to_assigned_value_node(current)
         assert isinstance(constr_call, nodes.Call), type(constr_call)
         is_constructor = _is_constructor(constr_call, constructor_name)
         if is_constructor is None or not is_constructor:
@@ -120,7 +119,7 @@ class CallTracer(AstroidCommandHelper[None]):
         if constructor is None:
             return None
         assert isinstance(constructor, nodes.Call), type(constructor)
-        kwargs = build_enriched_kwargs_from_call(node=constructor, data_tracer=self._data_tracer)
+        kwargs = build_enriched_kwargs_from_call(node=constructor, state=self._state)
         return kwargs
 
     def get_last_call_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[nodes.Call]:
@@ -149,7 +148,7 @@ class CallTracer(AstroidCommandHelper[None]):
                 break
             if not isinstance(ele, nodes.Call):
                 continue
-            func_name = self._name_resolver.resolve(ele)
+            func_name = self._state.call_name_resolver.resolve(ele)
             if func_name in full_method_names:
                 last_constr = ele
             else:
@@ -172,7 +171,7 @@ class CallTracer(AstroidCommandHelper[None]):
         constructor = self.get_last_call_of_type(call_node, method_name)
         if constructor is None:
             return None
-        kwargs = build_enriched_kwargs_from_call(constructor, self._data_tracer)
+        kwargs = build_enriched_kwargs_from_call(constructor, self._state)
         return kwargs
 
 

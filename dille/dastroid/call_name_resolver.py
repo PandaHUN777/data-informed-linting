@@ -1,15 +1,15 @@
 import inspect
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from typing import Optional
+from typing import Iterable
 
 import astroid.nodes as nodes
 
+from dille.base.checker_state import CheckerState
 from dille.dastroid.node_timestamp import get_timestamp_from
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.safe import safe
-from dille.tracing.data_tracer import DataTracer
 from dille.util.importing.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
 
@@ -32,14 +32,19 @@ class CallNameResolver:
     alias mapping, and fails when it cannot find a related name.
     """
 
-    def __init__(self, data_tracer: DataTracer, alias_endpoint_sources: Optional[list[str]] = None):
-        if data_tracer is None:
-            raise DilleException("data_tracer cannot be none")
-        self._data_tracer = data_tracer
+    def __init__(self, state: CheckerState):
+        self._state = state
         self._imports: Mapping[str, Sequence[nodes.Import]] | None = None
         # We extract the supported packages from our rule set, and
         # find the relevant aliases.
-        self._aliases = _load_dille_aliases(alias_endpoint_sources)
+        self._aliases = Aliases(list(), list())
+
+    def set_aliases(self, alias_endpoint_sources: Iterable[str]):
+        if alias_endpoint_sources is None:
+            return Aliases(list(), list())
+        modules = {definition.split(".")[0] for definition in alias_endpoint_sources}
+        aliases = Aliases(list(modules), list(alias_endpoint_sources))
+        self._aliases = aliases
 
     @safe
     def resolve(self, call: nodes.Call) -> str:
@@ -69,6 +74,8 @@ class CallNameResolver:
         else:
             # Either the latest_import is none at this point, meaning value must be not
             # none, or the import happened before the name assignment.
+            if not isinstance(latest_assigned_value, nodes.NodeNG):
+                raise TypeError("Expected nodes.NodeNG, received", type(latest_assigned_value))
             module_name = self._resolve_from_latest_assign_value(latest_assigned_value)
             module_name = ".".join((module_name, *module_parts[1:]))
             return module_name
@@ -76,6 +83,8 @@ class CallNameResolver:
     def _resolve_from_latest_assign_value(self, latest_assign_value: nodes.NodeNG):
         if isinstance(latest_assign_value, nodes.Call):
             name = self.resolve(latest_assign_value)
+            if not isinstance(name, str):
+                raise TypeError('Expected str, received', type(name))
             name = self._identify_return_type(name)
             return name
         elif isinstance(latest_assign_value, (nodes.Name, nodes.Attribute)):
@@ -121,9 +130,9 @@ class CallNameResolver:
         # Finds the most recent related name assignment.
         value = None
         name_key = (module_parts[0],)
-        trace_exists = self._data_tracer.trace_exists(name_key)
+        trace_exists = self._state.data_tracer.trace_exists(name_key)
         if trace_exists:
-            trace = self._data_tracer.get_trace_with_key(name_key)
+            trace = self._state.data_tracer.get_trace_with_key(name_key)
             name = trace.get_properties_at(call)
             assert isinstance(name, nodes.Name | nodes.AssignName), type(name)
             assert isinstance(name.parent, nodes.Assign), type(name.parent)
@@ -245,12 +254,3 @@ class CallNameResolver:
             # and assume the subscript return the type of the thing that was called.
             return_type = ".".join(return_type.split(".")[:-1])
         return return_type
-
-
-def _load_dille_aliases(alias_endpoint_sources: None | list[str]) -> Aliases:
-    """Gets all module names that are supported by Dille."""
-    if alias_endpoint_sources is None:
-        return Aliases(list(), list())
-    modules = {definition.split(".")[0] for definition in alias_endpoint_sources}
-    aliases = Aliases(list(modules), alias_endpoint_sources)
-    return aliases

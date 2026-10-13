@@ -3,7 +3,7 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.base.checker_state import CheckerState
 from dille.dastroid.kwargs.function_interface import get_function_interface
 from dille.dastroid.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_entry, build_kwargs_from_call
 from dille.dastroid.types import AstroidName
@@ -59,24 +59,28 @@ class EnrichedKwargs(Kwargs):
 
 def build_enriched_kwargs_from_call(
         node: nodes.Call,
-        data_tracer: DataTracer,
+        state: CheckerState,
         set_defaults: bool = True
 ) -> EnrichedKwargs:
     """Factory method to create `EnrichedKwargs` intead of `Kwargs` objects."""
+    # TODO: The way this method is currently called (ad hoc) stimulates the antipattern that
+    # we distribute the CheckerState everywhere. We should rethink this. Probably by wrapping
+    # call objects or something where we (automatically) create enriched kwargs. This should
+    # probably be merged with CallNameResolver as well, as that thing causes the same antipattern.
+
     # TODO: We can't utilize caching here right now, so it's disabled, but it would be better if we did.
-    resolver = CallNameResolver(data_tracer)
-    func_id = resolver.resolve(node)
+    func_id = state.call_name_resolver.resolve(node)
     if func_id is None:
         raise RuntimeError('Could not find function ID')
     func = import_method(func_id)
     func_interface = get_function_interface(func)
     kwargs = build_kwargs_from_call(node, func_interface, set_defaults)
-    kwargs = EnrichedKwargs(kwargs=kwargs._kwargs, data_tracer=data_tracer)
+    kwargs = EnrichedKwargs(kwargs=kwargs._kwargs, data_tracer=state.data_tracer)
     return kwargs
 
 
-def build_enriched_kwargs_from_subscript(node: nodes.Subscript, data_tracer: DataTracer) -> EnrichedKwargs:
+def build_enriched_kwargs_from_subscript(node: nodes.Subscript, state: CheckerState) -> EnrichedKwargs:
     """Factory method to create `EnrichedKwargs` intead of `Kwargs` objects."""
     kwargs = {"self": Kwarg(node.value), "slice": Kwarg(node.slice)}
-    enriched_kwargs = EnrichedKwargs(kwargs=kwargs, data_tracer=data_tracer)
+    enriched_kwargs = EnrichedKwargs(kwargs=kwargs, data_tracer=state.data_tracer)
     return enriched_kwargs

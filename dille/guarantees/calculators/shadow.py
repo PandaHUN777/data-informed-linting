@@ -45,7 +45,7 @@ class DatasetCalculator:
         if key in self._csv_calculators:
             return self._csv_calculators[key]
         # We build one
-        prop_calculator = get_csv_loader_from_config(context.config)
+        prop_calculator = get_csv_loader_from_config(context.state.config)
         prop_calculator.load_dataframe(context)
         self._csv_calculators[key] = prop_calculator
         logger.info(f"Loaded new dataset calculator {type(prop_calculator)}")

@@ -43,8 +43,6 @@ class DatasetApiConflictCheckerConfig:
     global_precomputed_input_file_path: Path | None = None
     local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.parquet"
 
-    guarantee_definition_path: Path = _APP_ROOT.joinpath("guarantees").joinpath("definitions")
-
     rule_definition_package: str = "dille.rules.definitions"
     guarantee_definition_package: str = "dille.guarantees.definitions"
 
@@ -80,9 +78,7 @@ class DatasetApiConflictCheckerConfig:
         dict_ = asdict(self)
         paths = [
             "global_precomputed_output_file_path",
-            "global_precomputed_input_file_path",
-            "rule_definition_path",
-            "guarantee_definition_path",
+            "global_precomputed_input_file_path"
         ]
         for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None

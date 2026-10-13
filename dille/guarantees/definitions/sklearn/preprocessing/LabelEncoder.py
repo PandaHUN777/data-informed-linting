@@ -23,4 +23,4 @@ def label_encoder_hasna(context: GuaranteeCalculationContext) -> bool:
     applies_not_to=("hasna",),
 )
 def label_encoder_inherited_properties(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "y")
+    return inherit_property(context, data_parameter="y")

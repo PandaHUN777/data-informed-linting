@@ -29,7 +29,7 @@ def to_numeric_raise_hasna(context: GuaranteeCalculationContext) -> bool:
     precondition=lambda context: _errors_is(context, "ignore"),
 )
 def to_numeric_ignore_hasna(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "arg")
+    return inherit_property(context, data_parameter="arg")
 
 
 @guarantee(
@@ -49,4 +49,4 @@ def to_numeric_coerce_hasna(context: GuaranteeCalculationContext) -> bool:
     applies_not_to=("hasna",),
 )
 def to_numeric_inherited_properties(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "arg")
+    return inherit_property(context, data_parameter="arg")

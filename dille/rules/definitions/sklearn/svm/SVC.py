@@ -25,7 +25,7 @@ PREDICTION_METHODS = ["predict", "predict_log_proba", "predict_proba", "score"]
 
 
 def _constructor_kwargs(context: RuleEvaluationContext):
-    return context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    return context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
 
 
 @rule(rule_id="SVC-0001", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
@@ -57,7 +57,7 @@ def balanced_target(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="SVC-0102", api_endpoint=FIT, tags=["deprecated", "data"])
 def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) -> bool:
     """A precomputed kernel requires a square sample-by-sample matrix."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve SVC constructor")
     if not has_expected_parameters(constructor, context, {"kernel": ["precomputed"]}):
@@ -65,7 +65,7 @@ def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) ->
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
         raise ValueError("X must be an astroid node")
-    shape = context.property_resolver.get_properties(node=source, properties="shape")
+    shape = context.state.property_resolver.get_properties(node=source, properties="shape")
     return len(shape) == 2 and shape[0] == shape[1]
 
 
@@ -90,7 +90,7 @@ def limit_feature_cardinality(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="SVC-0106", api_endpoint=FIT, tags=["deprecated", "hyperparameter"])
 def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
     """The SVC cache should cover the approximate kernel matrix size."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve SVC constructor")
     if not has_expected_parameters(constructor, context, {"kernel": ["rbf", "poly", "sigmoid"]}):
@@ -98,7 +98,7 @@ def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
         raise ValueError("X must be an astroid node")
-    columns = context.property_resolver.get_properties(node=source, properties="columns")
+    columns = context.state.property_resolver.get_properties(node=source, properties="columns")
     feature_count = len(columns)
     approx_memory_mb = (feature_count**2 * 8) / (1024**2)
     cache_size = _constructor_kwargs(context).get_const("cache_size")
@@ -113,14 +113,14 @@ def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
 )
 def ovr_tie_breaking_requires_binary_classes(context: RuleEvaluationContext) -> bool:
     """OVR tie-breaking is only useful and supported for multiclass prediction."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve SVC constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
     if not constructor_kwargs.get_const("break_ties") or constructor_kwargs.get_const("decision_function_shape") != "ovr":
         return True
 
-    fit_call = context.call_tracer.get_last_call_of_type(context.call_node, FIT)
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.data_tracer)
+    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, FIT)
+    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fit_context = replace(context, call_node=fit_call, kwargs=fit_kwargs)
     return no_multiclass_support(fit_context, "y")

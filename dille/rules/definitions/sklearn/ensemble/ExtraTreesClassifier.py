@@ -22,7 +22,7 @@ FIT = f"{CONSTRUCTOR}.fit"
 
 
 def _constructor_value(context: RuleEvaluationContext, parameter: str):
-    kwargs = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    kwargs = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
     return kwargs.get_const(parameter)
 
 
@@ -42,7 +42,7 @@ def valid_constructor_hyperparameters(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="ETC-0002", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def max_samples_requires_bootstrap(context: RuleEvaluationContext) -> bool:
     """Setting max_samples requires bootstrap=True."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve ExtraTreesClassifier constructor")
     if _constructor_value(context, "max_samples") is None:
@@ -53,7 +53,7 @@ def max_samples_requires_bootstrap(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="ETC-0003", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def balanced_subsample_requires_bootstrap(context: RuleEvaluationContext) -> bool:
     """class_weight='balanced_subsample' requires bootstrap=True."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve ExtraTreesClassifier constructor")
     if _constructor_value(context, "class_weight") != "balanced_subsample":
@@ -105,7 +105,7 @@ def enough_trees_for_high_dimensional_data(context: RuleEvaluationContext) -> bo
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
         raise ValueError("X must be an astroid node")
-    columns = context.property_resolver.get_properties(node=source, properties="column_count", with_any_column=True)
+    columns = context.state.property_resolver.get_properties(node=source, properties="column_count", with_any_column=True)
     n_estimators = _constructor_value(context, "n_estimators")
     return columns <= 100 or n_estimators > 100
 
@@ -116,7 +116,7 @@ def constrain_trees_for_large_datasets(context: RuleEvaluationContext) -> bool:
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
         raise ValueError("X must be an astroid node")
-    row_count = context.property_resolver.get_properties(node=source, properties="row_count", with_any_column=True)
+    row_count = context.state.property_resolver.get_properties(node=source, properties="row_count", with_any_column=True)
     if row_count <= 10_000:
         return True
     min_samples_split = _constructor_value(context, "min_samples_split")

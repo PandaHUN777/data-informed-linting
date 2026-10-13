@@ -46,4 +46,4 @@ def subscript_column_count(context: GuaranteeCalculationContext) -> int:
     applies_not_to=("columns", "shape", "column_count"),
 )
 def subscript_inherited_property(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "self")
+    return inherit_property(context, data_parameter="self")

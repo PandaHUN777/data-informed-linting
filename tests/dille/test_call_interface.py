@@ -2,7 +2,6 @@ import astroid
 
 from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.tracing.data_tracer import DataTracer
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 
@@ -26,9 +25,8 @@ svc = sklearn.svm.SVC(kernel=my_kernel)
         tree = astroid.parse(source)
         self.walk(tree)
 
-        dt: DataTracer = self.checker._data_tracer
         call = tree.body[2].value
-        kwargs = build_enriched_kwargs_from_call(call, dt)
+        kwargs = build_enriched_kwargs_from_call(call, self.checker._state)
         const = kwargs.get_const("kernel")
 
         assert const == "linear"
@@ -43,9 +41,8 @@ svc = sklearn.svm.SVC(kernel=my_kernel)
         tree = astroid.parse(source)
         self.walk(tree)
 
-        dt: DataTracer = self.checker._data_tracer
         call = tree.body[3].value
-        kwargs = build_enriched_kwargs_from_call(call, dt)
+        kwargs = build_enriched_kwargs_from_call(call, self.checker._state)
         const = kwargs.get_const("kernel")
 
         assert const == "poly"

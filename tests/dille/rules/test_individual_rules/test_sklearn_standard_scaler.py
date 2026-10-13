@@ -5,10 +5,9 @@ import astroid.nodes as nodes
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages_strict
 
-COLUMN_RULE_ID = get_pattern_for_definition("Preserve Column Order Between Calls")
+COLUMN_RULE_ID = "SS-0201"
 
 
 class TestSklearnStandardScaler(DilleCheckerTestCase):

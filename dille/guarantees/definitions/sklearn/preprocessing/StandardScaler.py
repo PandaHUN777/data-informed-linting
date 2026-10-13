@@ -18,10 +18,10 @@ PREVIOUS_FIT = (f"{ENDPOINT}.fit", f"{ENDPOINT}.fit_transform")
 def _constructor_value(context: GuaranteeCalculationContext, parameter: str, default: Any) -> Any:
     if not isinstance(context.node, nodes.Call):
         return default
-    constructor = context.call_tracer.get_constructor_of(context.node)
+    constructor = context.state.call_tracer.get_constructor_of(context.node)
     if not isinstance(constructor, nodes.Call):
         return default
-    return build_enriched_kwargs_from_call(constructor, context.data_tracer).get_const(parameter)
+    return build_enriched_kwargs_from_call(constructor, context.state).get_const(parameter)
 
 
 def _has_constructor_values(context: GuaranteeCalculationContext, **expected: Any) -> bool:
@@ -52,21 +52,21 @@ def standard_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 @guarantee(
     guarantee_id="standard-scaler-transform-structure",
     api_endpoint=f"{ENDPOINT}.transform",
-    applies_to=("columns", "column_count", "shape", "nunique"),
+    applies_to=("columns", "column_count", "shape", "nunique", 'row_count'),
 )
 def standard_scaler_transform_structure(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "X")
+    return inherit_property(context, data_parameter="X")
 
 
 @guarantee(
     guarantee_id="standard-scaler-transform-no-scaling",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman"),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "X")
+    return inherit_property(context, data_parameter="X")
 
 
 @guarantee(
@@ -120,8 +120,8 @@ def standard_scaler_transform_std_scaled_l2(context: GuaranteeCalculationContext
     transform_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
         raise ValueError("StandardScaler inputs must resolve to AST nodes")
-    fit_l2 = context.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
-    transform_std = context.property_resolver.get_property(
+    fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
+    transform_std = context.state.property_resolver.get_property(
         node=transform_data, property="std", column_name=context.target_column
     )
     return fit_l2 / transform_std
@@ -138,10 +138,10 @@ def standard_scaler_transform_std(context: GuaranteeCalculationContext) -> float
     transform_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
         raise ValueError("StandardScaler inputs must resolve to AST nodes")
-    transform_std = context.property_resolver.get_property(
+    transform_std = context.state.property_resolver.get_property(
         node=transform_data, property="std", column_name=context.target_column
     )
-    fit_std = context.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
+    fit_std = context.state.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
     return transform_std / fit_std
 
 
@@ -168,21 +168,21 @@ def standard_scaler_fit_transform_std(context: GuaranteeCalculationContext) -> i
 @guarantee(
     guarantee_id="standard-scaler-fit-transform-structure",
     api_endpoint=f"{ENDPOINT}.fit_transform",
-    applies_to=("columns", "column_count", "shape", "nunique", "spearman"),
+    applies_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
 )
 def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "X")
+    return inherit_property(context, data_parameter="X")
 
 
 @guarantee(
     guarantee_id="standard-scaler-fit-transform-no-scaling",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman"),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_fit_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "X")
+    return inherit_property(context, data_parameter="X")
 
 
 @guarantee(
@@ -235,8 +235,8 @@ def standard_scaler_fit_transform_std_scaled_l2(context: GuaranteeCalculationCon
     fit_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG):
         raise ValueError("StandardScaler input must resolve to an AST node")
-    fit_l2 = context.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
-    transform_std = context.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
+    fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
+    transform_std = context.state.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
     return fit_l2 / transform_std
 
 
@@ -250,11 +250,11 @@ def _point_statistic_after_zscore(
     fit_data, transformed = _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transformed_value = context.property_resolver.get_property(
+    transformed_value = context.state.property_resolver.get_property(
         node=transformed, property=context.property_name, column_name=context.target_column
     )
-    fit_mean = context.property_resolver.get_property(node=fit_data, property="mean", column_name=context.target_column)
-    fit_std = context.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
+    fit_mean = context.state.property_resolver.get_property(node=fit_data, property="mean", column_name=context.target_column)
+    fit_std = context.state.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
     return (transformed_value - fit_mean) / fit_std
 
 
@@ -268,10 +268,10 @@ def _point_statistic_after_offset(
     fit_data, transformed = _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transformed_value = context.property_resolver.get_property(
+    transformed_value = context.state.property_resolver.get_property(
         node=transformed, property=context.property_name, column_name=context.target_column
     )
-    fit_mean = context.property_resolver.get_property(node=fit_data, property="mean", column_name=context.target_column)
+    fit_mean = context.state.property_resolver.get_property(node=fit_data, property="mean", column_name=context.target_column)
     return transformed_value - fit_mean
 
 
@@ -285,13 +285,13 @@ def _zscore_l2_norm(
     fit_data, transformed = _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transform_std = context.property_resolver.get_property(node=transformed, property="std", column_name=context.target_column)
-    transform_mean = context.property_resolver.get_property(
+    transform_std = context.state.property_resolver.get_property(node=transformed, property="std", column_name=context.target_column)
+    transform_mean = context.state.property_resolver.get_property(
         node=transformed, property="mean", column_name=context.target_column
     )
-    fit_l2 = context.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
-    fit_sum = context.property_resolver.get_property(node=fit_data, property="sum", column_name=context.target_column)
-    fit_shape = context.property_resolver.get_property(node=fit_data, property="shape", column_name=context.target_column)
+    fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
+    fit_sum = context.state.property_resolver.get_property(node=fit_data, property="sum", column_name=context.target_column)
+    fit_shape = context.state.property_resolver.get_property(node=fit_data, property="shape", column_name=context.target_column)
     n = fit_shape[0]
     new_l2 = fit_l2**2 - 2 * transform_mean * fit_sum + n * transform_mean**2
     return float(numpy.sqrt(new_l2) / transform_std)
@@ -307,10 +307,10 @@ def _mean_centered_l2_norm(
     fit_data, transformed = _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    fit_l2 = context.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
-    fit_sum = context.property_resolver.get_property(node=fit_data, property="sum", column_name=context.target_column)
-    fit_shape = context.property_resolver.get_property(node=fit_data, property="shape", column_name=context.target_column)
-    transform_mean = context.property_resolver.get_property(
+    fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
+    fit_sum = context.state.property_resolver.get_property(node=fit_data, property="sum", column_name=context.target_column)
+    fit_shape = context.state.property_resolver.get_property(node=fit_data, property="shape", column_name=context.target_column)
+    transform_mean = context.state.property_resolver.get_property(
         node=transformed, property="mean", column_name=context.target_column
     )
     new_l2 = fit_l2**2 - 2 * transform_mean * fit_sum + fit_shape[0] * transform_mean**2

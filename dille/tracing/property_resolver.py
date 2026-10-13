@@ -9,10 +9,9 @@ import astroid.nodes as nodes
 from dille.dastroid.astroid_command_helper import AstroidCommandHelper
 from dille.dastroid.node_timestamp import get_root_timestamp
 from dille.dastroid.types import AstroidName
-from dille.base.config_loading import DatasetApiConflictCheckerConfig
-from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeRequest
-from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTrace, DataTracer, format_as_subscript
+from dille.guarantees.calculator import GuaranteeRequest
+from dille.tracing.data_tracer import DataTrace, format_as_subscript
+from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 
@@ -57,17 +56,8 @@ COLUMNS_NAME = "columns"
 
 
 class PropertyResolver(AstroidCommandHelper[_Property]):
-    def __init__(
-        self,
-        data_tracer: DataTracer,
-        call_tracer: CallTracer,
-        guarantee_calculator: GuaranteeCalculator,
-        config: DatasetApiConflictCheckerConfig,
-    ):
-        self._data_tracer = data_tracer
-        self._call_tracer = call_tracer
-        self._guarantee_calculator = guarantee_calculator
-        self._config = config
+    def __init__(self, state: CheckerState):
+        self._state = state
         super().__init__(invoker=self, command_prefix="_resolve_property_for_")
 
     def get_property(
@@ -165,13 +155,13 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         return res
 
     def _resolve_property_for_name(self, node: AstroidName, context: _CalculatePropertyContext) -> _Property:
-        trace = self._data_tracer.get_singular_trace(node)
+        trace = self._state.data_tracer.get_singular_trace(node)
 
         # Finds the value of the most recent assignment to the requested node.
         timestamp = get_root_timestamp(node)
         last_prop_node = trace.get_properties_at(node, timestamp)
         assert isinstance(last_prop_node, nodes.AssignName), type(last_prop_node)
-        assigned_value = self._data_tracer.resolve_to_assigned_value_node(last_prop_node)
+        assigned_value = self._state.data_tracer.resolve_to_assigned_value_node(last_prop_node)
         assert isinstance(assigned_value, nodes.NodeNG), type(assigned_value)
 
         # We need to know what result we're requesting if
@@ -183,12 +173,11 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         if isinstance(assigned_value, nodes.Call):
             # Calculates the guarantee.
             request = GuaranteeRequest(
+                state=self._state,
                 node=assigned_value,
-                property_resolver=self,
                 property_name=context.property_name,
                 output_idx=node_idx,
                 target_column=context.column_name,
-                config=self._config,
             )
             prop = self._calculate_request(request)
             return prop
@@ -231,13 +220,13 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
     def _resolve_from_subscript(self, node: nodes.Subscript, context: _CalculatePropertyContext) -> _Property:
         # We construct a trace key using the specified column.
         assert context.column_name is not None, context.column_name
-        base_key = self._data_tracer.get_singular_key(node.value)
-        df_trace = self._data_tracer.get_trace_with_key(base_key)
+        base_key = self._state.data_tracer.get_singular_key(node.value)
+        df_trace = self._state.data_tracer.get_trace_with_key(base_key)
         slice_key = format_as_subscript(context.column_name)
         subscript_key = (*base_key, slice_key)
 
         # We get the traces corresponding to the subscript node.
-        subscript_trace_exists = self._data_tracer.trace_exists(subscript_key)
+        subscript_trace_exists = self._state.data_tracer.trace_exists(subscript_key)
         if not subscript_trace_exists:
             # Question: Is it truly necessary to add these? Wouldn't we just
             # fall back on the base node's trace anyways if it doesn't exist?
@@ -248,13 +237,13 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
             # was never explictly assigned in the script; hence, the root
             # of the value is the last time that the data frame was assigned.
             assert isinstance(node.value, nodes.Name), type(node.value)
-            df_name = self._data_tracer.resolve_to_canonical_name_node(node.value)
-            subscript_keys = self._data_tracer.add_trace_with_other_canonical_name(key_node=node, other_node=df_name)
+            df_name = self._state.data_tracer.resolve_to_canonical_name_node(node.value)
+            subscript_keys = self._state.data_tracer.add_trace_with_other_canonical_name(key_node=node, other_node=df_name)
             assert isinstance(subscript_keys, list), type(subscript_keys)
-            subscript_traces = [self._data_tracer.get_trace_with_key(key) for key in subscript_keys]
+            subscript_traces = [self._state.data_tracer.get_trace_with_key(key) for key in subscript_keys]
             traces = [df_trace, *subscript_traces]
         else:
-            subscript_traces = self._data_tracer.get_trace_with_key(subscript_key)
+            subscript_traces = self._state.data_tracer.get_trace_with_key(subscript_key)
             assert isinstance(subscript_traces, DataTrace), type(subscript_traces)
             traces = [df_trace, subscript_traces]
 
@@ -288,17 +277,16 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
 
     def _calculate_from_subscript(self, node: nodes.Subscript, context: _CalculatePropertyContext) -> _Property:
         request = GuaranteeRequest(
+            state=self._state,
             node=node,
-            property_resolver=self,
             property_name=context.property_name,
             output_idx=None,
             target_column=None,
-            config=self._config,
         )
         prop = self._calculate_request(request)
         return prop
 
     def _calculate_request(self, request: GuaranteeRequest) -> _Property:
-        prop = self._guarantee_calculator.calculate(request)
+        prop = self._state.guarantee_calculator.calculate(request)
         prop = _Property(name=request.property_name, value=prop)
         return prop

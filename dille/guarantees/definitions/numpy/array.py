@@ -11,4 +11,4 @@ from dille.guarantees.decorators import guarantee
     applies_to=("*",),
 )
 def array_inherits_properties(context: GuaranteeCalculationContext) -> Any:
-    return inherit_property(context, "object")
+    return inherit_property(context, data_parameter="object")

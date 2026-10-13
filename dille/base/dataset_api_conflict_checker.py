@@ -19,6 +19,8 @@ from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
 from dille.util.pylint_id_counter import PylintIDCounter
+from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.base.checker_state import CheckerState
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
@@ -50,37 +52,39 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
-        self._config = config if config else DatasetApiConflictCheckerConfig()
-        self._data_tracer = DataTracer()
-        self._call_tracer = CallTracer(self._data_tracer)
+        self._state = CheckerState()
+        state = self._state
+
+        state.config = config if config else DatasetApiConflictCheckerConfig()
+
+        state.data_tracer = DataTracer()
+        state.call_tracer = CallTracer(state)
 
         # TODO: Add something like this back when the Code Transformer is fixed.
         # self._tree_transformer = MLCodeTransformer()
 
-        self._guarantee_registry = GuaranteeRegistry()
-        self._guarantee_registry.discover_package(self._config.guarantee_definition_package)
-        # TODO: get tags and such from config.
-        # self._rule_registry.prune(...)
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, self._guarantee_registry)
+        state.call_name_resolver = CallNameResolver(state)
 
-        self._property_resolver = PropertyResolver(
-            data_tracer=self._data_tracer,
-            call_tracer=self._call_tracer,
-            guarantee_calculator=self._guarantee_evaluator,
-            config=self._config,
-        )
-
-        self._rule_registry = RuleRegistry()
-        self._rule_registry.discover_package(self._config.rule_definition_package)
+        state.guarantee_registry = GuaranteeRegistry()
+        state.guarantee_registry.discover_package(state.config.guarantee_definition_package)
         # TODO: get tags and such from config.
-        # self._rule_registry.prune(...)
+        state.guarantee_registry.prune(exclude_tags=['not implemented'])
+        state.guarantee_calculator = GuaranteeCalculator(state)
+
+        state.property_resolver = PropertyResolver(state)
+
+        state.rule_registry = RuleRegistry()
+        state.rule_registry.discover_package(state.config.rule_definition_package)
+        # TODO: get tags and such from config.
+        state.rule_registry.prune(exclude_tags=['not implemented'])
         self._register_rules()
-        self._rule_evaluator = RuleEvaluator(
-            self._data_tracer,
-            self._call_tracer,
-            self._property_resolver,
-            self._rule_registry
-        )
+        self._rule_evaluator = RuleEvaluator(state)
+
+        # We set the aliases based on the rules and guarantees we load.
+        alias_endpoint_sources = list()
+        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.rule_registry.all())
+        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.guarantee_registry.all())
+        state.call_name_resolver.set_aliases(alias_endpoint_sources)
 
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
         # # This means we have to set those properly upfront and cannot update them afterwards.
@@ -105,7 +109,7 @@ class DatasetApiConflictChecker(BaseChecker):
         # actually enforcing anything; it's the first one, making its
         # ID deterministic.
         msgs[counter.get_next()] = ("Dille stub", "dille-stub", "Dille stub: ...")
-        rules = self._rule_registry.all()
+        rules = self._state.rule_registry.all()
         for rule in rules:
             key = counter.get_next()
             rule_name = rule.name.replace("_", " ").title()
@@ -123,12 +127,12 @@ class DatasetApiConflictChecker(BaseChecker):
     @safe
     def close(self):
         super().close()
-        if self._config.create_precomputed_files_on_close:
+        if self._state.config.create_precomputed_files_on_close:
             logger.info("Writing precomputed properties to file(s)")
             writer = PrecomputeWriter(
-                self._config.precompute_writer_type,
-                self._config.global_precomputed_output_file_path,
-                self._config.local_precomputed_properties_file_name_format,
+                self._state.config.precompute_writer_type,
+                self._state.config.global_precomputed_output_file_path,
+                self._state.config.local_precomputed_properties_file_name_format,
             )
             writer.write()
         reset_property_calculator()
@@ -146,12 +150,13 @@ class DatasetApiConflictChecker(BaseChecker):
 
     @safe
     def _add_data_trace(self, node: nodes.NodeNG):
-        self._data_tracer.add_trace(node)
+        self._state.data_tracer.add_trace(node)
 
     @safe
     def _add_call_trace(self, node: nodes.Call | nodes.AnnAssign | nodes.Assign):
-        self._call_tracer.add_trace(node)
+        self._state.call_tracer.add_trace(node)
 
+    @safe
     def _evaluate_rules(self, node: nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(node)
         for rule in failed_rules:

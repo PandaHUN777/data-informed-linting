@@ -66,17 +66,16 @@ from dille.dastroid.kwargs.enriched_kwargs import (
     build_enriched_kwargs_from_subscript,
 )
 from dille.dastroid.node_to_string import node_to_string
-from dille.tracing.data_tracer import DataTracer
 from dille.extract_pipeline.pipeline_extracter import PipelineNode, BrokenPipelineNode, PipelineCallNode
+from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 
 
 class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
-    def __init__(self, data_tracer: DataTracer):
+    def __init__(self, state: CheckerState):
         super().__init__(invoker=self, command_prefix="_extract_trace_for_")
-        self._data_tracer = data_tracer
-        self._name_resolver = CallNameResolver(data_tracer)
+        self._state = state
         self._node_cache: dict[nodes.NodeNG, PipelineNode] = dict()
         self._in_progress: set[nodes.NodeNG] = set()
 
@@ -225,7 +224,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
     # ------------------------------------------------------------------
 
     def _extract_trace_for_call(self, node: nodes.Call) -> PipelineNode:
-        enriched_kwargs = build_enriched_kwargs_from_call(node, self._data_tracer)
+        enriched_kwargs = build_enriched_kwargs_from_call(node, self._state)
 
         keyword_to_parent_mapping: dict[str, PipelineNode] = dict()
         candidate_parents: list[PipelineNode] = list()
@@ -242,7 +241,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
             candidate_parents.append(parent_node)
 
         parents = self._as_parent_list(*candidate_parents)
-        imported_name = self._name_resolver.resolve(node)
+        imported_name = self._state.call_name_resolver.resolve(node)
 
         pipeline_node = PipelineCallNode(
             ast_node=node,
@@ -265,7 +264,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
         return self._make_node(node, self._as_parent_list(parent_node))
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript) -> PipelineNode:
-        enriched_kwargs = build_enriched_kwargs_from_subscript(node, self._data_tracer)
+        enriched_kwargs = build_enriched_kwargs_from_subscript(node, self._state)
 
         candidate_parents: list[PipelineNode] = list()
         for keyword in ("self", "slice"):
@@ -305,13 +304,13 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
         return self._resolve_name_like(node)
 
     def _resolve_name_like(self, node: nodes.Name | nodes.AssignName) -> PipelineNode:
-        assigned_value_node = self._data_tracer.resolve_to_assigned_value_node(node)
+        assigned_value_node = self._state.data_tracer.resolve_to_assigned_value_node(node)
 
         if assigned_value_node is None:
             # No traceable assignment (e.g. a parameter, an import, a
             # for-loop/with-statement target, or something assigned outside
             # the traced scope) - this name is a root input to the pipeline.
-            canonical_name_node = self._data_tracer.resolve_to_canonical_name_node(node)
+            canonical_name_node = self._state.data_tracer.resolve_to_canonical_name_node(node)
             return PipelineNode(
                 ast_node=canonical_name_node if canonical_name_node is not None else node,
                 is_root_node=True,

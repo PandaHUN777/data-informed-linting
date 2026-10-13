@@ -5,11 +5,10 @@ from enum import Enum
 
 import astroid.nodes as nodes
 
-from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.exceptions.safe import safe
 from dille.rules.rule import Rule
-from dille.rules.rule_registry import RuleRegistry
+from dille.base.checker_state import CheckerState
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
@@ -55,40 +54,28 @@ class RuleEvalState(Enum):
 
 @dataclass
 class RuleEvaluationContext:
-    property_resolver: PropertyResolver
+    state: CheckerState
     call_node: nodes.Call
-    call_tracer: CallTracer
-    data_tracer: DataTracer
     rule: Rule
     kwargs: EnrichedKwargs
 
 
 class RuleEvaluator:
-    def __init__(
-        self,
-        data_tracer: DataTracer,
-        call_tracer: CallTracer,
-        property_helper: PropertyResolver,
-        rule_registry: RuleRegistry,
-    ):
-        self._data_tracer = data_tracer
-        self._call_tracer = call_tracer
-        self._property_helper = property_helper
-        self._rule_registry = rule_registry
-        self._name_resolver = CallNameResolver(self._data_tracer)
+    def __init__(self, state: CheckerState):
+        self._state = state
 
     def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
         """
         Identifies the rules for a call, evaluates them, and returns failures.
         """
-        func_id = self._name_resolver.resolve(call_node)
+        func_id = self._state.call_name_resolver.resolve(call_node)
         if func_id is None:
             return list()
 
-        rules = self._rule_registry.for_endpoint(func_id)
+        rules = self._state.rule_registry.for_endpoint(func_id)
         if len(rules) == 0:
             logger.warning(f"Could not find rules for function id '{func_id}'")
-            func_id = self._name_resolver.resolve(call_node)
+            func_id = self._state.call_name_resolver.resolve(call_node)
             return list()
 
         logger.info(f"Evaluating contract for '{func_id}'")
@@ -102,8 +89,8 @@ class RuleEvaluator:
 
     def _evaluate_basic_rule(self, node: nodes.Call, rule: Rule) -> RuleEvalState:
         eval_method = rule.evaluator
-        kwargs = build_enriched_kwargs_from_call(node, self._data_tracer)
-        context = RuleEvaluationContext(self._property_helper, node, self._call_tracer, self._data_tracer, rule, kwargs)
+        kwargs = build_enriched_kwargs_from_call(node, self._state)
+        context = RuleEvaluationContext(self._state, node, rule, kwargs)
         state = self._run_eval_method(eval_method, context)
         if state is None:
             state = RuleEvalState.Error

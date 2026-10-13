@@ -7,7 +7,7 @@ import astroid.nodes as nodes
 
 from dille.dastroid.node_timestamp import get_root_timestamp
 from dille.dastroid.astroid_command_helper import AstroidCommandHelper
-from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.base.checker_state import CheckerState
 from dille.dastroid.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
@@ -16,7 +16,7 @@ from dille.dastroid.kwargs.enriched_kwargs import (
 from dille.dastroid.node_to_string import node_to_string
 from dille.dastroid.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
-from dille.tracing.data_tracer import DataTracer
+from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 
@@ -82,12 +82,11 @@ class BrokenPipelineNode(PipelineNode):
 
 
 class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
-    def __init__(self, data_tracer: DataTracer, use_cache: bool = True, raise_on_exception: bool = True):
+    def __init__(self, state: CheckerState, use_cache: bool = True, raise_on_exception: bool = True):
         super().__init__(invoker=self, command_prefix="_extract_trace_for_")
-        self._data_tracer = data_tracer
+        self._state = state
         self._use_cache = use_cache
         self._raise_on_exception = raise_on_exception
-        self._name_resolver = CallNameResolver(data_tracer)
         self._all_nodes: dict[Tuple[str, Tuple[Tuple, ...]], PipelineNode] = dict()
 
     def get_all_pipeline_nodes(self) -> list[PipelineNode]:
@@ -147,11 +146,11 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         return pl
 
     def _extract_trace_for_name(self, node: AstroidName,  **kwargs) -> PipelineNode:
-        trace = self._data_tracer.get_singular_trace(node)
+        trace = self._state.data_tracer.get_singular_trace(node)
         timestamp = get_root_timestamp(node)
         last_prop_node = trace.get_properties_at(node, timestamp)
         assert isinstance(last_prop_node, nodes.AssignName), type(last_prop_node)
-        source_node = self._data_tracer.resolve_to_assigned_value_node(last_prop_node)
+        source_node = self._state.data_tracer.resolve_to_assigned_value_node(last_prop_node)
         assert isinstance(source_node, nodes.NodeNG), type(source_node)
 
         # We need to know what result we're requesting if
@@ -194,7 +193,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             return BrokenPipelineNode(reason='Unsupported (non-constant dict)')
 
     def _extract_trace_for_call(self, node: nodes.Call,  **kwargs) -> PipelineCallNode | BrokenPipelineNode:
-        kwargs_: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._data_tracer, set_defaults=False)
+        kwargs_: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._state, set_defaults=False)
         parents: List[PipelineNode] = list()
         kw_to_parent = dict()
         for keyword in kwargs_.keywords():
@@ -216,7 +215,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
 
         # NOTE: There's no reason for a try-catch here; if we managed to
         # extract the enriched kwargs, we can get the name here too.
-        imported_name = self._name_resolver.resolve(node)
+        imported_name = self._state.call_name_resolver.resolve(node)
         pl = PipelineCallNode(
             ast_node=node,
             is_root_node=False,
@@ -238,7 +237,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             sub_pipeline_of_slice = self.extract_for(node.slice)
             parents.append(sub_pipeline_of_slice)
             kw_to_parent['slice'] = sub_pipeline_of_slice
-        kwargs = build_enriched_kwargs_from_subscript(node, self._data_tracer)
+        kwargs = build_enriched_kwargs_from_subscript(node, self._state)
         pl = PipelineCallNode(
             ast_node=node,
             is_root_node=False,
@@ -255,13 +254,13 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
 
 
 def build_pipeline_trace_from(
-    node: nodes.NodeNG, data_tracer: DataTracer, return_extracter: bool = False
+    node: nodes.NodeNG, state: CheckerState, return_extracter: bool = False
 ) -> PipelineNode | Tuple[PipelineNode, PipelineExtracter]:
     """
     Helper method to build a pipeline trace without
     instantiating a PipelineExtracter instance yourself.
     """
-    extracter = PipelineExtracter(data_tracer=data_tracer)
+    extracter = PipelineExtracter(state=state)
     pipeline = extracter.extract_for(node=node)
     if return_extracter:
         return pipeline, extracter

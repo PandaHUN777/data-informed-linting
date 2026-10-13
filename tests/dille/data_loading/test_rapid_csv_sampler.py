@@ -12,6 +12,7 @@ from dille.data_loading.csv_loaders.sampling.rapid_csv_sampler import RapidCsvSa
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.util.importing.dynamic_imports import import_method
 from tests.resources.resource_management import get_dataset_path, load_data_based_script_and_path
+from dille.base.checker_state import CheckerState
 
 
 class TestTestDatasetRead:
@@ -79,17 +80,15 @@ class TestTestDatasetRead:
 
 
 def _guarantee_factory(config: DatasetApiConflictCheckerConfig, kwargs: Kwargs) -> GuaranteeCalculationContext:
+    state = CheckerState()
+    state.config = config
     guar = GuaranteeCalculationContext(
+        state=state,
         node=None,  # type: ignore
-        property_resolver=None,  # type: ignore
         property_name=None,  # type: ignore
         output_idx=None,
         target_column=None,
-        config=config,
-        call_tracer=None,  # type: ignore
-        data_tracer=None,  # type: ignore
         guarantee=None,  # type: ignore
         kwargs=kwargs,  # type: ignore
-        name_resolver=None,  # type: ignore
     )
     return guar

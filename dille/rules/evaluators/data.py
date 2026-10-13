@@ -19,7 +19,7 @@ def no_high_uniqueness(context: RuleEvaluationContext, *, data_parameter: str, m
     labels = context.kwargs.get(data_parameter)
     if not isinstance(labels, nodes.NodeNG):
         raise ValueError("labels must be astroid.nodes.NodeNG")
-    nunique, row_count = context.property_resolver.get_properties(
+    nunique, row_count = context.state.property_resolver.get_properties(
         node=labels, properties=["nunique", "row_count"], with_any_column=True
     )
     uniqueness = nunique / row_count
@@ -46,7 +46,8 @@ def no_class_imbalance_without_mitigation(context: RuleEvaluationContext, *, tar
     target_input = context.kwargs.get(target_class)
     if not isinstance(target_input, nodes.NodeNG):
         raise ValueError("target_input must be astroid.nodes.NodeNG")
-    value_counts = context.property_resolver.get_property(node=target_input, property="value_counts", with_any_column=True)
+    value_counts = context.state.property_resolver.get_property(
+        node=target_input, property="value_counts", with_any_column=True)
     observed = list(value_counts.values)
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
@@ -66,14 +67,14 @@ def no_class_imbalance_without_mitigation(context: RuleEvaluationContext, *, tar
 @dataframe_rule()
 def no_missing_data(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext) -> bool:
     # TODO: Input data must not contain NaN, infinity, or missing values. Logistic regression requires complete data.
-    hasna = context.property_resolver.get_property(node=data_argument, property="hasna", column_name=column)
+    hasna = context.state.property_resolver.get_property(node=data_argument, property="hasna", column_name=column)
     return not hasna
 
 
 @dataframe_rule()
 def no_high_pairwise_spearman_correlation(data_argument: nodes.NodeNG, column: str, context:  RuleEvaluationContext, max_correlation_threshold: float) -> bool:
-    corr = context.property_resolver.get_property(node=data_argument, property="spearman", column_name=column)
-    low_enough_pairwise = all(val < max_correlation_threshold for val in corr.values)
+    corr = context.state.property_resolver.get_property(node=data_argument, property="spearman", column_name=column)
+    low_enough_pairwise = all(val < max_correlation_threshold for val in corr.values())
     return low_enough_pairwise
     # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.
     # if not low_enough_pairwise:
@@ -85,20 +86,10 @@ def no_high_pairwise_spearman_correlation(data_argument: nodes.NodeNG, column: s
 
 
 @dataframe_rule()
-def no_high_pairwise_correlation(
-    data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_correlation: float
-) -> bool:
-    correlations = context.property_resolver.get_property(
-        node=data_argument, property="spearman", column_name=column
-    )
-    return all(abs(value) <= max_correlation for value in correlations.values)
-
-
-@dataframe_rule()
 def no_high_cardinality(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_cardinality: int
 ) -> bool:
-    unique_count = context.property_resolver.get_property(
+    unique_count = context.state.property_resolver.get_property(
         node=data_argument, property="nunique", column_name=column
     )
     return unique_count <= max_cardinality
@@ -106,7 +97,7 @@ def no_high_cardinality(
 
 @dataframe_rule()
 def data_is_categorical(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext) -> bool:
-    dtype = context.property_resolver.get_property(
+    dtype = context.state.property_resolver.get_property(
         node=data_argument, property="dtype", column_name=column
     )
     return not is_numeric_dtype(dtype)
@@ -114,7 +105,7 @@ def data_is_categorical(data_argument: nodes.NodeNG, column: str, context: RuleE
 
 @dataframe_rule()
 def is_numeric_data(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext) -> bool:
-    dtype = context.property_resolver.get_property(
+    dtype = context.state.property_resolver.get_property(
         node=data_argument, property="dtype", column_name=column
     )
     return is_numeric_dtype(numpy.dtype(dtype))
@@ -125,7 +116,7 @@ def column_property_greater_than(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext,
     property_name: str, threshold: int | float
 ) -> bool:
-    value = context.property_resolver.get_property(
+    value = context.state.property_resolver.get_property(
         node=data_argument, property=property_name, column_name=column
     )
     return value > threshold
@@ -136,7 +127,7 @@ def column_property_less_than(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext,
     property_name: str, threshold: int | float
 ) -> bool:
-    value = context.property_resolver.get_property(
+    value = context.state.property_resolver.get_property(
         node=data_argument, property=property_name, column_name=column
     )
     return value < threshold
@@ -147,7 +138,7 @@ def column_property_equals(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext,
     property_name: str, expected_value: Any
 ) -> bool:
-    value = context.property_resolver.get_property(
+    value = context.state.property_resolver.get_property(
         node=data_argument, property=property_name, column_name=column
     )
     return value == expected_value
@@ -157,7 +148,7 @@ def no_multiclass_support(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    unique_count = context.property_resolver.get_property(
+    unique_count = context.state.property_resolver.get_property(
         node=source, property="nunique", with_any_column=True
     )
     return unique_count <= 2
@@ -167,7 +158,7 @@ def no_multi_output_support(context: RuleEvaluationContext, target: str) -> bool
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    shape = context.property_resolver.get_property(node=source, property="shape")
+    shape = context.state.property_resolver.get_property(node=source, property="shape")
     return len(shape) == 1 or shape[1] == 1
 
 
@@ -175,7 +166,7 @@ def more_than_one_label(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    unique_count = context.property_resolver.get_property(
+    unique_count = context.state.property_resolver.get_property(
         node=source, property="nunique", with_any_column=True
     )
     return unique_count > 1
@@ -187,7 +178,7 @@ def require_shape(context: RuleEvaluationContext, target: str | list[str], lengt
         source = context.kwargs.get(parameter)
         if not isinstance(source, nodes.NodeNG):
             raise ValueError(f"{parameter} must be an astroid node")
-        shape = context.property_resolver.get_property(node=source, property="shape")
+        shape = context.state.property_resolver.get_property(node=source, property="shape")
         effective_shape = tuple(size for size in shape if size != 1)
         if len(effective_shape) != length:
             return False
@@ -200,7 +191,7 @@ def require_property_greater_than(
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    value = context.property_resolver.get_property(
+    value = context.state.property_resolver.get_property(
         node=source, property=property_name, with_any_column=True
     )
     return value > threshold
@@ -212,7 +203,7 @@ def require_property_less_than(
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    value = context.property_resolver.get_property(
+    value = context.state.property_resolver.get_property(
         node=source, property=property_name, with_any_column=True
     )
     return value < threshold
@@ -223,8 +214,8 @@ def require_consistent_sample_size(context: RuleEvaluationContext, target: str, 
     labels = context.kwargs.get(other_target)
     if not isinstance(data, nodes.NodeNG) or not isinstance(labels, nodes.NodeNG):
         raise ValueError("Data and label parameters must be astroid nodes")
-    data_shape = context.property_resolver.get_property(node=data, property="shape")
-    label_shape = context.property_resolver.get_property(node=labels, property="shape")
+    data_shape = context.state.property_resolver.get_property(node=data, property="shape")
+    label_shape = context.state.property_resolver.get_property(node=labels, property="shape")
     return data_shape[0] == label_shape[0]
 
 
@@ -232,7 +223,7 @@ def no_high_dimensionality(context: RuleEvaluationContext, target: str, threshol
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    columns, shape = context.property_resolver.get_properties(node=source, properties=["columns", "shape"])
+    columns, shape = context.state.property_resolver.get_properties(node=source, properties=["columns", "shape"])
     return len(columns) / shape[0] < threshold
 
 
@@ -240,7 +231,7 @@ def input_must_be_matrix(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    shape = context.property_resolver.get_property(node=source, property="shape")
+    shape = context.state.property_resolver.get_property(node=source, property="shape")
     return len(shape) == 2
 
 
@@ -250,7 +241,7 @@ def require_within_integer_range(
     source = context.kwargs.get(argument)
     if not isinstance(source, nodes.NodeNG):
         raise ValueError(f"{argument} must be an astroid node")
-    minimum, maximum = context.property_resolver.get_properties(
+    minimum, maximum = context.state.property_resolver.get_properties(
         node=source, properties=["min", "max"]
     )
     return minimum >= min_value and maximum <= max_value
@@ -261,7 +252,7 @@ def no_unequal_scales(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext,
     mn: Number | None, mx: Number | None, threshold: float
 ) -> tuple[bool, Number, Number]:
-    l2_norm = context.property_resolver.get_property(
+    l2_norm = context.state.property_resolver.get_property(
         node=data_argument, property="l2_norm", column_name=column
     )
     mn = l2_norm if mn is None else min(mn, l2_norm)
@@ -275,7 +266,7 @@ def no_unequal_ranges(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext,
     mn: Number | None, mx: Number | None
 ) -> tuple[bool, Number, Number]:
-    current_min, current_max = context.property_resolver.get_properties(
+    current_min, current_max = context.state.property_resolver.get_properties(
         node=data_argument, properties=["min", "max"], column_name=column
     )
     ranges_match = (mn is None or mx is None) or (current_min == mn and current_max == mx)
@@ -287,7 +278,7 @@ def no_unequal_ranges(
 def _max_iqr_for_column(
     context: RuleEvaluationContext, target: nodes.NodeNG, column: str, iqr_ratio: float
 ) -> bool:
-    minimum, maximum, q25, q75 = context.property_resolver.get_properties(
+    minimum, maximum, q25, q75 = context.state.property_resolver.get_properties(
         node=target, properties=["min", "max", "q25", "q75"], column_name=column
     )
     iqr = (q75 - q25) * iqr_ratio
@@ -305,7 +296,7 @@ def max_iqr(
 def is_normally_distributed(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_p_value: float
 ) -> bool:
-    normaltest = context.property_resolver.get_property(
+    normaltest = context.state.property_resolver.get_property(
         node=data_argument, property="normaltest", column_name=column
     )
     normal_p_value = normaltest[1]
@@ -314,7 +305,7 @@ def is_normally_distributed(
     if _max_iqr_for_column(context, data_argument, column, iqr_ratio=1.5):
         return True
 
-    anderson = context.property_resolver.get_property(
+    anderson = context.state.property_resolver.get_property(
         node=data_argument, property="anderson", column_name=column
     )
     statistic, critical_values, significance_levels = anderson
@@ -337,21 +328,21 @@ def mean_and_variance_are_similar(
     if not isinstance(current, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
 
-    fit_call = context.call_tracer.get_last_call_of_type(context.call_node, other_methods)
+    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
     if fit_call is None:
         raise DilleException(f"Could not find any previous call matching {other_methods}")
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.data_tracer)
+    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_data = fit_kwargs.get(other_target)
     if not isinstance(fitted_data, nodes.NodeNG):
         raise ValueError(f"{other_target} in the fitted call must be an astroid node")
 
-    columns = context.property_resolver.get_property(node=current, property="columns")
-    fitted_columns = context.property_resolver.get_property(node=fitted_data, property="columns")
+    columns = context.state.property_resolver.get_property(node=current, property="columns")
+    fitted_columns = context.state.property_resolver.get_property(node=fitted_data, property="columns")
     for column in set(columns).intersection(fitted_columns):
-        mean, std, shape = context.property_resolver.get_properties(
+        mean, std, shape = context.state.property_resolver.get_properties(
             node=current, properties=["mean", "std", "shape"], column_name=column
         )
-        fit_mean, fit_std, fit_shape = context.property_resolver.get_properties(
+        fit_mean, fit_std, fit_shape = context.state.property_resolver.get_properties(
             node=fitted_data, properties=["mean", "std", "shape"], column_name=column
         )
         _, p_value = aggregate_t_test(mean, std, shape[0], fit_mean, fit_std, fit_shape[0])
@@ -366,17 +357,17 @@ def no_unseen_classes(
     current = context.kwargs.get(target)
     if not isinstance(current, nodes.NodeNG):
         raise ValueError(f"{target} must be an astroid node")
-    fit_call = context.call_tracer.get_last_call_of_type(context.call_node, other_methods)
+    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
     if fit_call is None:
         raise DilleException(f"Could not find any previous call matching {other_methods}")
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.data_tracer)
+    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_labels = fit_kwargs.get(other_target)
     if not isinstance(fitted_labels, nodes.NodeNG):
         raise ValueError(f"{other_target} in the fitted call must be an astroid node")
-    current_classes = context.property_resolver.get_property(
+    current_classes = context.state.property_resolver.get_property(
         node=current, property="unique", with_any_column=True
     )
-    fitted_classes = context.property_resolver.get_property(
+    fitted_classes = context.state.property_resolver.get_property(
         node=fitted_labels, property="unique", with_any_column=True
     )
     return set(current_classes) == set(fitted_classes)

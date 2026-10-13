@@ -6,7 +6,7 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     more_than_one_label,
     no_class_imbalance,
-    no_high_pairwise_correlation,
+    no_high_pairwise_spearman_correlation,
     no_missing_data,
     no_multiclass_support,
     no_unequal_scales,
@@ -83,7 +83,7 @@ def dual_requires_l2_liblinear(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="LR-0101", api_endpoint=FIT, tags=["deprecated", "data"])
 def solver_supports_binary_only(context: RuleEvaluationContext) -> bool:
     """liblinear and newton-cholesky do not support multiclass targets."""
-    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve LogisticRegression constructor")
     is_binary_only_solver = has_expected_parameters(constructor, context, {"solver": ["liblinear", "newton-cholesky"]})
@@ -141,4 +141,4 @@ def features_are_two_dimensional(context: RuleEvaluationContext) -> bool:
 @rule(rule_id="LR-0110", api_endpoint=FIT, tags=["deprecated", "data"])
 def features_have_low_correlation(context: RuleEvaluationContext) -> bool:
     """Highly correlated features can cause convergence and multicollinearity issues."""
-    return no_high_pairwise_correlation(data_parameter="X", context=context, max_correlation=0.7)
+    return no_high_pairwise_spearman_correlation(data_parameter="X", context=context, max_correlation_threshold=0.7)

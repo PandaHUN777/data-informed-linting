@@ -28,7 +28,7 @@ def minmax_scaler_dtype(context: GuaranteeCalculationContext) -> str:
     applies_to=("columns", "column_count", "shape", "nunique", "hasna"),
 )
 def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
-    return inherit_property(context, "X")
+    return inherit_property(context, data_parameter="X")
 
 
 @guarantee(
@@ -70,10 +70,10 @@ def minmax_scaler_fit_transform_l2_norm(context: GuaranteeCalculationContext) ->
 def _feature_range(context: GuaranteeCalculationContext) -> tuple[Number, Number]:
     if not isinstance(context.node, nodes.Call):
         return 0, 1
-    constructor = context.call_tracer.get_constructor_of(context.node)
+    constructor = context.state.call_tracer.get_constructor_of(context.node)
     if not isinstance(constructor, nodes.Call):
         return 0, 1
-    kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+    kwargs = build_enriched_kwargs_from_call(constructor, context.state)
     return kwargs.get_const("feature_range")
 
 
@@ -93,11 +93,11 @@ def _point_is_minmax_transform(
     transformed = context.kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise ValueError("MinMaxScaler inputs must resolve to AST nodes")
-    fit_min = context.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
-    fit_max = context.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
+    fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
+    fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
     delta = fit_max - fit_min
     if delta != 0:
-        transformed_value = context.property_resolver.get_properties(
+        transformed_value = context.state.property_resolver.get_properties(
             node=transformed, properties=context.property_name, column_name=context.target_column
         )
         scaled = (transformed_value - fit_min) / delta
@@ -120,13 +120,13 @@ def _l2_minmax_transform(
     transformed = context.kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise ValueError("MinMaxScaler inputs must resolve to AST nodes")
-    fit_min = context.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
-    fit_max = context.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
-    l2_norm = context.property_resolver.get_property(node=transformed, property="l2_norm", column_name=context.target_column)
-    row_count = context.property_resolver.get_property(
+    fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
+    fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
+    l2_norm = context.state.property_resolver.get_property(node=transformed, property="l2_norm", column_name=context.target_column)
+    row_count = context.state.property_resolver.get_property(
         node=transformed, property="row_count", column_name=context.target_column
     )
-    data_sum = context.property_resolver.get_property(node=transformed, property="sum", column_name=context.target_column)
+    data_sum = context.state.property_resolver.get_property(node=transformed, property="sum", column_name=context.target_column)
     range_min, range_max = _feature_range(context)
     fit_range = fit_max - fit_min
     if fit_range == 0:
