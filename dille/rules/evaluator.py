@@ -8,7 +8,6 @@ import astroid.nodes as nodes
 from dille.util.dicts.safe_dict import SafeDict
 from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
-from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
 from dille.exceptions.safe import safe
 from dille.rules.rule_registry import Rule
 from dille.tracing.call_tracer import CallTracer
@@ -77,14 +76,12 @@ class RuleEvaluator:
         self._call_tracer = call_tracer
         self._property_helper = property_helper
         self._rules = _map_rules_per_endpoint(rules)
-        self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
         self._name_resolver = CallNameResolver(self._data_tracer)
         self._is_allowed_rule = is_allowed_rule
 
     def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
         """
-        Identifies what rule(s) should be evaluated, tests their prerequisites,
-        and performs the evaluation, returning its results.
+        Identifies the rules for a call, evaluates them, and returns failures.
         """
         func_id = self._name_resolver.resolve(call_node)
         if func_id is None:

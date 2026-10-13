@@ -1,5 +1,6 @@
 import itertools
 import logging
+from collections.abc import Sequence
 from typing import List, Mapping, Tuple
 
 from astroid import nodes
@@ -12,7 +13,6 @@ from dille.dastroid.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
 logger = logging.getLogger(__name__)
@@ -365,3 +365,22 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
     train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
     are_same = test_file_path == train_file_path
     return are_same
+
+
+def preserve_column_order(
+    context: RuleEvaluationContext, target: str, other_methods: str | Sequence[str], other_target: str
+) -> bool:
+    current = context.kwargs.get(target)
+    if not isinstance(current, nodes.NodeNG):
+        raise ValueError(f"{target} must be an astroid node")
+    current_columns = context.property_resolver.get_properties(node=current, properties="columns")
+
+    fit_call = context.call_tracer.get_last_call_of_type(context.call_node, other_methods)
+    if fit_call is None:
+        raise DilleException(f"Could not find any previous call matching {other_methods}")
+    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.data_tracer)
+    fitted_data = fit_kwargs.get(other_target)
+    if not isinstance(fitted_data, nodes.NodeNG):
+        raise ValueError(f"{other_target} in the fitted call must be an astroid node")
+    fitted_columns = context.property_resolver.get_properties(node=fitted_data, properties="columns")
+    return list(current_columns) == list(fitted_columns)

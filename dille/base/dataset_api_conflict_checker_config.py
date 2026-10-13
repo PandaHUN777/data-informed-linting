@@ -45,8 +45,8 @@ class DatasetApiConflictCheckerConfig:
 
     guarantee_definition_path: Path = _APP_ROOT.joinpath("guarantees").joinpath("definitions")
 
-    rule_definition_package: str = "dille.rules.definitions_v2"
-    guarantee_definition_package: str = "dille.guarantees.definitions_v2"
+    rule_definition_package: str = "dille.rules.definitions"
+    guarantee_definition_package: str = "dille.guarantees.definitions"
 
     def __post_init__(self):
         if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:

@@ -110,8 +110,7 @@ class DatasetApiConflictChecker(BaseChecker):
         # provide a reasonable interface that would suit doing
         # this check anywhere else without passing the linter
         # along.
-        msgs_key = rule_to_msg_key(rule)
-        msgs_id = self._rule_id_to_msgs_id_mapping[msgs_key]
+        msgs_id = self._rule_id_to_msgs_id_mapping[rule.id]
         is_enabled = self.linter.is_message_enabled(msgs_id)
         return is_enabled
 
@@ -175,12 +174,11 @@ class DatasetApiConflictChecker(BaseChecker):
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
-        encoded_name = rule_to_msg_key(failed_rule)
         if has_identity(node):
             # Grabs the pre-AST-transformed node details.
             origin = get_identity(node)
             self.add_message(
-                encoded_name,
+                failed_rule.id,
                 line=origin.lineno,
                 end_lineno=origin.end_lineno,
                 col_offset=origin.col_offset,
@@ -188,12 +186,4 @@ class DatasetApiConflictChecker(BaseChecker):
             )
         else:
             logger.error("Reporting failed contract without traced identity")
-            self.add_message(encoded_name, node=node)
-
-
-def rule_to_msg_key(rule: Rule) -> str:
-    """Helper method that transforms a rule into our pylint ID format."""
-    rule_name = rule.name.replace("_", "-")
-    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule_name)
-    encoded_name = encoded_name.lower().replace(" ", "-")
-    return encoded_name
+            self.add_message(failed_rule.id, node=node)

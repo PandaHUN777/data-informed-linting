@@ -91,3 +91,64 @@ def is_not_a_constant(context: RuleEvaluationContext, target_parameter: str) -> 
         return True
     is_const = const is not None
     return is_const
+
+
+def no_constructor_hyperparameter_incompatibility(
+    context: RuleEvaluationContext,
+    expected_hyperparameters: Mapping[str, Any],
+    required_constructor_parameters: Mapping[str, Any] | None = None,
+) -> bool:
+    """Check an estimator's constructor parameters, optionally under a prerequisite."""
+    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    if not isinstance(constructor, nodes.Call):
+        raise DilleException("Could not resolve estimator constructor")
+    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+
+    if required_constructor_parameters:
+        for parameter, expected in required_constructor_parameters.items():
+            actual = constructor_kwargs.get_const(parameter)
+            allowed = expected if isinstance(expected, list) else [expected]
+            if actual not in allowed:
+                return True
+
+    for parameter, expected in expected_hyperparameters.items():
+        actual = constructor_kwargs.get_const(parameter)
+        if isinstance(expected, list):
+            if actual not in expected:
+                return False
+        elif actual != expected:
+            return False
+    return True
+
+
+def hyperparameter_is_odd(context: RuleEvaluationContext, parameter: str) -> bool:
+    value = context.kwargs.get_const(parameter)
+    if not isinstance(value, int):
+        return False
+    return value % 2 == 1
+
+
+def property_less_than_constructor_hyperparameter(
+    context: RuleEvaluationContext, data_parameter: str, property_name: str, parameter: str
+) -> bool:
+    source = context.kwargs.get(data_parameter)
+    if not isinstance(source, nodes.NodeNG):
+        raise ValueError(f"{data_parameter} must be an astroid node")
+    property_value = context.property_resolver.get_properties(
+        node=source, properties=property_name, with_any_column=True
+    )
+    constructor = context.call_tracer.get_constructor_of(context.call_node)
+    if not isinstance(constructor, nodes.Call):
+        raise DilleException("Could not resolve estimator constructor")
+    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.data_tracer)
+    hyperparameter_value = constructor_kwargs.get_const(parameter)
+    if not isinstance(property_value, int | float) or not isinstance(hyperparameter_value, int | float):
+        return False
+    return hyperparameter_value <= property_value
+
+
+def hyperparameter_pair_is_increasing(context: RuleEvaluationContext, parameter: str) -> bool:
+    value = context.kwargs.get_const(parameter)
+    if not isinstance(value, Sequence) or len(value) != 2:
+        return False
+    return value[0] < value[1]
