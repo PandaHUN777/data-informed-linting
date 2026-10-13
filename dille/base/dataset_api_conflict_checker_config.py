@@ -25,6 +25,7 @@ class DatasetApiConflictCheckerConfig:
     sample_size: int = 400
     p_value: float = 0.05
 
+    # TODO: These don't do anything anymore. Replace this with filtering using tags.
     load_depricated_guarantees: bool = False
     load_depricated_rules: bool = False
 
