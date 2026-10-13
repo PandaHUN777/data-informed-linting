@@ -1,7 +1,9 @@
+import importlib.util
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
 
 from dille.exceptions.dille_exception import DilleException
 
@@ -40,8 +42,11 @@ class DatasetApiConflictCheckerConfig:
     # Resources.
     global_precomputed_input_file_path: Path | None = None
     local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.parquet"
-    rule_definition_path: Path = _APP_ROOT.joinpath("rules").joinpath("definitions")
+
     guarantee_definition_path: Path = _APP_ROOT.joinpath("guarantees").joinpath("definitions")
+
+    rule_definition_package: str = "dille.rules.definitions_v2"
+    guarantee_definition_package: str = "dille.guarantees.definitions_v2"
 
     def __post_init__(self):
         if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:
@@ -57,6 +62,9 @@ class DatasetApiConflictCheckerConfig:
             raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}")
         if self.precompute_writer_type not in valid_precompute_types:
             raise DilleException(f"{self.precompute_writer_type=} is not supported. Pick from {valid_precompute_types}")
+        if not _module_exists(self.rule_definition_package):
+            raise ValueError(f"Packabge '{self.rule_definition_package}' does not exist.")
+
         logger.info(self)
 
     @classmethod
@@ -79,3 +87,9 @@ class DatasetApiConflictCheckerConfig:
         for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_
+
+
+def _module_exists(module_name: str) -> bool:
+    spec = importlib.util.find_spec(module_name)
+    exists = spec is not None
+    return exists

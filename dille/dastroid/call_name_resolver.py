@@ -1,23 +1,17 @@
 import inspect
-import itertools
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from functools import cache
+from typing import Optional
 
 import astroid.nodes as nodes
 
 from dille.dastroid.node_timestamp import get_timestamp_from
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
-from dille.definitions.definition import Definition
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.safe import safe
-from dille.guarantees.loading import GuaranteeLoader
-from dille.rules.loading import RuleLoader
 from dille.tracing.data_tracer import DataTracer
 from dille.util.importing.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
-from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +32,14 @@ class CallNameResolver:
     alias mapping, and fails when it cannot find a related name.
     """
 
-    def __init__(self, data_tracer: DataTracer):
+    def __init__(self, data_tracer: DataTracer, alias_endpoint_sources: Optional[list[str]] = None):
         if data_tracer is None:
             raise DilleException("data_tracer cannot be none")
         self._data_tracer = data_tracer
         self._imports: Mapping[str, Sequence[nodes.Import]] | None = None
         # We extract the supported packages from our rule set, and
         # find the relevant aliases.
-        self._aliases = _load_dille_aliases()
+        self._aliases = _load_dille_aliases(alias_endpoint_sources)
 
     @safe
     def resolve(self, call: nodes.Call) -> str:
@@ -253,22 +247,10 @@ class CallNameResolver:
         return return_type
 
 
-@cache
-def _load_dille_aliases() -> Aliases:
+def _load_dille_aliases(alias_endpoint_sources: None | list[str]) -> Aliases:
     """Gets all module names that are supported by Dille."""
-    default_config = DatasetApiConflictCheckerConfig()
-    g_loader = GuaranteeLoader(
-        JsonDirectoryReader(root=default_config.guarantee_definition_path, is_nested=True, path_filter=filter_underscored_files)
-    )
-    guarantees = g_loader.load()
-    r_loader = RuleLoader(
-        JsonDirectoryReader(root=default_config.rule_definition_path, is_nested=True, path_filter=filter_underscored_files)
-    )
-    rules = r_loader.load()
-    definitions: Sequence[Definition] = list(itertools.chain(guarantees, rules))
-    modules = {definition.api.split(".")[0] for definition in definitions}
-    full_modules = {f"{definition.api}.{definition.endpoint}" for definition in definitions}
-    modules = list(modules)
-    full_modules = list(full_modules)
-    aliases = Aliases(modules, full_modules)
+    if alias_endpoint_sources is None:
+        return Aliases(list(), list())
+    modules = {definition.split(".")[0] for definition in alias_endpoint_sources}
+    aliases = Aliases(list(modules), alias_endpoint_sources)
     return aliases

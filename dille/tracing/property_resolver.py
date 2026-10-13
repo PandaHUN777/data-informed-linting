@@ -70,13 +70,25 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         self._config = config
         super().__init__(invoker=self, command_prefix="_resolve_property_for_")
 
+    def get_property(
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        with_any_column: bool = False
+    ) -> Any:
+        column_name = self._resolve_column_name(node, with_any_column, column_name)
+        context = _CalculatePropertyContext(node=node, property_name=property, node_idx=None, column_name=column_name)
+        prop = self._resolve_property(context)
+        return prop.value
+
     def get_properties(
         self,
         node: nodes.NodeNG,
         properties: str | Sequence[str],
         column_name: Optional[str] = None,
         with_any_column: bool = False,
-    ) -> Any | list[Any]:
+    ) -> list[Any]:
         """
         Implements the main logic to retrieve properties through the control/data flow.
         The `node` is the object for which the properties are retrieved, `properties` specifies
@@ -86,27 +98,36 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         `None` instead when the retrieval process fails.
         """
 
-        # We're getting the property with an arbitrary (i.e., the first) column.
-        if with_any_column:
-            col_context = _CalculatePropertyContext(node=node, property_name=COLUMNS_NAME, node_idx=None, column_name=None)
-            columns = self._resolve_property(col_context)
-            assert isinstance(columns.value, Sequence), type(columns.value)
-            column_name = columns.value[0]
-            assert isinstance(column_name, str), type(column_name)
-
-        # Calculates property if there's only one requested.
-        if isinstance(properties, str):
-            context = _CalculatePropertyContext(node=node, property_name=properties, node_idx=None, column_name=column_name)
-            prop = self._resolve_property(context)
-            return prop.value
-
-        # Calculates a bunch of properties if many are requested.
+        column_name = self._resolve_column_name(node, with_any_column, column_name)
         all_properties = list()
         for prop in properties:
             context = _CalculatePropertyContext(node=node, property_name=prop, node_idx=None, column_name=column_name)
             prop = self._resolve_property(context)
             all_properties.append(prop.value)
         return all_properties
+
+    def _resolve_column_name(
+            self,
+            node: nodes.NodeNG,
+            with_any_column: bool,
+            column_name: str | None
+    ) -> str | None:
+        if with_any_column:
+            # We're getting the property with an arbitrary (i.e., the first) column.
+            col_context = _CalculatePropertyContext(node=node, property_name=COLUMNS_NAME, node_idx=None, column_name=None)
+            columns = self._resolve_property(col_context)
+            assert isinstance(columns.value, Sequence), type(columns.value)
+            column_name = columns.value[0]
+            if not isinstance(column_name, str):
+                raise TypeError(f'column_name must be string, not', type(column_name))
+            return column_name
+        else:
+            # NOTE: If a dataframe property is requested (e.g., the shape), the column name 
+            # can be none. If a column-name-dependent property is requested, the request will
+            # crash eventually, so there's no need to check the value here.
+            # if column_name is None:
+                # raise ValueError('column_name cannot be None if with_any_column is False.')
+            return column_name
 
     @cache
     def _resolve_property(self, context: _CalculatePropertyContext) -> _Property:

@@ -2,9 +2,9 @@ import itertools
 import logging
 from typing import List, Mapping, Tuple
 
-import astroid.nodes as nodes
-import numpy as np
+from astroid import nodes
 
+from dille.rules.evaluator import RuleEvaluationContext
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.dastroid.node_timestamp import get_timestamp_from
 from dille.dastroid.node_to_string import node_to_string
@@ -16,132 +16,6 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
 logger = logging.getLogger(__name__)
-
-
-def _map_max_features_to_number(max_features: str | int | float | None, column_count: int) -> int:
-    """Helper method to parse the max_features hyperparameter to a number."""
-    MAPPING1 = {"sqrt": lambda x: np.sqrt(x), "log2": lambda x: np.log2(x), None: column_count}
-    MAPPING2 = {int: lambda x: x, float: lambda x: x * column_count}
-    if max_features in MAPPING1:
-        f = MAPPING1[max_features]
-        max_features = f(column_count)
-    elif type(max_features) in MAPPING2:
-        f = MAPPING2[type(max_features)]
-        max_features = f(type(max_features))
-    max_features = int(np.ceil(max_features))  # type: ignore
-    return max_features
-
-
-def no_large_max_features(context: RuleEvaluationContext) -> bool:
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
-    input_data = context.kwargs.get("X")
-    if not isinstance(input_data, nodes.NodeNG):
-        raise ValueError("input_data must be astroid.nodes.NodeNG")
-    column_count = context.property_resolver.get_properties(node=input_data, properties="column_count")
-    max_features = _map_max_features_to_number(max_features, column_count)
-    minimum_number_of_features = context.rule.get_variable("minimum_number_of_features")
-    if max_features <= minimum_number_of_features:
-        # This range captures where sqrt(max_features) >= 0.5 * max_features.
-        # I don't have real evidence why we should do this, but it solves a lot of false flags
-        # with narrow data frames and default hyperparameters.
-        return True
-    max_fraction_of_features = context.rule.get_variable("max_fraction_of_features")
-    reasonably_small = max_features < max_fraction_of_features * column_count
-    wide_data_threshold = context.rule.get_variable("wide_data_threshold")
-    # If the data is wide, you risk losing information when you limit the number of random features,
-    # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
-    # avoid correlation.
-    no_wide_data = column_count < wide_data_threshold
-    return reasonably_small and no_wide_data
-
-
-def no_large_max_samples(context: RuleEvaluationContext) -> bool:
-    max_fraction_of_rows = context.rule.get_variable("max_fraction_of_rows")
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_samples = hyperparams.get_const("max_samples")
-    if max_samples is None:
-        max_samples = 1.0  # i.e., the maximum ratio.
-    elif isinstance(max_samples, int):
-        labels = context.kwargs.get("y")
-        if not isinstance(labels, nodes.NodeNG):
-            raise ValueError("labels must be astroid.nodes.NodeNG")
-        row_count = context.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
-        if not isinstance(row_count, float | int):
-            raise ValueError("row_count must be a float or integer.")
-        row_count = int(row_count)
-        max_samples = max_samples / row_count
-    reasonably_small = max_samples < max_fraction_of_rows
-    return reasonably_small
-
-
-def no_high_uniqueness(context: RuleEvaluationContext) -> bool:
-    labels = context.kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
-    nunique, row_count = context.property_resolver.get_properties(
-        node=labels, properties=["nunique", "row_count"], with_any_column=True
-    )
-    minimum_rows_threshold = context.rule.get_variable("minimum_rows_threshold")
-    uniqueness_threshold = context.rule.get_variable("uniqueness_threshold")
-    uniqueness = nunique / row_count
-    low_enough = row_count <= minimum_rows_threshold or uniqueness < uniqueness_threshold
-    return low_enough
-
-
-def active_tree_size_management(context: RuleEvaluationContext) -> bool:
-    labels = context.kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
-    row_count = context.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
-    minimum_row_count = context.rule.get_variable("minimum_row_count")
-    if row_count < minimum_row_count:
-        return True
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    # These were taken from sklearn docs.
-    target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
-    is_managed = any(not hyperparams.is_default_kwarg(p) for p in target_params)
-    return is_managed
-
-
-def proportional_feature_count(context: RuleEvaluationContext) -> bool:
-    labels = context.kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
-    column_count = context.property_resolver.get_properties(node=labels, properties="column_count", with_any_column=True)
-    min_column_count = context.rule.get_variable("min_column_count")
-    if column_count < min_column_count:
-        return True
-    hyperparams = context.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
-    max_features = _map_max_features_to_number(max_features, column_count)
-    mf_ratio = max_features / column_count
-    min_prop_ratio = context.rule.get_variable("min_prop_ratio")
-    max_prop_ratio = context.rule.get_variable("max_prop_ratio")
-    high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
-    return high_enough
-
-
-def low_feature_correlation(context: RuleEvaluationContext) -> bool:
-    data = context.kwargs.get("X")
-    corr_matrix = dict()
-    columns = context.property_resolver.get_properties(node=data, properties="columns")
-    for feature in columns:
-        corr = context.property_resolver.get_properties(node=data, properties="spearman", column_name=feature)
-        corr_matrix[feature] = corr
-    max_correlation_threshold = context.rule.get_variable("max_correlation_threshold")
-    low_enough_pairwise = all(
-        corr_matrix[col_a][col_b] < max_correlation_threshold for col_a, col_b in itertools.combinations(columns, 2)
-    )
-    return low_enough_pairwise
-    # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.
-    # if not low_enough_pairwise:
-    #     return low_enough_pairwise
-    # vif_data = context.property_helper.get_property_unsafe(x, 'vif', None)
-    # # NOTE: I've got no empirical evidence for these thresholds.
-    # SOME_THRESHOLD = 5
-    # low_enough_vif = all(vif_data['VIF'] < SOME_THRESHOLD)
-    # return low_enough_vif
 
 
 class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
@@ -282,11 +156,15 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         train_model_name = train_step.get_parent_from_keyword("self")
         test_model_name = test_step.get_parent_from_keyword("self")
 
+        if train_model_name is None or test_model_name is None:
+            raise RuntimeError("Could not find train and test data")
+
         if not self._have_identical_internal_structure(train_model_name, test_model_name):
             return False
 
-        assert isinstance(train_model_name.ast_node, AstroidName), type(train_model_name.ast_node)
-        assert isinstance(test_model_name.ast_node, AstroidName), type(test_model_name.ast_node)
+        if not isinstance(train_model_name.ast_node, AstroidName) or not isinstance(test_model_name.ast_node, AstroidName):
+            raise RuntimeError('Train and test model names were not AstroidName objects.')
+
         if train_model_name.ast_node.name != test_model_name.ast_node.name:
             logger.info("Train and test data are not transformed using the same model.")
             return False
@@ -315,6 +193,8 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         # The fit step cannot have happened before the previous transformation,
         # as that would mean its fitted on different data.
         prev_data = train_step.get_parent_from_keyword("X")
+        if prev_data is None:
+            raise RuntimeError('Could not find previous data.')
         if len(prev_data.parents) > 1:
             raise DilleNotImplementedError("The queried data was assigned a tuple value.")
         prev_train_transform = prev_data.parents[0]
@@ -347,21 +227,25 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         return True
 
 
-def identical_train_an_test_pipelines(context: RuleEvaluationContext) -> bool:
+def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
     evaluator = PipelineConsistencyEvaluator(context)
     result = evaluator.evaluate()
     return result
 
 
-def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
-    xtest: AstroidName = context.kwargs.get("X")
+def use_random_train_and_test_data(context: RuleEvaluationContext, *, test_data_parameter: str, train_data_parameter: str) -> bool:
+    train_test_split_name = "train_test_split"
+    random_state_parameter = "random_state"
+    data_parameter = "arrays"
+
+    xtest: AstroidName = context.kwargs.get(test_data_parameter)
     last_fit = context.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
     if last_fit is None:
         raise DilleException("Could not find a last fit call.")
     if not isinstance(last_fit, nodes.Call):
         raise DilleException("Last fit was not a Call object.")
     fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, context.data_tracer, set_defaults=False)
-    xtrain: AstroidName = fit_kwargs.get("X")
+    xtrain: AstroidName = fit_kwargs.get(train_data_parameter)
     pe = PipelineExtracter(context.data_tracer)
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
@@ -377,8 +261,8 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     if len(train_pipeline) == 0 or len(test_pipeline) == 0:
         raise DilleException("There is no pipeline.")
 
-    train_split = _get_function_with_name(train_pipeline, func_name="train_test_split")
-    test_split = _get_function_with_name(test_pipeline, func_name="train_test_split")
+    train_split = _get_function_with_name(train_pipeline, func_name=train_test_split_name)
+    test_split = _get_function_with_name(test_pipeline, func_name=train_test_split_name)
     has_no_train_test_split = len(train_split) == 0 or len(test_split) == 0
 
     different_files = False
@@ -398,17 +282,21 @@ def random_training_and_validation_data(context: RuleEvaluationContext) -> bool:
     # If they have different splits, they could still yield the
     # same results if their seeds are the same.
     if len(shared_train_test_split) == 0 and not has_no_train_test_split:
-        train_kwargs = build_enriched_kwargs_from_call(train_split[0].ast_node, context.data_tracer)
-        test_kwargs = build_enriched_kwargs_from_call(test_split[0].ast_node, context.data_tracer)
-        train_seed = train_kwargs.get_const("random_state")
-        test_seed = test_kwargs.get_const("random_state")
+        train_call = train_split[0].ast_node
+        test_call = test_split[0].ast_node
+        if not isinstance(train_call, nodes.Call) or not isinstance(test_call, nodes.Call):
+            raise RuntimeError("Train or test node was not a nodes.Call object.")
+        train_kwargs = build_enriched_kwargs_from_call(train_call, context.data_tracer)
+        test_kwargs = build_enriched_kwargs_from_call(test_call, context.data_tracer)
+        train_seed = train_kwargs.get_const(random_state_parameter)
+        test_seed = test_kwargs.get_const(random_state_parameter)
         if train_seed != test_seed:
             return False
         # When the seeds are te same, the input pipeline pairs need to be equivalent.
         # TODO: It would be the preferred way to use `get_parent_from_keyword`; however,
         # it currently doesn't return an array of elements properly
-        train_pipelines = train_kwargs.get("arrays")
-        test_pipelines = test_kwargs.get("arrays")
+        train_pipelines = train_kwargs.get(data_parameter)
+        test_pipelines = test_kwargs.get(data_parameter)
         train_pipeline = next(ele for ele in train_split[0].parents if _is_same_node(ele, train_pipeline))
         test_pipeline = next(ele for ele in test_split[0].parents if _is_same_node(ele, test_pipeline))
         weakly_equivalent = _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines)

@@ -57,11 +57,17 @@ class EnrichedKwargs(Kwargs):
         return const
 
 
-def build_enriched_kwargs_from_call(node: nodes.Call, data_tracer: DataTracer, set_defaults: bool = True) -> EnrichedKwargs:
+def build_enriched_kwargs_from_call(
+        node: nodes.Call,
+        data_tracer: DataTracer,
+        set_defaults: bool = True
+) -> EnrichedKwargs:
     """Factory method to create `EnrichedKwargs` intead of `Kwargs` objects."""
     # TODO: We can't utilize caching here right now, so it's disabled, but it would be better if we did.
     resolver = CallNameResolver(data_tracer)
     func_id = resolver.resolve(node)
+    if func_id is None:
+        raise RuntimeError('Could not find function ID')
     func = import_method(func_id)
     func_interface = get_function_interface(func)
     kwargs = build_kwargs_from_call(node, func_interface, set_defaults)

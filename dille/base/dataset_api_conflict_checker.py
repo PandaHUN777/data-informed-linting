@@ -13,8 +13,7 @@ from dille.guarantees.calculator import GuaranteeCalculator
 from dille.guarantees.calculators.shadow import reset_property_calculator
 from dille.guarantees.loading import GuaranteeLoader
 from dille.rules.evaluator import RuleEvaluator
-from dille.rules.loading import RuleLoader
-from dille.rules.rule import Rule
+from dille.rules.rule_registry import RuleRegistry, Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
@@ -73,20 +72,18 @@ class DatasetApiConflictChecker(BaseChecker):
             config=self._config,
         )
 
-        # TODO: Build the directory reader somewhere else and make it configurable.
-        rule_reader = JsonDirectoryReader(
-            self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        self._rules = RuleLoader(rule_reader, load_depricated=self._config.load_depricated_rules).load_per_api_endpoint()
+        # TODO: get tags and such from config.
+        self._rule_registry = RuleRegistry()
+        self._rule_registry.discover_package(self._config.rule_definition_package)
+        self._register_rules()
         self._rule_evaluator = RuleEvaluator(
             self._data_tracer,
             self._call_tracer,
             self._property_resolver,
-            self._rules,
+            self._rule_registry._rules.values(),
             self._check_rule_is_enabled,
         )
 
-        self._register_rules()
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
         # # This means we have to set those properly upfront and cannot update them afterwards.
         super().__init__(linter)
@@ -125,17 +122,18 @@ class DatasetApiConflictChecker(BaseChecker):
         # actually enforcing anything; it's the first one, making its
         # ID deterministic.
         msgs[counter.get_next()] = ("Dille stub", "dille-stub", "Dille stub: ...")
-        for _, method_rules in self._rules.items():
-            for rule in method_rules:
-                key = counter.get_next()
-                msgs[key] = (
-                    # Entry name
-                    rule.rule_name,
-                    # Entry ID (we use this to reference the entry)
-                    rule_to_msg_key(rule),
-                    # Entry message
-                    f"{rule.api}.{rule.endpoint}: {rule.description}",
-                )
+        rules = self._rule_registry.select()
+        for rule in rules:
+            key = counter.get_next()
+            rule_name = rule.name.replace("_", " ").title()
+            msgs[key] = (
+                # Entry name
+                rule_name,
+                # Entry ID (we use this to reference the entry)
+                rule.id,
+                # Entry message
+                f"{rule.api_endpoint}: {rule.description if rule.description else rule_name}",
+            )
         self.msgs = msgs
         self._rule_id_to_msgs_id_mapping = {rule[1]: msg_id for msg_id, rule in msgs.items()}
 
@@ -195,6 +193,7 @@ class DatasetApiConflictChecker(BaseChecker):
 
 def rule_to_msg_key(rule: Rule) -> str:
     """Helper method that transforms a rule into our pylint ID format."""
-    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
+    rule_name = rule.name.replace("_", "-")
+    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule_name)
     encoded_name = encoded_name.lower().replace(" ", "-")
     return encoded_name
