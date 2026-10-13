@@ -21,7 +21,7 @@ from dille.rules.evaluators.hyperparameters import (
     property_less_than_constructor_hyperparameter,
 )
 from dille.rules.evaluators.data import mean_and_variance_are_similar
-from dille.rules.rule_registry import multi_rule, rule
+from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.neighbors.KNeighborsClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

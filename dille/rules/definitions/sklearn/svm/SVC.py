@@ -17,7 +17,7 @@ from dille.rules.evaluators.hyperparameters import (
     has_expected_parameters,
     no_constructor_hyperparameter_incompatibility,
 )
-from dille.rules.rule_registry import multi_rule, rule
+from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.svm.SVC"
 FIT = f"{CONSTRUCTOR}.fit"

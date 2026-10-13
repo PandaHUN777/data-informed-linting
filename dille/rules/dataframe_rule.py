@@ -1,0 +1,70 @@
+from typing import Callable, ParamSpec, Tuple, Concatenate, ParamSpec, Any
+import functools
+
+import astroid.nodes as nodes
+
+from dille.rules.evaluator import RuleEvaluationContext
+
+P = ParamSpec("P")
+
+
+def dataframe_rule(*decorator_args, **decorator_kwargs):
+    """
+    Decorator for rules that apply to dataframes; i.e., on methods with parameters that
+    have multiple columns, all of which need to satisfy some shared constraint.
+    """
+    if len(decorator_args) == 1:
+        raise ValueError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {decorator_args[0]}.")
+
+    def decorator(rule_method: Callable[Concatenate[nodes.NodeNG, str, P], bool | Tuple[bool, Tuple[Any, ...]]]):
+        @functools.wraps(rule_method)
+        def wrapper(data_parameter: str | list[str], **rule_kwargs) -> bool:
+            passed = _evaluate_rule_for_dataframe(rule_method, data_parameter, rule_kwargs, decorator_kwargs)
+            return passed
+
+        return wrapper
+
+    return decorator
+
+
+def _evaluate_rule_for_dataframe(
+    rule_method: Callable[..., bool | Tuple[bool, Tuple[Any, ...]]],
+    data_parameter: str | list[str],
+    rule_kwargs: dict[str, Any],
+    decorator_kwargs: dict[str, Any],
+) -> bool:
+    """
+    Iterates through all relevant referenced dataframes and validates
+    whether they follow the set prerequisite.
+    """
+    context = rule_kwargs.get("context", None)
+    if not isinstance(context, RuleEvaluationContext):
+        raise ValueError("context must be of type RuleEvaluationContext, not", type(context))
+
+    # Collects all input variables to which the rule applies.
+    if isinstance(data_parameter, str):
+        data_parameter = [data_parameter]
+    data_arguments = list()
+    for df_names in data_parameter:
+        df_names = context.kwargs.get(df_names)
+        # If the parameters is an *args, it's a sequence.
+        if not isinstance(df_names, list):
+            df_names = [df_names]
+        data_arguments.extend(df_names)
+
+    # Evaluates the rule for each column in each dataframe.
+    for df_name in data_arguments:
+        columns = context.property_resolver.get_properties(node=df_name, properties="columns")
+        for column in columns:
+            merged_kwargs = {**rule_kwargs, **decorator_kwargs}
+            results = rule_method(df_name, column, **merged_kwargs)
+            if isinstance(results, bool):
+                passed = results
+                new_kwargs = list()
+            else:
+                passed, *new_kwargs = results
+            if not passed:
+                return False
+            for key, value in zip(decorator_kwargs.keys(), new_kwargs, strict=True):
+                decorator_kwargs[key] = value
+    return True

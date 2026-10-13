@@ -31,7 +31,7 @@ def fillna_variance(context: GuaranteeCalculationContext) -> Number:
 
 
 def calculate_hasna_property(context: GuaranteeCalculationContext) -> Any:
-    prop = inherit_property(context)
+    prop = inherit_property(context, "self")
     df_self = context.kwargs.get("self")
     hasna = context.property_resolver.get_properties(node=df_self, properties="hasna", column_name=context.target_column)
     if not hasna:

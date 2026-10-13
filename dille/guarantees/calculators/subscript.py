@@ -20,7 +20,8 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
         yield slice_node.value
     elif isinstance(slice_node, nodes.List):
         for ele in slice_node.elts:
-            assert isinstance(ele, nodes.NodeNG), type(ele)
+            if not isinstance(ele, nodes.NodeNG):
+                raise TypeError(f"Expected an AST node in the subscript list, got {type(ele).__name__}")
             col = __columns_after_subscript(ele, context)
             yield from col
     elif isinstance(slice_node, AstroidName):

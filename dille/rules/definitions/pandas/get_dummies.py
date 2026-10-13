@@ -2,7 +2,7 @@
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import data_is_categorical, no_high_cardinality
-from dille.rules.rule_registry import rule
+from dille.rules.decorators import rule
 
 ENDPOINT = "pandas.get_dummies"
 

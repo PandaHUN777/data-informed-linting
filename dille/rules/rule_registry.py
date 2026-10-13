@@ -1,88 +1,18 @@
-from dataclasses import dataclass, field
 import importlib
 import inspect
 import pkgutil
 from types import ModuleType
-from typing import Callable, Optional, Sequence, Iterable
+from typing import Optional,  Iterable
 
-
-@dataclass
-class Rule:
-    id: str
-    name: str
-    api_endpoint: str
-    evaluator: Callable[..., bool]
-    tags: set[str] = field(default_factory=set)
-    is_depricated: bool = False
-    description: Optional[str] = None
-
-
-RULE_ATTR = "__dille_rule_meta"
-
-
-def _tattoo_evaluator_with_rules(func, rule: Rule | list[Rule]):
-    if isinstance(rule, Rule):
-        rule = [rule]
-    setattr(func, RULE_ATTR, rule)
-
-
-def rule(
-    *,
-    rule_id: str,
-    api_endpoint: str,
-    tags: Optional[Sequence[str]] = None
-):
-    """Stateless decorator used across any number of rule files."""
-    def decorator(func: Callable[..., bool]):
-        rule_tags = set() if tags is None else set(tags)
-        new_rule = Rule(
-            id=rule_id,
-            name=func.__name__,
-            api_endpoint=api_endpoint,
-            evaluator=func,
-            tags=rule_tags,
-            # Extracting the description from the doc is a lot cleaner
-            # than grabbing it from a string parameter.
-            # TODO: We might want to remove parameter info etc. using regex.
-            description=func.__doc__
-        )
-        _tattoo_evaluator_with_rules(func, new_rule)
-        return func
-    return decorator
-
-
-def multi_rule(
-    *,
-    rule_id: str,
-    api: str,
-    endpoints: Iterable[str],
-    tags: Optional[Sequence[str]] = None
-):
-    """Stateless decorator used across any number of rule files."""
-    def decorator(func: Callable[..., bool]):
-        rule_tags = set() if tags is None else set(tags)
-        new_rules = list()
-        for idx, endpoint in enumerate(endpoints, start=1):
-            rule_endpoint = ".".join((api, endpoint))
-            new_rule = Rule(
-                id=f'{rule_id}-{idx}',
-                name=func.__name__,
-                api_endpoint=rule_endpoint,
-                evaluator=func,
-                tags=rule_tags,
-                description=func.__doc__
-            )
-            new_rules.append(new_rule)
-        _tattoo_evaluator_with_rules(func, new_rules)
-        return func
-    return decorator
+from dille.rules.rule import Rule
+from dille.rules.decorators import get_rules_from_object
 
 
 class RuleRegistry:
     def __init__(self):
         self._rules: dict[str, Rule] = dict()
 
-    def add_rules(self, rule_objs: Iterable[Rule]):
+    def add_many_rules(self, rule_objs: Iterable[Rule]):
         for rule_obj in rule_objs:
             self.add_rule(rule_obj)
 
@@ -114,9 +44,17 @@ class RuleRegistry:
     def _collect_from_module(self, module: ModuleType):
         """Scans a single imported module for @rule decorated functions."""
         for _, obj in inspect.getmembers(module, inspect.isfunction):
-            meta = getattr(obj, RULE_ATTR, None)
-            if meta is not None:
-                self.add_rules(meta)
+            rules = get_rules_from_object(obj)
+            if rules is not None:
+                self.add_many_rules(rules)
+
+    def for_endpoint(self, api_endpoint: str) -> list[Rule]:
+        return [rule for rule in self._rules.values() if rule.api_endpoint == api_endpoint]
+
+    def prune(self, include_prefixes=None, include_tags=None, exclude_tags=None) -> None:
+        kept = self.select(include_prefixes, include_tags, exclude_tags)
+        self._rules.clear()
+        self.add_many_rules(kept)
 
     def select(self, include_prefixes=None, include_tags=None, exclude_tags=None) -> list[Rule]:
         selected = list()
@@ -134,3 +72,6 @@ class RuleRegistry:
             selected.append(meta)
 
         return selected
+
+    def all(self) -> list[Rule]:
+        return list(self._rules.values())

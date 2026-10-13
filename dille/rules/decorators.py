@@ -1,70 +1,70 @@
-from typing import Callable, ParamSpec, Tuple, Concatenate, ParamSpec, Any
-import functools
+from typing import Callable, Optional, Sequence, Iterable, Tuple
 
-import astroid.nodes as nodes
-
-from dille.rules.evaluator import RuleEvaluationContext
-
-P = ParamSpec("P")
+from dille.rules.rule import Rule
 
 
-def dataframe_rule(*decorator_args, **decorator_kwargs):
-    """
-    Decorator for rules that apply to dataframes; i.e., on methods with parameters that
-    have multiple columns, all of which need to satisfy some shared constraint.
-    """
-    if len(decorator_args) == 1:
-        raise ValueError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {decorator_args[0]}.")
-
-    def decorator(rule_method: Callable[Concatenate[nodes.NodeNG, str, P], bool | Tuple[bool, Tuple[Any, ...]]]):
-        @functools.wraps(rule_method)
-        def wrapper(data_parameter: str | list[str], **rule_kwargs) -> bool:
-            passed = _evaluate_rule_for_dataframe(rule_method, data_parameter, rule_kwargs, decorator_kwargs)
-            return passed
-
-        return wrapper
-
+def rule(
+    *,
+    rule_id: str,
+    api_endpoint: str,
+    tags: Optional[Sequence[str]] = None
+):
+    """Stateless decorator used across any number of rule files."""
+    def decorator(func: Callable[..., bool]):
+        rule_tags = set() if tags is None else set(tags)
+        new_rule = Rule(
+            id=rule_id,
+            name=func.__name__,
+            api_endpoint=api_endpoint,
+            evaluator=func,
+            tags=rule_tags,
+            # Extracting the description from the doc is a lot cleaner
+            # than grabbing it from a string parameter.
+            # TODO: We might want to remove parameter info etc. using regex.
+            description=func.__doc__
+        )
+        _tattoo_evaluator_with_rules(func, new_rule)
+        return func
     return decorator
 
 
-def _evaluate_rule_for_dataframe(
-    rule_method: Callable[..., bool | Tuple[bool, Tuple[Any, ...]]],
-    data_parameter: str | list[str],
-    rule_kwargs: dict[str, Any],
-    decorator_kwargs: dict[str, Any],
-) -> bool:
-    """
-    Iterates through all relevant referenced dataframes and validates
-    whether they follow the set prerequisite.
-    """
-    context = rule_kwargs.get("context", None)
-    if not isinstance(context, RuleEvaluationContext):
-        raise ValueError("context must be of type RuleEvaluationContext, not", type(context))
+def multi_rule(
+    *,
+    rule_id: str,
+    api: str,
+    endpoints: Iterable[str],
+    tags: Optional[Sequence[str]] = None
+):
+    """Stateless decorator used across any number of rule files."""
+    def decorator(func: Callable[..., bool]):
+        rule_tags = set() if tags is None else set(tags)
+        new_rules = list()
+        for idx, endpoint in enumerate(endpoints, start=1):
+            rule_endpoint = ".".join((api, endpoint))
+            new_rule = Rule(
+                id=f'{rule_id}-{idx}',
+                name=func.__name__,
+                api_endpoint=rule_endpoint,
+                evaluator=func,
+                tags=rule_tags,
+                description=func.__doc__
+            )
+            new_rules.append(new_rule)
+        _tattoo_evaluator_with_rules(func, new_rules)
+        return func
+    return decorator
 
-    # Collects all input variables to which the rule applies.
-    if isinstance(data_parameter, str):
-        data_parameter = [data_parameter]
-    data_arguments = list()
-    for df_names in data_parameter:
-        df_names = context.kwargs.get(df_names)
-        # If the parameters is an *args, it's a sequence.
-        if not isinstance(df_names, list):
-            df_names = [df_names]
-        data_arguments.extend(df_names)
 
-    # Evaluates the rule for each column in each dataframe.
-    for df_name in data_arguments:
-        columns = context.property_resolver.get_properties(node=df_name, properties="columns")
-        for column in columns:
-            merged_kwargs = {**rule_kwargs, **decorator_kwargs}
-            results = rule_method(df_name, column, **merged_kwargs)
-            if isinstance(results, bool):
-                passed = results
-                new_kwargs = list()
-            else:
-                passed, *new_kwargs = results
-            if not passed:
-                return False
-            for key, value in zip(decorator_kwargs.keys(), new_kwargs, strict=True):
-                decorator_kwargs[key] = value
-    return True
+_RULE_ATTR = "__dille_rule_meta"
+
+
+def get_rules_from_object(func) -> Tuple[Rule, ...] | None:
+    guarantees = getattr(func, _RULE_ATTR, None)
+    return guarantees
+
+
+def _tattoo_evaluator_with_rules(func, rule: Rule | Iterable[Rule]):
+    if isinstance(rule, Rule):
+        rule = (rule,)
+    rule = tuple(rule)
+    setattr(func, _RULE_ATTR, rule)

@@ -15,7 +15,7 @@ from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.hyperparameters import hyperparameter_must_be_greater_than, has_expected_parameters, hyperparameter_must_be_between, SetToAnything, hyperparameter_must_be_less_than, is_not_a_constant
 from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation
 from dille.rules.evaluators.structural import no_unequal_data_preprocessing, use_random_train_and_test_data
-from dille.rules.rule_registry import rule, multi_rule
+from dille.rules.decorators import rule, multi_rule
 
 logger = logging.getLogger(__name__)
 

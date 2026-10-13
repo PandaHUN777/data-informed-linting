@@ -15,7 +15,7 @@ from dille.rules.evaluators.hyperparameters import (
     has_expected_parameters,
     no_constructor_hyperparameter_incompatibility,
 )
-from dille.rules.rule_registry import rule
+from dille.rules.decorators import rule
 
 CONSTRUCTOR = "sklearn.ensemble.ExtraTreesClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

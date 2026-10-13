@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Optional, Tuple
+from typing import Any, Optional, Tuple, overload
 
 import astroid.nodes as nodes
 
@@ -71,16 +71,30 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         super().__init__(invoker=self, command_prefix="_resolve_property_for_")
 
     def get_property(
-        self,
-        node: nodes.NodeNG,
-        property: str,
-        column_name: Optional[str] = None,
-        with_any_column: bool = False
+        self, node: nodes.NodeNG, property: str, column_name: Optional[str] = None, with_any_column: bool = False
     ) -> Any:
         column_name = self._resolve_column_name(node, with_any_column, column_name)
         context = _CalculatePropertyContext(node=node, property_name=property, node_idx=None, column_name=column_name)
         prop = self._resolve_property(context)
         return prop.value
+
+    @overload
+    def get_properties(
+        self,
+        node: nodes.NodeNG,
+        properties: str,
+        column_name: Optional[str] = None,
+        with_any_column: bool = False,
+    ) -> Any: ...
+
+    @overload
+    def get_properties(
+        self,
+        node: nodes.NodeNG,
+        properties: Sequence[str],
+        column_name: Optional[str] = None,
+        with_any_column: bool = False,
+    ) -> list[Any]: ...
 
     def get_properties(
         self,
@@ -88,7 +102,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         properties: str | Sequence[str],
         column_name: Optional[str] = None,
         with_any_column: bool = False,
-    ) -> list[Any]:
+    ) -> Any | list[Any]:
         """
         Implements the main logic to retrieve properties through the control/data flow.
         The `node` is the object for which the properties are retrieved, `properties` specifies
@@ -98,6 +112,13 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         `None` instead when the retrieval process fails.
         """
 
+        if isinstance(properties, str):
+            return self.get_property(
+                node=node,
+                property=properties,
+                column_name=column_name,
+                with_any_column=with_any_column,
+            )
         column_name = self._resolve_column_name(node, with_any_column, column_name)
         all_properties = list()
         for prop in properties:
@@ -106,12 +127,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
             all_properties.append(prop.value)
         return all_properties
 
-    def _resolve_column_name(
-            self,
-            node: nodes.NodeNG,
-            with_any_column: bool,
-            column_name: str | None
-    ) -> str | None:
+    def _resolve_column_name(self, node: nodes.NodeNG, with_any_column: bool, column_name: str | None) -> str | None:
         if with_any_column:
             # We're getting the property with an arbitrary (i.e., the first) column.
             col_context = _CalculatePropertyContext(node=node, property_name=COLUMNS_NAME, node_idx=None, column_name=None)
@@ -119,14 +135,14 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
             assert isinstance(columns.value, Sequence), type(columns.value)
             column_name = columns.value[0]
             if not isinstance(column_name, str):
-                raise TypeError(f'column_name must be string, not', type(column_name))
+                raise TypeError(f"column_name must be string, not", type(column_name))
             return column_name
         else:
-            # NOTE: If a dataframe property is requested (e.g., the shape), the column name 
+            # NOTE: If a dataframe property is requested (e.g., the shape), the column name
             # can be none. If a column-name-dependent property is requested, the request will
             # crash eventually, so there's no need to check the value here.
             # if column_name is None:
-                # raise ValueError('column_name cannot be None if with_any_column is False.')
+            # raise ValueError('column_name cannot be None if with_any_column is False.')
             return column_name
 
     @cache
@@ -194,10 +210,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         source_node = node.elts[context.node_idx]
         assert isinstance(source_node, nodes.NodeNG), type(source_node)
         new_context = _CalculatePropertyContext(
-            node=source_node,
-            property_name=context.property_name,
-            node_idx=None,
-            column_name=context.column_name
+            node=source_node, property_name=context.property_name, node_idx=None, column_name=context.column_name
         )
         prop = self._resolve_property(new_context)
         return prop

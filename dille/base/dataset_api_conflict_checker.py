@@ -11,13 +11,13 @@ from dille.data_loading.precomputed.writer import PrecomputeWriter
 from dille.exceptions.safe import safe
 from dille.guarantees.calculator import GuaranteeCalculator
 from dille.guarantees.calculators.shadow import reset_property_calculator
-from dille.guarantees.loading import GuaranteeLoader
+from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.rules.evaluator import RuleEvaluator
-from dille.rules.rule_registry import RuleRegistry, Rule
+from dille.rules.rule_registry import RuleRegistry
+from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
-from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -57,13 +57,11 @@ class DatasetApiConflictChecker(BaseChecker):
         # TODO: Add something like this back when the Code Transformer is fixed.
         # self._tree_transformer = MLCodeTransformer()
 
-        guarantee_reader = JsonDirectoryReader(
-            self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        guarantees = GuaranteeLoader(
-            guarantee_reader, load_depricated=self._config.load_depricated_guarantees
-        ).load_per_api_endpoint()
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
+        self._guarantee_registry = GuaranteeRegistry()
+        self._guarantee_registry.discover_package(self._config.guarantee_definition_package)
+        # TODO: get tags and such from config.
+        # self._rule_registry.prune(...)
+        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, self._guarantee_registry)
 
         self._property_resolver = PropertyResolver(
             data_tracer=self._data_tracer,
@@ -72,16 +70,16 @@ class DatasetApiConflictChecker(BaseChecker):
             config=self._config,
         )
 
-        # TODO: get tags and such from config.
         self._rule_registry = RuleRegistry()
         self._rule_registry.discover_package(self._config.rule_definition_package)
+        # TODO: get tags and such from config.
+        # self._rule_registry.prune(...)
         self._register_rules()
         self._rule_evaluator = RuleEvaluator(
             self._data_tracer,
             self._call_tracer,
             self._property_resolver,
-            self._rule_registry._rules.values(),
-            self._check_rule_is_enabled,
+            self._rule_registry
         )
 
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
@@ -100,20 +98,6 @@ class DatasetApiConflictChecker(BaseChecker):
         # group their error codes somehow for clarity.
         pass
 
-    def _check_rule_is_enabled(self, rule: Rule) -> bool:
-        """
-        Verification step used to verify whether the rule that
-        could be enforced, should be enforced, or whether it's
-        disabled in the linter.
-        """
-        # NOTE: This is done here because PyLint linters don't
-        # provide a reasonable interface that would suit doing
-        # this check anywhere else without passing the linter
-        # along.
-        msgs_id = self._rule_id_to_msgs_id_mapping[rule.id]
-        is_enabled = self.linter.is_message_enabled(msgs_id)
-        return is_enabled
-
     def _register_rules(self):
         counter = PylintIDCounter(id_type="W", id_number=5200)
         msgs = dict()
@@ -121,7 +105,7 @@ class DatasetApiConflictChecker(BaseChecker):
         # actually enforcing anything; it's the first one, making its
         # ID deterministic.
         msgs[counter.get_next()] = ("Dille stub", "dille-stub", "Dille stub: ...")
-        rules = self._rule_registry.select()
+        rules = self._rule_registry.all()
         for rule in rules:
             key = counter.get_next()
             rule_name = rule.name.replace("_", " ").title()

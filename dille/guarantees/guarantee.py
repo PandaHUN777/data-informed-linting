@@ -1,25 +1,25 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, TypeAlias
 
-from dille.definitions.definition import Definition
-from dille.definitions.prerequisites.parameter_prerequisite import CallParameterPrerequisite, ConstructorParameterPrerequisite
-from dille.exceptions.dille_exception import DilleException
+if TYPE_CHECKING:
+    from dille.guarantees.calculator import GuaranteeCalculationContext
+
+
+GuaranteeMethod: TypeAlias = Callable[["GuaranteeCalculationContext"], Any]
+GuaranteePrecondition: TypeAlias = Callable[["GuaranteeCalculationContext"], bool]
 
 
 @dataclass(frozen=True, kw_only=True)
-class Guarantee(Definition, ConstructorParameterPrerequisite, CallParameterPrerequisite):
+class Guarantee:
+    id: str
+    name: str
+    api_endpoint: str
     applies_to: Sequence[str]
-    applies_not_to: Optional[Sequence[str]] = None
-    calculator: Optional[str] = None
-    value: Optional[Any] = None
-    description: Optional[str] = None
-
-    def __post_init__(self):
-        if self.calculator is None and self.value is None:
-            raise DilleException("Must define either calculator or value")
-        if self.calculator is not None and self.value is not None:
-            raise DilleException("Cannot define both value and calculator")
+    tags: set[str]
+    calculator: GuaranteeMethod
+    applies_not_to: Sequence[str] | None = None
+    precondition: GuaranteePrecondition | None = None
 
     def __str__(self):
-        return f"{self.get_full_endpoint()} ({self.id}): {self.calculator or self.value}"
+        return f"{self.api_endpoint} ({self.id}): {self.calculator.__name__}"

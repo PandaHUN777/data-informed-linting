@@ -9,7 +9,7 @@ from pandas.api.types import is_numeric_dtype
 from scipy import stats
 
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.decorators import dataframe_rule
+from dille.rules.dataframe_rule import dataframe_rule
 from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.util.stats import aggregate_t_test

@@ -8,7 +8,7 @@ from dille.rules.evaluators.data import (
     no_missing_data,
     require_shape,
 )
-from dille.rules.rule_registry import multi_rule
+from dille.rules.decorators import multi_rule
 
 API = "sklearn.preprocessing.LabelEncoder"
 

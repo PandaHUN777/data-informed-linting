@@ -19,7 +19,7 @@ from dille.rules.evaluators.data import (
     mean_and_variance_are_similar,
     no_unseen_classes,
 )
-from dille.rules.rule_registry import multi_rule, rule
+from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.naive_bayes.GaussianNB"
 FIT = f"{CONSTRUCTOR}.fit"

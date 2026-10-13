@@ -2,9 +2,9 @@ from astroid import nodes, parse
 from typing import cast
 
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs
-from dille.rules.decorators import dataframe_rule
+from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.rule_registry import Rule
+from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver

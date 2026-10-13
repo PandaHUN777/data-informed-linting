@@ -1,15 +1,15 @@
 import logging
-from collections.abc import Callable, Sequence, Iterable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 
 import astroid.nodes as nodes
 
-from dille.util.dicts.safe_dict import SafeDict
 from dille.dastroid.call_name_resolver import CallNameResolver
 from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.exceptions.safe import safe
-from dille.rules.rule_registry import Rule
+from dille.rules.rule import Rule
+from dille.rules.rule_registry import RuleRegistry
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
@@ -69,15 +69,13 @@ class RuleEvaluator:
         data_tracer: DataTracer,
         call_tracer: CallTracer,
         property_helper: PropertyResolver,
-        rules: Iterable[Rule],
-        is_allowed_rule: Callable[[Rule], bool],
+        rule_registry: RuleRegistry,
     ):
         self._data_tracer = data_tracer
         self._call_tracer = call_tracer
         self._property_helper = property_helper
-        self._rules = _map_rules_per_endpoint(rules)
+        self._rule_registry = rule_registry
         self._name_resolver = CallNameResolver(self._data_tracer)
-        self._is_allowed_rule = is_allowed_rule
 
     def evaluate_rules_for_call(self, call_node: nodes.Call) -> Sequence[Rule]:
         """
@@ -87,14 +85,13 @@ class RuleEvaluator:
         if func_id is None:
             return list()
 
-        if func_id not in self._rules:
+        rules = self._rule_registry.for_endpoint(func_id)
+        if len(rules) == 0:
             logger.warning(f"Could not find rules for function id '{func_id}'")
             func_id = self._name_resolver.resolve(call_node)
             return list()
 
         logger.info(f"Evaluating contract for '{func_id}'")
-        rules = self._rules[func_id]
-        rules = [rule for rule in rules if self._is_allowed_rule(rule)]
         failed_rules = [rule for rule in rules if self._evaluate_basic_rule(call_node, rule) == RuleEvalState.Failed]
         if len(failed_rules) > 0:
             str_rules = ", ".join(
@@ -117,10 +114,3 @@ class RuleEvaluator:
         passed = eval_method(context)
         state = RuleEvalState.Passed if passed else RuleEvalState.Failed
         return state
-
-
-def _map_rules_per_endpoint(rules: Iterable[Rule]) -> dict[str, list[Rule]]:
-    mapping: SafeDict[str, list[Rule]] = SafeDict(default_value=list)
-    for rule in rules:
-        mapping[rule.api_endpoint].append(rule)
-    return dict(mapping)

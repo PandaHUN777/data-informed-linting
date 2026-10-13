@@ -28,7 +28,8 @@ class DatasetCalculator:
         return calcs
 
     def calculate_properties(self, context: GuaranteeCalculationContext) -> Any:
-        assert context.property_name in self._calculator_methods, context.property_name
+        if context.property_name not in self._calculator_methods:
+            raise KeyError(f"No shadow property calculator is registered for '{context.property_name}'")
         logger.debug(f'Attempting to calculate property "{context.property_name}" with shadow')
         # Grab the property from the stored file.
         prop_calculator = self._get_property_calculator(context)
@@ -91,7 +92,8 @@ def _load_property_calculators(package_name: str) -> dict[str, PropertyCalculato
             is_generator = getattr(calc_func, IS_PROP_CALCULATOR_FLAG, False)
             if not is_generator:
                 continue
-            assert calc_name not in property_calculators, calc_name
+            if calc_name in property_calculators:
+                raise ValueError(f"Duplicate shadow property calculator: {calc_name}")
             property_calculators[calc_name] = calc_func
     logger.info(f"Loaded {len(property_calculators)} property calculators")
     return property_calculators
