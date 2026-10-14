@@ -13,7 +13,7 @@ import numpy
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.hyperparameters import hyperparameter_must_be_greater_than, has_expected_parameters, hyperparameter_must_be_between, SetToAnything, hyperparameter_must_be_less_than, is_not_a_constant
-from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation
+from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation, column_property_greater_than, no_unequal_cardinalities_by_random_chance, no_unequal_cardinalities_by_entropy
 from dille.rules.evaluators.structural import no_unequal_data_preprocessing_between_pipelines, use_random_train_and_test_data
 from dille.rules.decorators import rule, multi_rule
 
@@ -174,29 +174,57 @@ def no_huge_forest(context: RuleEvaluationContext) -> bool:
 
 # ── Fit rules ────────────────────────────────────────────────────────────
 
-FIT_ENDPOINT = "sklearn.ensemble.RandomForestClassifier.fit"
+FIT_ENDPOINT = f"{CONSTR_ENDPOINT}.fit"
 PREDICTOR_PARAMETER = 'X'
 LABEL_PARAMETER = 'y'
 
 
-@rule(rule_id='RFC-0101', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d6a'])
-def no_high_cardinality(context: RuleEvaluationContext) -> bool:
+@rule(rule_id='RFC-0101', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d7'])
+def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     """
-    If the number of unique elements in the predictor variables is
-    larger than 50%, this can cause very high memory usage. Additionally,
-    the feature importance metric is known to be biased towards features
-    with a high cardinality. (see scikit-learn (#16399, #26335), and
-    P. Probst. 2019. Hyperparameters and turning strategies for random forest.)
+    If the number of unique elements in the labels is
+    larger than 50%, this can cause very high memory usage.
+    (see scikit-learn (#16399, #26335))
+    )
     """
-    # TODO: Add this rule to RandomForestClassifier.feature_importances_
-    low_enough = no_high_uniqueness(context, data_parameter=PREDICTOR_PARAMETER,
-                                    minimum_rows_threshold=20, uniqueness_threshold=0.5)
+    low_enough = no_high_uniqueness(
+        context,
+        data_parameter=LABEL_PARAMETER,
+        minimum_rows_threshold=20,
+        uniqueness_threshold=0.5
+    )
     return low_enough
 
 
-@rule(rule_id='RFC-0109', api_endpoint=FIT_ENDPOINT, tags=['data', 'not implemented', 'jss-d6b'])
+@rule(rule_id='RFC-0109', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d6'])
 def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_unequal_feature_cardinalities')
+    """
+    The feature importance metric is known to be biased towards features with a high cardinality.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)
+    """
+
+    # You can define many heuristics to determine cardinality inequality,
+    # as there is no one rule for this. Our solution relies on Shannon
+    # entropy, as that's easy to compute and easier to tune compared to
+    # other heuristics.
+
+    low_enough = no_unequal_cardinalities_by_entropy(
+        context=context,
+        data_parameter=PREDICTOR_PARAMETER,
+        # At most 70% of the information is stored in a small subset of features.
+        equality_threshold=0.7
+    )
+
+    # low_enough = no_unequal_cardinalities_by_random_chance(
+    #     context=context,
+    #     data_parameter=PREDICTOR_PARAMETER,
+    #     # 50% as this means it becomes more likely to pick an irrelevant but high-cardinality feature
+    #     threshold_problematic_chance=0.5,
+    #     # The probability (5%) that a uninformative decision point is picked over an informative one.
+    #     p_random_split_beats_signal=0.05
+    # )
+
+    return low_enough
 
 
 @rule(rule_id='RFC-0102', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d1'])

@@ -7,12 +7,94 @@ import astroid.nodes as nodes
 import numpy
 from pandas.api.types import is_numeric_dtype
 from scipy import stats
+import math
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.dataframe_rule import dataframe_rule
 from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.util.stats import aggregate_t_test
+
+
+def no_unequal_cardinalities_by_entropy(
+    context: RuleEvaluationContext, *, data_parameter, equality_threshold: float
+) -> bool:
+    """
+    We calculate the probability of bias by observing how likely it is
+    that a random split from an uninformative feature (assuming the current
+    feature is uninformative) is picked over a decision point of an informative
+    feature. We determine the likelihood of the random split "beating" the
+    informative split using `p_random_split_beats_signal`, which is repeated
+    for every decision point in the uninformative feature. If the probability
+    of picking the random split is greater than `threshold_problematic_chance`
+    we deem it problematic.
+    """
+    data_argument = context.kwargs.get(data_parameter)
+    columns = context.state.property_resolver.get_properties(data_argument, properties='columns')
+    if len(columns) == 1:
+        # If there is only one feature, there is no bias.
+        return True
+    cardinalities = list()
+    for column in columns:
+        cardinality = context.state.property_resolver.get_properties(data_argument, properties='nunique', column_name=column)
+        cardinalities.append(cardinality)
+    n_splits = [n - 1 for n in cardinalities]
+    total_splits = sum(n_splits)
+    p_feature_is_selected = [feature_splits / total_splits for feature_splits in n_splits]
+    entropy = - sum(p * math.log(p) for p in p_feature_is_selected)
+    n_features = len(columns)
+    equality = entropy / math.log(n_features)
+    equal_enough = equality > equality_threshold
+    return equal_enough
+
+
+def no_unequal_cardinalities_by_random_chance(
+    context: RuleEvaluationContext,
+    *,
+    data_parameter: str,
+    threshold_problematic_chance: float,
+    p_random_split_beats_signal: float,
+) -> bool:
+    """
+    We calculate the probability of bias by observing how likely it is
+    that a random split from an uninformative feature (assuming the current
+    feature is uninformative) is picked over a decision point of an informative
+    feature. We determine the likelihood of the random split "beating" the
+    informative split using `p_random_split_beats_signal`, which is repeated
+    for every decision point in the uninformative feature. If the probability
+    of picking the random split is greater than `threshold_problematic_chance`
+    we deem it problematic.
+    """
+
+    data_argument = context.kwargs.get(data_parameter)
+    columns = context.state.property_resolver.get_properties(data_argument, properties='columns')
+    lowest_cardinality = 9999999999999999
+    highest_cardinality = 0
+    for column in columns:
+        cardinality = context.state.property_resolver.get_properties(data_argument, properties='nunique', column_name=column)
+        lowest_cardinality = min(lowest_cardinality, cardinality)
+        highest_cardinality = max(highest_cardinality, cardinality)
+
+    # NOTE: conceptually, this would be the number of splits for categorical data
+    # however, sklearn's solution only works on numbers, hence why we define it as n - 1.
+    # min_possible_splits = (2 ** (lowest_cardinality - 1)) - 1
+    # max_possible_splits = (2 ** (highest_cardinality - 1)) - 1
+    min_possible_splits = lowest_cardinality - 1
+    max_possible_splits = highest_cardinality - 1
+
+    n_excess_splits = max(0, max_possible_splits - min_possible_splits)
+    try:
+        prob_of_selection_by_chance = 1.0 - math.pow((1.0 - p_random_split_beats_signal), n_excess_splits)
+    except OverflowError:
+        # If the cardinality is incredibly high, the math.pow function can no longer
+        # parse the number to a float because it's too big. At the same time, this
+        # means that the number of decision points of a particular feature is huge,
+        # which is exactly what we are looking for anyway, so we just use the constant
+        # probability of 1.
+        prob_of_selection_by_chance = 1.0
+
+    is_problematic = prob_of_selection_by_chance >= threshold_problematic_chance
+    return not is_problematic
 
 
 def no_high_uniqueness(context: RuleEvaluationContext, *, data_parameter: str, minimum_rows_threshold: int, uniqueness_threshold: float) -> bool:
