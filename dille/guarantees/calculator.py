@@ -5,7 +5,7 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.dastroid.kwargs.enriched_kwargs import (
+from dille.astroid_tools.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,

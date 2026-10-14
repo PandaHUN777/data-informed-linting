@@ -2,8 +2,8 @@
 
 import pandas as pd
 
-from dille.dastroid.kwargs.function_interface import get_function_interface
-from dille.dastroid.kwargs.kwargs import Kwargs, build_kwargs_from_call
+from dille.astroid_tools.kwargs.function_interface import get_function_interface
+from dille.astroid_tools.kwargs.kwargs import Kwargs, build_kwargs_from_call
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.csv_loaders.complete_dataset import CompleteDatasetCalculator
 from dille.guarantees.calculator import GuaranteeCalculationContext

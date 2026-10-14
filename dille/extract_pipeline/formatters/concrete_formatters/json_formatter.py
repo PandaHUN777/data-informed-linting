@@ -4,7 +4,7 @@ from typing import Any, Mapping, Optional, Sequence, Tuple
 
 from astroid import nodes
 
-from dille.dastroid.node_to_string import node_to_string
+from dille.astroid_tools.node_to_string import node_to_string
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter

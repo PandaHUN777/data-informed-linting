@@ -5,7 +5,7 @@ from enum import Enum
 
 import astroid.nodes as nodes
 
-from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.exceptions.safe import safe
 from dille.rules.rule import Rule
 from dille.base.checker_state import CheckerState

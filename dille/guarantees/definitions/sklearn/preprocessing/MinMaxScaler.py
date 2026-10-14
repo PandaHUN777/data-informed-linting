@@ -3,7 +3,7 @@ from numbers import Number
 import astroid.nodes as nodes
 import numpy
 
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self

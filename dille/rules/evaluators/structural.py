@@ -6,10 +6,10 @@ from typing import List, Mapping, Tuple
 from astroid import nodes
 
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
-from dille.dastroid.node_timestamp import get_timestamp_from
-from dille.dastroid.node_to_string import node_to_string
-from dille.dastroid.types import AstroidName
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.astroid_tools.node_timestamp import get_timestamp_from
+from dille.astroid_tools.node_to_string import node_to_string
+from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode

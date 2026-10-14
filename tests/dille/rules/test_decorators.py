@@ -1,7 +1,7 @@
 from astroid import nodes, parse
 from typing import cast
 
-from dille.dastroid.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.rule import Rule

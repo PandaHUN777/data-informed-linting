@@ -1,6 +1,6 @@
 import astroid
 
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 

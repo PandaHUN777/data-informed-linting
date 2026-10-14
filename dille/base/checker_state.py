@@ -4,7 +4,7 @@ if TYPE_CHECKING:
     from dille.tracing.data_tracer import DataTracer
     from dille.tracing.call_tracer import CallTracer
     from dille.tracing.property_resolver import PropertyResolver
-    from dille.dastroid.call_name_resolver import CallNameResolver
+    from dille.astroid_tools.call_name_resolver import CallNameResolver
     from dille.rules.rule_registry import RuleRegistry
     from dille.guarantees.guarantee_registry import GuaranteeRegistry
     from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig

@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 

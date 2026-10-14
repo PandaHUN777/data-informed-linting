@@ -19,7 +19,7 @@ from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
 from dille.util.pylint_id_counter import PylintIDCounter
-from dille.dastroid.call_name_resolver import CallNameResolver
+from dille.astroid_tools.call_name_resolver import CallNameResolver
 from dille.base.checker_state import CheckerState
 
 # TODO: We could actively consider sklearn's pipelines somehow:

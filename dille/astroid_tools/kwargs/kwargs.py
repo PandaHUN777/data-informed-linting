@@ -4,7 +4,7 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.dastroid.kwargs.function_interface import FunctionInterface
+from dille.astroid_tools.kwargs.function_interface import FunctionInterface
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 

@@ -58,14 +58,14 @@ import logging
 
 import astroid.nodes as nodes
 
-from dille.dastroid.node_timestamp import get_root_timestamp
-from dille.dastroid.astroid_command_helper import AstroidCommandHelper
-from dille.dastroid.call_name_resolver import CallNameResolver
-from dille.dastroid.kwargs.enriched_kwargs import (
+from dille.astroid_tools.node_timestamp import get_root_timestamp
+from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.call_name_resolver import CallNameResolver
+from dille.astroid_tools.kwargs.enriched_kwargs import (
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,
 )
-from dille.dastroid.node_to_string import node_to_string
+from dille.astroid_tools.node_to_string import node_to_string
 from dille.extract_pipeline.pipeline_extracter import PipelineNode, BrokenPipelineNode, PipelineCallNode
 from dille.base.checker_state import CheckerState
 

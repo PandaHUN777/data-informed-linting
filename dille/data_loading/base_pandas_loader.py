@@ -2,7 +2,7 @@ from typing import Any, Tuple
 
 from pandas import DataFrame
 
-from dille.dastroid.node_to_string import node_to_string
+from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.guarantees.calculator import GuaranteeCalculationContext

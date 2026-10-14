@@ -5,16 +5,16 @@ from typing import List, Optional, Tuple
 
 import astroid.nodes as nodes
 
-from dille.dastroid.node_timestamp import get_root_timestamp
-from dille.dastroid.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.node_timestamp import get_root_timestamp
+from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.base.checker_state import CheckerState
-from dille.dastroid.kwargs.enriched_kwargs import (
+from dille.astroid_tools.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,
 )
-from dille.dastroid.node_to_string import node_to_string
-from dille.dastroid.types import AstroidName
+from dille.astroid_tools.node_to_string import node_to_string
+from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.base.checker_state import CheckerState
 

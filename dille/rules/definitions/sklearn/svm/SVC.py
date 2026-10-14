@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from astroid import nodes
 
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     no_class_imbalance,

@@ -6,7 +6,7 @@ from typing import Iterable
 import astroid.nodes as nodes
 
 from dille.base.checker_state import CheckerState
-from dille.dastroid.node_timestamp import get_timestamp_from
+from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.safe import safe

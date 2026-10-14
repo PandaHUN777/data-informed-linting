@@ -6,9 +6,9 @@ from typing import Any, Optional, Tuple, overload
 
 import astroid.nodes as nodes
 
-from dille.dastroid.astroid_command_helper import AstroidCommandHelper
-from dille.dastroid.node_timestamp import get_root_timestamp
-from dille.dastroid.types import AstroidName
+from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.node_timestamp import get_root_timestamp
+from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeRequest
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.base.checker_state import CheckerState

@@ -10,7 +10,7 @@ from scipy import stats
 
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.dataframe_rule import dataframe_rule
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.util.stats import aggregate_t_test
 

@@ -5,8 +5,8 @@ from typing import Optional
 
 import astroid.nodes as nodes
 
-from dille.dastroid.astroid_command_helper import AstroidVisitor
-from dille.dastroid.types import AstroidName
+from dille.astroid_tools.astroid_command_helper import AstroidVisitor
+from dille.astroid_tools.types import AstroidName
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions import DilleException
 from dille.exceptions.safe import safe

@@ -4,7 +4,7 @@ import logging
 
 import astroid.nodes as nodes
 
-from dille.dastroid.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.evaluator import RuleEvaluationContext
 
