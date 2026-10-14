@@ -14,7 +14,7 @@ import numpy
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.hyperparameters import hyperparameter_must_be_greater_than, has_expected_parameters, hyperparameter_must_be_between, SetToAnything, hyperparameter_must_be_less_than, is_not_a_constant
 from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation
-from dille.rules.evaluators.structural import no_unequal_data_preprocessing, use_random_train_and_test_data
+from dille.rules.evaluators.structural import no_unequal_data_preprocessing_between_pipelines, use_random_train_and_test_data
 from dille.rules.decorators import rule, multi_rule
 
 logger = logging.getLogger(__name__)
@@ -160,7 +160,7 @@ def invalid_oob_score_without_bootstrap(context: RuleEvaluationContext) -> bool:
     return not oob_score_without_bootstrap
 
 
-@rule(rule_id='RFC-0017', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id='RFC-0017', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter', 'jss-h2'])
 def no_huge_forest(context: RuleEvaluationContext) -> bool:
     """
     The total number of trained subtrees should not be high as more
@@ -179,7 +179,7 @@ PREDICTOR_PARAMETER = 'X'
 LABEL_PARAMETER = 'y'
 
 
-@rule(rule_id='RFC-0101', api_endpoint=FIT_ENDPOINT, tags=['data'])
+@rule(rule_id='RFC-0101', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d6a'])
 def no_high_cardinality(context: RuleEvaluationContext) -> bool:
     """
     If the number of unique elements in the predictor variables is
@@ -194,7 +194,12 @@ def no_high_cardinality(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id='RFC-0102', api_endpoint=FIT_ENDPOINT, tags=['data'])
+@rule(rule_id='RFC-0109', api_endpoint=FIT_ENDPOINT, tags=['data', 'not implemented', 'jss-d6b'])
+def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
+    raise NotImplementedError('no_unequal_feature_cardinalities')
+
+
+@rule(rule_id='RFC-0102', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d1'])
 def no_class_imbalance_on_fit(context: RuleEvaluationContext) -> bool:
     """
     'The predicted variable must have balanced classes as
@@ -277,7 +282,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
     return max_features
 
 
-@rule(rule_id='RFC-0104', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter'])
+@rule(rule_id='RFC-0104', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-h1'])
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     """
     'You should reduce the max_samples hyperparameter.
@@ -316,7 +321,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     return reasonably_small
 
 
-@rule(rule_id='RFC-0105', api_endpoint=FIT_ENDPOINT, tags=['data'])
+@rule(rule_id='RFC-0105', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d5'])
 def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     """
     'Random forests have been shown to be biased towards features
@@ -336,7 +341,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     return has_no_missing_data
 
 
-@rule(rule_id='RFC-0106', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter'])
+@rule(rule_id='RFC-0106', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-d3'])
 def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     """
     The subtrees used in random forest models grow very large when you
@@ -368,7 +373,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     return is_managed
 
 
-@rule(rule_id='RFC-0107', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter'])
+@rule(rule_id='RFC-0107', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-d4'])
 def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     """
     Datasets with a high number of features generally benefit from an increased
@@ -393,7 +398,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     return high_enough
 
 
-@rule(rule_id='RFC-0108', api_endpoint=FIT_ENDPOINT, tags=['data'])
+@rule(rule_id='RFC-0108', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d2'])
 def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     """
     The importance metric is known to be unreliable when features are correlated with
@@ -416,12 +421,11 @@ def use_cross_vaidation(context: RuleEvaluationContext) -> bool:
     raise NotImplementedError('use_cross_vaidation')
 
 
-
 @multi_rule(
-    rule_id='RFC-0202', tags=['structural'], api=CONSTR_ENDPOINT,
+    rule_id='RFC-0202', tags=['structural', 'jss-s5'], api=CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
 )
-def non_leaky_preprocessing(context: RuleEvaluationContext) -> bool:
+def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
     """
     The train and test pipelines should be implemented identically.
     Every preprocessing step should be fitted using the training data,
@@ -429,7 +433,7 @@ def non_leaky_preprocessing(context: RuleEvaluationContext) -> bool:
     (see demircioglu_measuring_2021, maleki_generalizability_2023,
     kapoor_leakage_2023).
     """
-    is_equal = no_unequal_data_preprocessing(context)
+    is_equal = no_unequal_data_preprocessing_between_pipelines(context)
     return is_equal
 
 
@@ -452,3 +456,35 @@ def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
         test_data_parameter=PREDICTOR_PARAMETER
     )
     return is_random
+
+
+@multi_rule(
+    rule_id='RFC-0204', tags=['structural', 'not implemented', 'jss-s2'], api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+)
+def no_overlapping_train_and_test_data(context: RuleEvaluationContext) -> bool:
+    raise NotImplementedError('no_overlapping_train_and_test_data')
+
+
+@multi_rule(
+    rule_id='RFC-0205', tags=['structural', 'not implemented', 'jss-s3'], api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+)
+def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext) -> bool:
+    raise NotImplementedError('no_overlapping_train_and_test_data')
+
+
+@multi_rule(
+    rule_id='RFC-0206', tags=['structural', 'not implemented', 'jss-s4'], api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+)
+def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
+    raise NotImplementedError('no_invalid_evaluation_metrics')
+
+
+@multi_rule(
+    rule_id='RFC-0207', tags=['structural', 'not implemented', 'jss-s6'], api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+)
+def no_missing_validation(context: RuleEvaluationContext) -> bool:
+    raise NotImplementedError('no_missing_validation')

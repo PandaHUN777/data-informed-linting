@@ -235,7 +235,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         return True
 
 
-def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
+def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext) -> bool:
     evaluator = PipelineConsistencyEvaluator(context)
     result = evaluator.evaluate()
     return result
