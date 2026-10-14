@@ -81,8 +81,8 @@ push = true
   '\[!\[GitHub release\](https://img.shields.io/badge/Release-{version}-8A2BE2)\](https://github.com/wmeijer221/data-informed-linting/releases/tag/{version})',
 ]
 "dille/__init__.py" = ['__version__ = "{version}"']
-"Makefile" = ['pip install ./dist/dille-{version}.tar.gz']
-".github/workflows/ci.yml" = ['pip install ./dist/dille-{version}.tar.gz']
+"Makefile" = ['./dist/dille-{version}.tar.gz']
+".github/workflows/ci.yml" = ['./dist/dille-{version}.tar.gz']
 "scripts/project_complexity/update_complexity_metrics.py" = [
   'dille_version = "{version}"',
 ]
