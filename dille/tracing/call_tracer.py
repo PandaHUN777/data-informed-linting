@@ -10,7 +10,6 @@ from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enr
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.util.dicts.safe_dict import SafeDict
 from dille.base.checker_state import CheckerState
@@ -50,7 +49,8 @@ class CallTracer(AstroidCommandHelper[None]):
                 real_targets = [target]
 
             for targ in real_targets:
-                assert isinstance(targ, NameType), type(targ)
+                if not isinstance(targ, NameType):
+                    raise TypeError(f"Expected NameType for targ, received {type(targ)}")
                 key = _resolve_named_object(targ)
                 self._call_trace[key].append(call_node)
 
@@ -64,7 +64,8 @@ class CallTracer(AstroidCommandHelper[None]):
         else:
             real_targets = [target]
         for targ in real_targets:
-            assert isinstance(targ, NameType), type(targ)
+            if not isinstance(targ, NameType):
+                raise TypeError(f"Expected NameType for targ, received {type(targ)}")
             key = _resolve_named_object(targ)
             self._call_trace[key].append(call_node)
 
@@ -81,16 +82,21 @@ class CallTracer(AstroidCommandHelper[None]):
 
         # We resolve the name to its last assignment,
         # and test if that's the constructor.
-        assert isinstance(node.func, nodes.Name | nodes.Attribute), type(node.func)
+        if not isinstance(node.func, nodes.Name | nodes.Attribute):
+            raise TypeError(f"Expected nodes.Name | nodes.Attribute for node.func, received {type(node.func)}")
         current = node.func
         while isinstance(current, nodes.Attribute):
             current = current.expr
         if not isinstance(current, nodes.Name):
-            raise DilleNotImplementedError(f"Identifying constructor with type {type(current)}.")
+            raise NotImplementedError(f"Identifying constructor with type {type(current)}.")
         trace = self._state.data_tracer.get_trace(current)
-        assert isinstance(trace, DataTrace), type(trace)
+        if not isinstance(trace, DataTrace):
+            raise TypeError(f"Expected DataTrace for trace, received {type(trace)}")
         constr_call = self._state.data_tracer.resolve_to_assigned_value_node(current)
-        assert isinstance(constr_call, nodes.Call), type(constr_call)
+        if constr_call is None:
+            raise TypeError("constr_call cannot be None.")
+        if not isinstance(constr_call, nodes.Call):
+            raise TypeError(f"Expected nodes.Call for constr_call, received {type(constr_call)}")
         is_constructor = _is_constructor(constr_call, constructor_name)
         if is_constructor is None or not is_constructor:
             raise NoSuchCallException(f"Constructor for {node_to_string(node)}, where {constructor_name=}.")
@@ -118,7 +124,8 @@ class CallTracer(AstroidCommandHelper[None]):
         constructor = self.get_constructor_of(call_node)
         if constructor is None:
             return None
-        assert isinstance(constructor, nodes.Call), type(constructor)
+        if not isinstance(constructor, nodes.Call):
+            raise TypeError(f"Expected nodes.Call for constructor, received {type(constructor)}")
         kwargs = build_enriched_kwargs_from_call(node=constructor, state=self._state)
         return kwargs
 
@@ -152,7 +159,8 @@ class CallTracer(AstroidCommandHelper[None]):
             if func_name in full_method_names:
                 last_constr = ele
             else:
-                assert isinstance(func_name, str), type(func_name)
+                if not isinstance(func_name, str):
+                    raise TypeError(f"Expected str for func_name, received {type(func_name)}")
                 partial_match = any(func_name.endswith(partial_name) for partial_name in partial_method_names)
                 if partial_match:
                     last_constr = ele
@@ -160,7 +168,7 @@ class CallTracer(AstroidCommandHelper[None]):
         if last_constr is None:
             raise NoSuchCallException(call_node, method_name)
         if not isinstance(last_constr, nodes.Call):
-            raise ValueError("last_constr must be astroid.nodes.Call")
+            raise TypeError("last_constr must be astroid.nodes.Call")
         return last_constr
 
     def get_last_call_kwargs_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[EnrichedKwargs]:
@@ -208,12 +216,14 @@ def _get_name_from_call(call_node: nodes.Call) -> list[str]:
     """Helper method to get the root of a call."""
     obj_name = list()
     # NOTE: We can make this assumption because of how we preprocess the code.
-    assert isinstance(call_node.func, nodes.Name | nodes.Attribute), type(call_node.func)
+    if not isinstance(call_node.func, nodes.Name | nodes.Attribute):
+        raise TypeError(f"Expected nodes.Name | nodes.Attribute for call_node.func, received {type(call_node.func)}")
     current = call_node.func
     while isinstance(current, nodes.Attribute):
         obj_name.append(current.attrname)
         current = current.expr
-    assert isinstance(current, nodes.Name), type(current)
+    if not isinstance(current, nodes.Name):
+        raise TypeError(f"Expected nodes.Name for current, received {type(current)}")
     obj_name.append(current.name)
     obj_name.reverse()
     return obj_name
@@ -223,20 +233,22 @@ def _get_named_object(node: NameType) -> Generator[str, None, None]:
     """Helper method to get the full named object."""
     if isinstance(node, nodes.Subscript):
         if not isinstance(node.slice, nodes.Const):
-            raise DilleNotImplementedError("Cannot build name with slice", node.slice)
-        assert isinstance(node.value, NameType), type(node.value)
+            raise NotImplementedError("Cannot build name with slice", node.slice)
+        if not isinstance(node.value, NameType):
+            raise TypeError(f"Expected NameType for node.value, received {type(node.value)}")
         keys = _resolve_named_object(node.value)
         yield from keys
         yield format_as_subscript(node.slice.value)
     elif isinstance(node, nodes.Attribute | nodes.AssignAttr):
-        assert isinstance(node.expr, NameType), type(node.expr)
+        if not isinstance(node.expr, NameType):
+            raise TypeError(f"Expected NameType for node.expr, received {type(node.expr)}")
         keys = _resolve_named_object(node.expr)
         yield from keys
         yield node.attrname
     elif isinstance(node, nodes.Name | nodes.AssignName):
         yield node.name
     else:
-        raise DilleNotImplementedError("Cannot build name with type", node)
+        raise NotImplementedError("Cannot build name with type", node)
 
 
 def _resolve_named_object(node: NameType) -> Tuple[str, ...]:

@@ -119,7 +119,7 @@ def standard_scaler_transform_std_scaled_l2(context: GuaranteeCalculationContext
     fit_data = get_target_from_previous_or_self(context, target="X", previous_target="X", from_previous=PREVIOUS_FIT)
     transform_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
-        raise ValueError("StandardScaler inputs must resolve to AST nodes")
+        raise TypeError("StandardScaler inputs must resolve to AST nodes")
     fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
     transform_std = context.state.property_resolver.get_property(
         node=transform_data, property="std", column_name=context.target_column
@@ -137,7 +137,7 @@ def standard_scaler_transform_std(context: GuaranteeCalculationContext) -> float
     fit_data = get_target_from_previous_or_self(context, target="X", previous_target="X", from_previous=PREVIOUS_FIT)
     transform_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
-        raise ValueError("StandardScaler inputs must resolve to AST nodes")
+        raise TypeError("StandardScaler inputs must resolve to AST nodes")
     transform_std = context.state.property_resolver.get_property(
         node=transform_data, property="std", column_name=context.target_column
     )
@@ -234,7 +234,7 @@ def standard_scaler_fit_transform_mean_centered_l2(context: GuaranteeCalculation
 def standard_scaler_fit_transform_std_scaled_l2(context: GuaranteeCalculationContext) -> float:
     fit_data = context.kwargs.get("X")
     if not isinstance(fit_data, nodes.NodeNG):
-        raise ValueError("StandardScaler input must resolve to an AST node")
+        raise TypeError("StandardScaler input must resolve to an AST node")
     fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
     transform_std = context.state.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
     return fit_l2 / transform_std
@@ -329,5 +329,5 @@ def _fit_and_transform_data(
     )
     transformed = context.kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
-        raise ValueError("StandardScaler inputs must resolve to AST nodes")
+        raise TypeError("StandardScaler inputs must resolve to AST nodes")
     return fit_data, transformed

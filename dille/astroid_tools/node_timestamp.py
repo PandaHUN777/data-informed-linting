@@ -6,7 +6,7 @@ def get_timestamp_from(node: nodes.NodeNG) -> int:
     # This is no longer a real risk, though, as we preprocess the scripts.
     timestamp = node.lineno
     if timestamp is None:
-        raise ValueError("Timestamp cannot be None")
+        raise TypeError("Timestamp cannot be None")
     return timestamp
 
 

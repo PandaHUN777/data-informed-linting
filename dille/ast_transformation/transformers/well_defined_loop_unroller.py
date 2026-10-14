@@ -82,7 +82,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
         return node
 
     def __unroll_for_loop(self, node: nodes.For) -> nodes.For:
-        assert isinstance(node.target, (nodes.AssignName, nodes.Tuple))
+        if not isinstance(node.target, (nodes.AssignName, nodes.Tuple)):
+            raise TypeError(f"Expected (nodes.AssignName, nodes.Tuple) for node.target, received {type(node.target)}")
 
         node_with_body, statement_root = get_body_and_root_statement(node)
         value_iterator = self.__get_iterable_from_iterable_reference(node.iter)
@@ -104,7 +105,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
         return node
 
     def __remove_loop_breaks(self, node: _LoopBreakStatement) -> nodes.Pass:
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None.")
         # These statements break syntax when they're outside a loop.
         stub = build_pass(parent=node.parent)
         return stub
@@ -141,7 +143,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
         # Itered iterates over keys for  dicts, and the respective
         # elements for lists and tuples.
         for ele in well_defined_iterable.itered():
-            assert isinstance(ele, nodes.NodeNG)
+            if not isinstance(ele, nodes.NodeNG):
+                raise TypeError(f"Expected nodes.NodeNG for ele, received {type(ele)}")
             ele_copy = safe_deepcopy(ele)
             ele_copy.parent = nodes.SYNTHETIC_ROOT
             yield ele_copy
@@ -156,7 +159,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             stop_value = stop_value_node.value
         if stop_value is None:
             stop_value = 0
-        assert isinstance(stop_value, int)
+        if not isinstance(stop_value, int):
+            raise TypeError(f"Expected int for stop_value, received {type(stop_value)}")
         # creates the range.
         for idx in range(stop_value):
             new_const = build_const(parent=nodes.SYNTHETIC_ROOT, value=idx)
@@ -172,7 +176,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             start_value = self.__known_constants.get(start_value_node.name, None)
         if start_value is None:
             start_value = 0
-        assert isinstance(start_value, int)
+        if not isinstance(start_value, int):
+            raise TypeError(f"Expected int for start_value, received {type(start_value)}")
         # Figures out the series
         iterable_node = find_call_argument(call, keyword="iterable", position=0)
         iterable_ = self.__get_iterable_from_iterable_reference(iterable_node)
@@ -193,7 +198,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             strict_value = strict_node.value
         if strict_value is None:
             strict_value = False
-        assert isinstance(strict_value, bool)
+        if not isinstance(strict_value, bool):
+            raise TypeError(f"Expected bool for strict_value, received {type(strict_value)}")
         iterable_references = [self.__get_iterable_from_iterable_reference(arg) for arg in call.args]
         for elements in zip(*iterable_references, strict=strict_value):
             new_tuple = build_tuple(parent=nodes.SYNTHETIC_ROOT)
@@ -203,11 +209,16 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             yield new_tuple
 
     def __build_dict_method_elements(self, call: nodes.Call) -> Iterable[nodes.Tuple]:
-        assert isinstance(call.func, nodes.Attribute) and isinstance(call.func.expr, nodes.Name)
+        if not isinstance(call.func, nodes.Attribute) or not isinstance(call.func.expr, nodes.Name):
+            raise TypeError(
+                "Expected call.func to be an Attribute with a Name expression, "
+                f"received {type(call.func)} and {type(call.func.expr)}."
+            )
         dict_keys = self.__get_iterable_from_iterable_reference(call.func.expr)
         my_dict = self.__well_defined_iterables[call.func.expr.name]
         for key in dict_keys:
-            assert isinstance(key, nodes.Const)
+            if not isinstance(key, nodes.Const):
+                raise TypeError(f"Expected nodes.Const for key, received {type(key)}")
             new_tuple = build_tuple(parent=nodes.SYNTHETIC_ROOT)
             value = my_dict.getitem(index=key)
             value_copy = safe_deepcopy(value)
@@ -241,7 +252,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             inner_iterators = zip(*inner_iterators)
             all_assignments = list()
             for inner_values, inner_target in zip(inner_iterators, target.elts):
-                assert isinstance(inner_target, (nodes.AssignName, nodes.Tuple))
+                if not isinstance(inner_target, (nodes.AssignName, nodes.Tuple)):
+                    raise TypeError(f"Expected (nodes.AssignName, nodes.Tuple) for inner_target, received {type(inner_target)}")
                 sub_assignments = self.__build_assignments(inner_values, inner_target, parent)
                 all_assignments.append(sub_assignments)
             # Restructures the output, such that the first values of
@@ -256,7 +268,8 @@ class WellDefinedLoopUnroller(BodyInjectionTransformer, AstroidTransformer):
             elif len(target.elts) == 1:
                 # Also single/many to one assignment.
                 assign_target = target.elts[0]
-                assert isinstance(assign_target, nodes.NodeNG)
+                if not isinstance(assign_target, nodes.NodeNG):
+                    raise TypeError(f"Expected nodes.NodeNG for assign_target, received {type(assign_target)}")
             else:
                 # Single to many assignment
                 assign_target = target
@@ -282,8 +295,10 @@ def find_call_argument(
     call: nodes.Call, *, keyword: Optional[str] = None, position: Optional[int] = None
 ) -> Optional[nodes.NodeNG]:
     """Helper method to deal with calls."""
-    assert keyword is not None or position is not None
-    assert call.args is not None
+    if keyword is None and position is None:
+        raise ValueError("Either keyword or position must be provided.")
+    if call.args is None:
+        raise TypeError("call.args cannot be None.")
     value_node: Optional[nodes.NodeNG] = None
     if keyword is not None:
         for kw in call.keywords:

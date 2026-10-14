@@ -36,7 +36,8 @@ def trace_new_nodes(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
         passed_nodes = [arg for arg in args if isinstance(arg, ast.AST)]
-        assert len(passed_nodes) > 0
+        if len(passed_nodes) == 0:
+            raise ValueError("passed arguments must have at least one AST object")
         node = passed_nodes[0]
         func_class = get_func_class(func)
         root = node.__getattribute__(ROOT_KEY) if hasattr(node, ROOT_KEY) else to_root_details(node, func_class)
@@ -57,7 +58,8 @@ def non_recursive_trace_new_nodes(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
         passed_nodes = [arg for arg in args if isinstance(arg, ast.AST)]
-        assert len(passed_nodes) > 0
+        if len(passed_nodes) == 0:
+            raise ValueError("passed arguments must have at least one AST object")
         node = passed_nodes[0]
         func_class = get_func_class(func)
         root = to_root_details(node, func_class)

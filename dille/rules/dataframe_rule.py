@@ -14,7 +14,7 @@ def dataframe_rule(*decorator_args, **decorator_kwargs):
     have multiple columns, all of which need to satisfy some shared constraint.
     """
     if len(decorator_args) == 1:
-        raise ValueError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {decorator_args[0]}.")
+        raise RuntimeError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {decorator_args[0]}.")
 
     def decorator(rule_method: Callable[Concatenate[nodes.NodeNG, str, P], bool | Tuple[bool, Tuple[Any, ...]]]):
         @functools.wraps(rule_method)
@@ -39,7 +39,7 @@ def _evaluate_rule_for_dataframe(
     """
     context = rule_kwargs.get("context", None)
     if not isinstance(context, RuleEvaluationContext):
-        raise ValueError("context must be of type RuleEvaluationContext, not", type(context))
+        raise TypeError("context must be of type RuleEvaluationContext, not", type(context))
 
     # Collects all input variables to which the rule applies.
     if isinstance(data_parameter, str):

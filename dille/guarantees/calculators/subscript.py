@@ -3,7 +3,6 @@ from typing import Generator, Tuple
 import astroid.nodes as nodes
 
 from dille.astroid_tools.types import AstroidName
-from dille.exceptions import DilleNotImplementedError
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
@@ -32,7 +31,7 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
             columns = context.state.property_resolver.get_properties(node=slice_node, properties="columns")
             yield from columns
     else:
-        raise DilleNotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
+        raise NotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
 
 
 def column_count_after_subscript(context: GuaranteeCalculationContext) -> int:

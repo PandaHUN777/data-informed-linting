@@ -241,7 +241,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     max_features = hyperparams.get_const("max_features")
     input_data = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(input_data, nodes.NodeNG):
-        raise ValueError("input_data must be astroid.nodes.NodeNG")
+        raise TypeError("input_data must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=input_data, property="column_count")
     max_features = __map_max_features_to_number(max_features, column_count)
     if max_features <= minimum_number_of_features:
@@ -272,7 +272,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
         f = MAPPING2[type(max_features)]
         max_features = f(max_features)
     else:
-        raise ValueError('Recieved unexpected max_features', max_features)
+        raise TypeError('Received unexpected max_features', max_features)
     max_features = int(numpy.ceil(max_features))
     return max_features
 
@@ -306,10 +306,10 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     elif isinstance(max_samples, int):
         labels = context.kwargs.get(LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
-            raise ValueError("labels must be astroid.nodes.NodeNG")
+            raise TypeError("labels must be astroid.nodes.NodeNG")
         row_count = context.state.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
         if not isinstance(row_count, float | int):
-            raise ValueError("row_count must be a float or integer.")
+            raise TypeError("row_count must be a float or integer.")
         row_count = int(row_count)
         max_samples = max_samples / row_count
     reasonably_small = max_samples < max_fraction_of_rows
@@ -358,7 +358,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
 
     labels = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG, not", type(labels))
+        raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
     row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
     minimum_row_count = 100_000
     if row_count < minimum_row_count:
@@ -381,7 +381,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
 
     labels = context.kwargs.get(PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
+        raise TypeError("labels must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True

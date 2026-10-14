@@ -9,7 +9,6 @@ from astroid.const import Context
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.tracing.data_trace import DataTrace
 
 logger = logging.getLogger(__name__)
@@ -44,7 +43,8 @@ class DataTracer:
     def get_singular_key(self, node: nodes.NodeNG) -> DataTraceKey:
         trace_key = self.get_key(node)
         if isinstance(trace_key, list):
-            assert len(trace_key) == 1, len(trace_key)
+            if len(trace_key) != 1:
+                raise ValueError(f"Expected exactly one trace key, received {len(trace_key)}.")
             return trace_key[0]
         else:
             return trace_key
@@ -55,22 +55,39 @@ class DataTracer:
         return trace_keys
 
     def add_trace(self, node: nodes.NodeNG) -> DataTraceKey | list[DataTraceKey]:
-        # We assert this because the node needs to be assignable (we require it
-        # to be on the left-hand side of an assignment; i.e., `x = ...`).
-        assert isinstance(node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript | nodes.Tuple | nodes.List), type(node)
-        assert not isinstance(node, nodes.Tuple) or node.ctx == Context.Store, node.ctx
-        assert not isinstance(node, nodes.Subscript) or node.ctx == Context.Store, node.ctx
-        assert not isinstance(node, nodes.List) or node.ctx == Context.Store, node.ctx
+        # The node must be assignable (on the left-hand side of an assignment,
+        # such as `x = ...`).
+        if not isinstance(node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript | nodes.Tuple | nodes.List):
+            raise TypeError(
+                "Expected an assignment target, received "
+                f"{type(node)}."
+            )
+        if isinstance(node, nodes.Tuple) and node.ctx != Context.Store:
+            raise ValueError(f"Expected assignment context, received {node.ctx}.")
+        if isinstance(node, nodes.Subscript) and node.ctx != Context.Store:
+            raise ValueError(f"Expected assignment context, received {node.ctx}.")
+        if isinstance(node, nodes.List) and node.ctx != Context.Store:
+            raise ValueError(f"Expected assignment context, received {node.ctx}.")
 
         trace_keys = self._get_key(node)
         if isinstance(trace_keys, list):
             for ele in trace_keys:
-                assert isinstance(ele.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript), type(ele.node)
-                assert not isinstance(ele.node, nodes.Subscript) or ele.node.ctx == Context.Store, ele.node.ctx
+                if not isinstance(ele.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
+                    raise TypeError(
+                        "Expected an assignment target for ele.node, received "
+                        f"{type(ele.node)}."
+                    )
+                if isinstance(ele.node, nodes.Subscript) and ele.node.ctx != Context.Store:
+                    raise ValueError(f"Expected assignment context, received {ele.node.ctx}.")
                 self._add_trace_with_key(ele, ele.node)
         else:
-            assert isinstance(trace_keys.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript), type(trace_keys.node)
-            assert not isinstance(trace_keys.node, nodes.Subscript) or trace_keys.node.ctx == Context.Store, trace_keys.node.ctx
+            if not isinstance(trace_keys.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
+                raise TypeError(
+                    "Expected an assignment target for trace_keys.node, received "
+                    f"{type(trace_keys.node)}."
+                )
+            if isinstance(trace_keys.node, nodes.Subscript) and trace_keys.node.ctx != Context.Store:
+                raise ValueError(f"Expected assignment context, received {trace_keys.node.ctx}.")
             self._add_trace_with_key(trace_keys, trace_keys.node)
         trace_keys = self._parse_key_to_public_interface(trace_keys)
         return trace_keys
@@ -96,8 +113,13 @@ class DataTracer:
         # which the slice is not explicitly assigned in the code.
 
         # We need to verify whether the assigned name is on the left-hand side of the assignment.
-        assert isinstance(other_node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript), type(other_node)
-        assert not isinstance(other_node, nodes.Subscript) or other_node.ctx == Context.Store, other_node.ctx
+        if not isinstance(other_node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
+            raise TypeError(
+                "Expected an assignment target for other_node, received "
+                f"{type(other_node)}."
+            )
+        if isinstance(other_node, nodes.Subscript) and other_node.ctx != Context.Store:
+            raise ValueError(f"Expected assignment context, received {other_node.ctx}.")
 
         trace_key = self._get_key(key_node)
         if isinstance(trace_key, list):
@@ -129,7 +151,8 @@ class DataTracer:
         if isinstance(trace, DataTrace):
             return trace
         else:
-            assert len(trace) == 1, len(trace)
+            if len(trace) != 1:
+                raise ValueError(f"Expected exactly one trace, received {len(trace)}.")
             trace = trace[0]
             return trace
 
@@ -158,12 +181,17 @@ class DataTracer:
         """
 
         def __find_name_in_assigned_targets(assigned_node: nodes.NodeNG) -> nodes.AssignName:
-            assert isinstance(assigned_node, nodes.AssignName | nodes.Tuple), type(assigned_node)
+            if not isinstance(assigned_node, nodes.AssignName | nodes.Tuple):
+                raise TypeError(
+                    "Expected nodes.AssignName or nodes.Tuple for assigned_node, "
+                    f"received {type(assigned_node)}."
+                )
             if isinstance(assigned_node, nodes.AssignName) and name_node.name == assigned_node.name:
                 return assigned_node
             elif isinstance(assigned_node, nodes.Tuple):
                 for ele in assigned_node.elts:
-                    assert isinstance(ele, nodes.AssignName), type(ele)
+                    if not isinstance(ele, nodes.AssignName):
+                        raise TypeError(f"Expected nodes.AssignName for ele, received {type(ele)}")
                     if name_node.name == ele.name:
                         return ele
             raise DilleException(f"Could not find assigned target name {name_node}")
@@ -194,7 +222,8 @@ class DataTracer:
         self._data[key.key].add_timestamp(node)
 
     def get_trace_with_key(self, key: DataTraceKey) -> DataTrace:
-        assert self.trace_exists(key), key
+        if not self.trace_exists(key):
+            raise KeyError(key)
         trace = self._data[key]
         return trace
 
@@ -211,18 +240,23 @@ class DataTracer:
         else:
             # We resolve the name.
             trace = self.get_trace(name_node)
-            assert isinstance(trace, DataTrace), type(trace)
+            if not isinstance(trace, DataTrace):
+                raise TypeError(f"Expected DataTrace for trace, received {type(trace)}")
             source_node = trace.get_properties_at(name_node)
-            assert isinstance(source_node, nodes.NodeNG), type(source_node)
+            if source_node is None:
+                raise ValueError("source_node cannot be None.")
+            if not isinstance(source_node, nodes.NodeNG):
+                raise TypeError(f"Expected nodes.NodeNG for source_node, received {type(source_node)}")
         if isinstance(source_node.parent, nodes.Tuple):
             source_node = source_node.parent
         if not isinstance(source_node.parent, nodes.Assign | nodes.AnnAssign):
-            raise DilleNotImplementedError(f"Expected [`Assign`, `AnnAssign`], not {type(source_node.parent)}")
+            raise NotImplementedError(f"Expected [`Assign`, `AnnAssign`], not {type(source_node.parent)}")
         return source_node.parent
 
     def _add_properties_at(self, node: nodes.NodeNG):
         trace = self.get_trace(node)
-        assert isinstance(trace, DataTrace), type(trace)
+        if not isinstance(trace, DataTrace):
+            raise TypeError(f"Expected DataTrace for trace, received {type(trace)}")
         trace.add_timestamp(node)
 
 
@@ -274,13 +308,17 @@ class _DataTracerKeyResolver(AstroidCommandHelper[_DataTraceKey | list[_DataTrac
             return trace_key
         elif isinstance(slice_node, nodes.Name):
             slice_node_value = self._data_tracer.resolve_to_assigned_value_node(slice_node)
-            assert not isinstance(slice_node_value, AstroidName | None), type(slice_node_value)
+            if slice_node_value is None:
+                raise ValueError("slice_node_value cannot be None.")
+            if isinstance(slice_node_value, AstroidName):
+                raise TypeError(f"Expected a resolved value for slice_node_value, received {type(slice_node_value)}")
             trace_key = self.__get_key_from_slice_element(root_key, parent_node, slice_node_value)
             return trace_key
         elif isinstance(slice_node, nodes.List):
             all_keys = list()
             for ele in slice_node.elts:
-                assert isinstance(ele, nodes.NodeNG), type(ele)
+                if not isinstance(ele, nodes.NodeNG):
+                    raise TypeError(f"Expected nodes.NodeNG for ele, received {type(ele)}")
                 trace_key = self.__get_key_from_slice_element(root_key, parent_node, ele)
                 if isinstance(trace_key, list):
                     all_keys.extend(trace_key)
@@ -288,12 +326,13 @@ class _DataTracerKeyResolver(AstroidCommandHelper[_DataTraceKey | list[_DataTrac
                     all_keys.append(trace_key)
             return all_keys
         else:
-            raise DilleNotImplementedError(f"`__get_key_from_slice_element` with {type(slice_node)=}.")
+            raise NotImplementedError(f"`__get_key_from_slice_element` with {type(slice_node)=}.")
 
     def _build_key_from_tuple(self, node: nodes.Tuple | nodes.List) -> list[_DataTraceKey]:
         all_keys = list()
         for ele in node.elts:
-            assert isinstance(ele, nodes.NodeNG), type(ele)
+            if not isinstance(ele, nodes.NodeNG):
+                raise TypeError(f"Expected nodes.NodeNG for ele, received {type(ele)}")
             ele_key = self.build_key_from(ele)
             all_keys.append(ele_key)
         return all_keys

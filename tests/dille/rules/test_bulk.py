@@ -6,7 +6,6 @@ import astroid.nodes as nodes
 import pytest
 import regex as re
 
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.util.json_directory_reader import DirectoryReader
 from tests.resources.resource_management import load_data_based_script
 from tests.util.capture_log_handler import CaptureLogHandler
@@ -91,7 +90,7 @@ class TestBulk:
         This test case runs all of the used script-data set combinations, allowing you to
         run higher-order tests on their outputs (identifying errors and the like).
         """
-        not_implemented_pattern = re.compile(rf".*{str(DilleNotImplementedError.__qualname__)}.*")
+        not_implemented_pattern = re.compile(rf".*{str(NotImplementedError.__qualname__)}.*")
         print(not_implemented_pattern)
 
         has_error = False

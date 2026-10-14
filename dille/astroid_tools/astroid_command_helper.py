@@ -25,7 +25,8 @@ class AstroidCommandHelper[TReturn](CommandHelper[nodes.NodeNG, TReturn]):
         return res
 
     def _astroid_node_to_suffix(self, node: nodes.NodeNG):
-        assert isinstance(node, nodes.NodeNG), type(node)
+        if not isinstance(node, nodes.NodeNG):
+            raise TypeError(f"Expected nodes.NodeNG for node, received {type(node)}")
         clz = node.__class__.__name__.lower()
         return clz
 

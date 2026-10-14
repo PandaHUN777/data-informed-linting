@@ -43,10 +43,12 @@ class ImportExpander(ChildInjectionTransformer, AstroidTransformer):
                 fullname = f"{node.modname}.{name}"
                 key = asname if asname is not None else name
                 new_aliases[key] = fullname
-                assert node.modname is not None
+                if node.modname is None:
+                    raise TypeError("node.modname cannot be None")
                 modnames.add(node.modname)
             new_names = list((alias, None) for alias in modnames)
-            assert node.parent is not None
+            if node.parent is None:
+                raise TypeError("node.parent cannot be None")
             updated_import = build_import(node.parent, new_names)  # type: ignore
 
         # We split it up, as we used the individual components
@@ -67,7 +69,8 @@ class ImportExpander(ChildInjectionTransformer, AstroidTransformer):
 
         # Builds new attributes + name
         fullname = self.__alias_to_fullname_mapping[node.name]
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None")
         current = node.parent
         new_parts = list()
         for part in fullname[:-1]:
@@ -78,7 +81,8 @@ class ImportExpander(ChildInjectionTransformer, AstroidTransformer):
 
         # Fixes expressions
         for attr, expr in pairwise(new_parts):
-            assert isinstance(attr, nodes.Attribute)
+            if not isinstance(attr, nodes.Attribute):
+                raise TypeError("Expected nodes.Attribute, not", type(attr))
             attr.postinit(expr=expr)
             expr.parent = attr
 

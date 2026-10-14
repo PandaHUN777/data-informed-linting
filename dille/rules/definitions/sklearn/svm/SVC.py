@@ -64,7 +64,7 @@ def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) ->
         return True
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError("X must be an astroid node")
+        raise TypeError("X must be an astroid node")
     shape = context.state.property_resolver.get_properties(node=source, properties="shape")
     return len(shape) == 2 and shape[0] == shape[1]
 
@@ -92,12 +92,12 @@ def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
     """The SVC cache should cover the approximate kernel matrix size."""
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
-        raise RuntimeError("Could not resolve SVC constructor")
+        raise TypeError("Could not resolve SVC constructor")
     if not has_expected_parameters(constructor, context, {"kernel": ["rbf", "poly", "sigmoid"]}):
         return True
     source = context.kwargs.get("X")
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError("X must be an astroid node")
+        raise TypeError("X must be an astroid node")
     columns = context.state.property_resolver.get_properties(node=source, properties="columns")
     feature_count = len(columns)
     approx_memory_mb = (feature_count**2 * 8) / (1024**2)

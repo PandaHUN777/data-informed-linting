@@ -18,6 +18,23 @@ from dille.extract_pipeline.pipeline_exporter import export_pipeline
 logger = logging.getLogger(__name__)
 
 
+def _raise_as_dille_exception(func):
+    """
+    Simple decorator that wraps raised exceptions
+    as a DilleException instead, making failures
+    from this library detectable by type.
+    """
+
+    def wrapper(*args, **kwargs):
+        try:
+            func(*args, **kwargs)
+        except Exception as ex:
+            func_name = func.__name__
+            raise DilleException(f'Call to `{func_name}` raised an exception.') from ex
+    return wrapper
+
+
+@_raise_as_dille_exception
 def analyze(
     paths: List[str],
     dille_only: bool = False,
@@ -34,6 +51,7 @@ def analyze(
     return reporter.messages
 
 
+@_raise_as_dille_exception
 def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: bool = False):
     """
     Run the dille linter on the specified files or directories.
@@ -103,14 +121,13 @@ def _do_analysis(linter, paths):
             py_path = Path(path)
             with open(py_path, "r", encoding="utf-8") as py_file:
                 py_code = py_file.read()
-            try:
-                transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
-            except Exception as ex:
-                raise DilleException("Failed preprocessing") from ex
-            assert isinstance(transformed_pycode, str)
+            transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
+            if transformed_pycode is None:
+                raise ValueError("Preprocessing returned no source code.")
+            if not isinstance(transformed_pycode, str):
+                raise TypeError(f"Expected str, received {type(transformed_pycode)}")
             output_py_path = temp_dir.joinpath(py_path.name)
             with open(output_py_path, "w+", encoding="utf-8") as output_py_file:
                 output_py_file.write(transformed_pycode)
             transformed_paths.append(str(output_py_path))
-
         linter.check(transformed_paths)

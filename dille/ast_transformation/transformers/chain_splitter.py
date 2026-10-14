@@ -37,7 +37,8 @@ class ChainSplitter(BodyInjectionTransformer, ChildInjectionTransformer, Astroid
         return registrations
 
     def __register_chain_to_split(self, node: _ChainNode) -> _ChainNode:
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None")
 
         # We only care if this statement is actively being chained on.
         if (

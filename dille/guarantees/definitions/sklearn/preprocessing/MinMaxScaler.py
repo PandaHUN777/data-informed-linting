@@ -92,7 +92,7 @@ def _point_is_minmax_transform(
     )
     transformed = context.kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
-        raise ValueError("MinMaxScaler inputs must resolve to AST nodes")
+        raise TypeError("MinMaxScaler inputs must resolve to AST nodes")
     fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
     fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
     delta = fit_max - fit_min
@@ -119,7 +119,7 @@ def _l2_minmax_transform(
     )
     transformed = context.kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
-        raise ValueError("MinMaxScaler inputs must resolve to AST nodes")
+        raise TypeError("MinMaxScaler inputs must resolve to AST nodes")
     fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
     fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
     l2_norm = context.state.property_resolver.get_property(node=transformed, property="l2_norm", column_name=context.target_column)

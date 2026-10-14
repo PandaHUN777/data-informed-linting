@@ -23,7 +23,7 @@ def node_to_string(node: nodes.NodeNG) -> str:
         elif isinstance(node.func, nodes.Attribute):
             suffix = node.func.attrname
         else:
-            raise ValueError(f"Unexpected type {type(node)}")
+            raise TypeError(f"Unexpected type {type(node)}")
     else:
         suffix = None
 

@@ -143,7 +143,13 @@ def _extract_call_order_dependencies(pipeline: dict[str, PipelineNode]) -> dict[
     for key_a, value_a, key_b, value_b in possible_matches:
         self_a = value_a.kwargs.get("self")
         self_b = value_b.kwargs.get("self")
-        assert isinstance(self_a, AstroidName) and isinstance(self_b, AstroidName)
+        if self_a is None or self_b is None:
+            raise RuntimeError("Pipeline call is missing its `self` argument.")
+        if not isinstance(self_a, AstroidName) or not isinstance(self_b, AstroidName):
+            raise TypeError(
+                "Expected AstroidName for self_a and self_b, "
+                f"received {type(self_a)} and {type(self_b)}."
+            )
         # NOTE: I'm making the assumption here that no variable is reused at any given point.
         if self_a.name == self_b.name:
             dependencies[key_b].add(key_a)

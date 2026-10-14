@@ -9,7 +9,8 @@ class NameGenerator:
     def __init__(self, *, format: str, counter_start: int = 0):
         self.__name_format = format
         self.__counter = counter_start
-        assert self.__counter >= 0, "counter cannot be negative"
+        if self.__counter < 0:
+            raise ValueError("counter cannot be negative")
         self._verify_format()
 
     def _verify_format(self):
@@ -22,7 +23,8 @@ class NameGenerator:
 
 
 def get_body_and_root_statement(node: nodes.NodeNG) -> Tuple[NodeWithBody, nodes.NodeNG]:
-    assert node.parent is not None
+    if node.parent is None:
+        raise TypeError("node.parent cannot be None")
     node_with_body = node.parent
     current = node
     # We go up until we find the node of which we're inside the body code.
@@ -30,7 +32,8 @@ def get_body_and_root_statement(node: nodes.NodeNG) -> Tuple[NodeWithBody, nodes
         current not in node_with_body.body
         and (not isinstance(node_with_body, nodes.If) or current not in node_with_body.orelse)
     ):
-        assert node_with_body is not None
+        if node_with_body is None:
+            raise TypeError("node_with_body cannot be None")
         current = node_with_body
         node_with_body = node_with_body.parent
     return node_with_body, current

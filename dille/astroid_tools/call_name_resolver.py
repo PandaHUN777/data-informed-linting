@@ -7,8 +7,6 @@ import astroid.nodes as nodes
 
 from dille.base.checker_state import CheckerState
 from dille.astroid_tools.node_timestamp import get_timestamp_from
-from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.exceptions.safe import safe
 from dille.util.importing.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
@@ -49,7 +47,7 @@ class CallNameResolver:
     @safe
     def resolve(self, call: nodes.Call) -> str:
         if not isinstance(call.func, nodes.Attribute | nodes.Name):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"Unsupported call.func type {type(call.func)}; supported are astroid.nodes.Attribute, astroid.nodes.Name"
             )
         func = call.func
@@ -74,6 +72,8 @@ class CallNameResolver:
         else:
             # Either the latest_import is none at this point, meaning value must be not
             # none, or the import happened before the name assignment.
+            if latest_assigned_value is None:
+                raise TypeError("latest_assigned_value cannot be None.")
             if not isinstance(latest_assigned_value, nodes.NodeNG):
                 raise TypeError("Expected nodes.NodeNG, received", type(latest_assigned_value))
             module_name = self._resolve_from_latest_assign_value(latest_assigned_value)
@@ -83,6 +83,8 @@ class CallNameResolver:
     def _resolve_from_latest_assign_value(self, latest_assign_value: nodes.NodeNG):
         if isinstance(latest_assign_value, nodes.Call):
             name = self.resolve(latest_assign_value)
+            if name is None:
+                raise TypeError("Resolved call name cannot be None.")
             if not isinstance(name, str):
                 raise TypeError('Expected str, received', type(name))
             name = self._identify_return_type(name)
@@ -94,7 +96,7 @@ class CallNameResolver:
             name = self._identify_subscript_return_type(latest_assign_value)
             return name
         else:
-            raise DilleNotImplementedError("Resolve from latest assign value for type", latest_assign_value)
+            raise NotImplementedError("Resolve from latest assign value for type", latest_assign_value)
 
     def _resolve_attribute_name(self, attribute: nodes.Attribute | nodes.Name) -> list[str]:
         parts = list()
@@ -105,7 +107,7 @@ class CallNameResolver:
         # NOTE: We can make this assumption because the code is preprocessed such that
         # the root of an attribute chain is always a name.
         if not isinstance(current, nodes.Name):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"Unsupported root type {type(current)}; supported root types are astroid.nodes.Name."
             )
         parts.append(current.name)
@@ -117,7 +119,8 @@ class CallNameResolver:
         module_name = ".".join(module_parts[:-1])
         import_ = None
         call_timestamp = get_timestamp_from(call)
-        assert self._imports is not None, self._imports
+        if self._imports is None:
+            raise TypeError("self._imports cannot be None.")
         if module_name in self._imports:
             for imp_ in self._imports[module_name]:
                 imp_timestamp = get_timestamp_from(imp_)
@@ -134,8 +137,14 @@ class CallNameResolver:
         if trace_exists:
             trace = self._state.data_tracer.get_trace_with_key(name_key)
             name = trace.get_properties_at(call)
-            assert isinstance(name, nodes.Name | nodes.AssignName), type(name)
-            assert isinstance(name.parent, nodes.Assign), type(name.parent)
+            if name is None:
+                raise TypeError("name cannot be None.")
+            if not isinstance(name, nodes.Name | nodes.AssignName):
+                raise TypeError(f"Expected nodes.Name | nodes.AssignName for name, received {type(name)}")
+            if name.parent is None:
+                raise TypeError("name.parent cannot be None.")
+            if not isinstance(name.parent, nodes.Assign):
+                raise TypeError(f"Expected nodes.Assign for name.parent, received {type(name.parent)}")
             value = name.parent.value
         return value
 
@@ -146,7 +155,7 @@ class CallNameResolver:
         while not isinstance(current, nodes.Module):
             current = current.parent
         if not isinstance(current, nodes.Module):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"Unsupported current type {type(current)};" "supported root types are astroid.nodes.Module."
             )
         imports = dict()
@@ -224,7 +233,7 @@ class CallNameResolver:
             # TODO: I haven't run into this case yet, but we should probably implement it.
             # This does trigger when we do not restrict the `internal_to_public_alias_mapping.json`
             # to only include types we support in Dille.
-            raise DilleNotImplementedError("Support for multiple inferred return types", name)
+            raise NotImplementedError("Support for multiple inferred return types", name)
 
         return_type = return_types[0]
         return return_type
@@ -233,7 +242,7 @@ class CallNameResolver:
         # NOTE: We can assume a subscript is always directly applied to an attribute or a named object,
         # as we preprocess the code.
         if not isinstance(subscript.value, (nodes.Name, nodes.Attribute)):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"Unsupported subscript.value type {type(subscript.value)};"
                 "supported root types are astroid.nodes.Name, astroid.nodes.Attribute."
             )
@@ -241,7 +250,7 @@ class CallNameResolver:
         subscript_name = subscript_value_name + "." + "__getitem__"
         try:
             return_type = self._identify_return_type(subscript_name)
-        except DilleException as ex:
+        except Exception as ex:
             logger.warning(("Failed inferring return type of subscript, returning value type instead", ex))
             # TODO: We return the name of the object that we subscript on here, thus assuming that
             # the `__getitem__` method returns the same type of object as itself. This is obviously

@@ -71,11 +71,11 @@ class MLCodeTransformer:
             origin_type = get_origin(ConcreteNodeNGType)
             # TODO: Check if this type check is still strictly necessary; it's rather complicated.
             if not (origin_type is Union or origin_type is UnionType or str(origin_type) == "<node: Union>"):
-                raise ValueError(f"Expected `Union[Type[NodeNG]]`, received {origin_type}")
+                raise TypeError(f"Expected `Union[Type[NodeNG]]`, received {origin_type}")
             unified_types = get_args(ConcreteNodeNGType)
             for InnerConcreteNodeNGType in unified_types:
                 if not issubclass(InnerConcreteNodeNGType, nodes.NodeNG):
-                    raise ValueError(f"Expected `Type[NodeNG]`, received {InnerConcreteNodeNGType}")
+                    raise TypeError(f"Expected `Type[NodeNG]`, received {InnerConcreteNodeNGType}")
                 self.__register_transform(InnerConcreteNodeNGType, callback)
 
     def __deregister_all_transforms(self):
@@ -110,7 +110,8 @@ class MLCodeTransformer:
             # traversal method.
             # new_child = self._apply_transforms_recursive(child)
             new_child = astroid.MANAGER.visit_transforms(child)
-            assert isinstance(new_child, nodes.NodeNG)
+            if not isinstance(new_child, nodes.NodeNG):
+                raise TypeError("Expected nodes.NodeNG, not", type(new_child))
             node.body[idx] = new_child
 
         # Manually the transformations on other modules, because we register.
@@ -118,7 +119,8 @@ class MLCodeTransformer:
         for transform_method in module_transforms:
             if transform_method != self.__transform_module:
                 new_module = self.__apply_transform_on_node(transform_method, node)
-                assert isinstance(new_module, nodes.Module)
+                if not isinstance(new_module, nodes.Module):
+                    raise TypeError("Expected nodes.Module, not", type(new_module))
                 node = new_module
 
         # Deregister transformations again

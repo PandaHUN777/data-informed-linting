@@ -24,9 +24,8 @@ class PrecomputedCalculator(BasePandasReadCSVPropertyCalculator):
     KEY = "precomputed"
 
     def __init__(self, config: DatasetApiConflictCheckerConfig):
-        assert (
-            "{file_name}" in config.local_precomputed_properties_file_name_format
-        ), "precomputed_properties_file_format must contain '{file_name}'"
+        if "{file_name}" not in config.local_precomputed_properties_file_name_format:
+            raise ValueError("precomputed_properties_file_format must contain '{file_name}'")
         super().__init__(config)
         self._loader = get_read_writer(config.precompute_loader_type)
         self._loaded_props = None
@@ -37,10 +36,14 @@ class PrecomputedCalculator(BasePandasReadCSVPropertyCalculator):
         self._try_load_from_global()
         if self._loaded_props is None:
             self._try_load_from_local()
-        assert self._loaded_props is not None, "Did not load precomputed properties."
+        if self._loaded_props is None:
+            raise RuntimeError("Did not load precomputed properties.")
 
     def _calculate(self, calculator: PropertyCalculator, context: GuaranteeCalculationContext) -> Any:
-        assert isinstance(self._loaded_props, dict), type(self._loaded_props)
+        if self._loaded_props is None:
+            raise RuntimeError("Precomputed properties have not been loaded.")
+        if not isinstance(self._loaded_props, dict):
+            raise TypeError(f"Expected dict for self._loaded_props, received {type(self._loaded_props)}")
         cache_key = self._build_cache_key(calculator, context)
         cache_key = to_non_none_composite_key(cache_key)
         prop = self._loaded_props[cache_key]

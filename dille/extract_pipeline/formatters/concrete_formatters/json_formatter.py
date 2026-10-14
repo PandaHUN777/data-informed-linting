@@ -6,7 +6,6 @@ from astroid import nodes
 
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
 from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode
 from dille.util.command_helper import CommandHelper
@@ -279,14 +278,16 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         return self._extract_from_name(node)
 
     def _extract_from_const(self, node: PipelineNode) -> JSONDict:
-        assert isinstance(node.ast_node, nodes.Const)
+        if not isinstance(node.ast_node, nodes.Const):
+            raise TypeError(f"Expected nodes.Const for node.ast_node, received {type(node.ast_node)}")
         return {_VALUE_KEY: node.ast_node.value}
 
     def _extract_from_list(self, node: PipelineNode) -> JSONDict:
-        assert isinstance(node.ast_node, nodes.List)
+        if not isinstance(node.ast_node, nodes.List):
+            raise TypeError(f"Expected nodes.List for node.ast_node, received {type(node.ast_node)}")
         # TODO: Right now, we don't support non-constant values.
         if not all(isinstance(ele, nodes.Const) for ele in node.ast_node.elts):
-            raise DilleNotImplementedError("List with non-constant elements is not supported.")
+            raise NotImplementedError("List with non-constant elements is not supported.")
         elements = [ele.value for ele in node.ast_node.elts]  # type: ignore
         return {_ELEMENTS_KEY: elements}
 

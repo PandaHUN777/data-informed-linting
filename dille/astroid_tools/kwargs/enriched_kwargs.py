@@ -7,7 +7,6 @@ from dille.base.checker_state import CheckerState
 from dille.astroid_tools.kwargs.function_interface import get_function_interface
 from dille.astroid_tools.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_entry, build_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
-from dille.exceptions import DilleNotImplementedError
 from dille.tracing.data_tracer import DataTracer
 from dille.util.importing.dynamic_imports import import_method
 
@@ -43,7 +42,7 @@ class EnrichedKwargs(Kwargs):
             argument = self._get_const_through_name_resolve(argument)
             return argument
         elif _is_astroid_kwarg_entry(argument):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"No support for resolving astroid objects other than Name; received: {type(argument)}"
             )
         else:
@@ -52,7 +51,7 @@ class EnrichedKwargs(Kwargs):
     def _get_const_through_name_resolve(self, node: AstroidName) -> str:
         resolved_name = self._data_tracer.resolve_to_assigned_value_node(node)
         if not isinstance(resolved_name, nodes.Const):
-            raise DilleNotImplementedError("Extracting constant from type", resolved_name)
+            raise NotImplementedError("Extracting constant from type", resolved_name)
         const = resolved_name.value
         return const
 

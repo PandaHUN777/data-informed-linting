@@ -6,7 +6,6 @@ import astroid.nodes as nodes
 import numpy
 from pandas.api.types import is_numeric_dtype
 
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.util.stats import safe_is_nan
@@ -16,18 +15,18 @@ def no_hasna_when_input_is_valid(context: GuaranteeCalculationContext) -> bool:
     """Returns false when the input data is not completely parseable to a number."""
     series = context.kwargs.get("arg")
     if not isinstance(series, nodes.NodeNG):
-        raise ValueError("series should be a NodeNG object")
+        raise TypeError("series should be a NodeNG object")
     is_parseable_to_numeric = context.state.property_resolver.get_properties(node=series, properties="is_parseable_to_numeric")
     has_na = not is_parseable_to_numeric
     return has_na
 
 
 def fillna_correlation(context: GuaranteeCalculationContext) -> Number:
-    raise DilleNotImplementedError("fillna_correlation")
+    raise NotImplementedError("fillna_correlation")
 
 
 def fillna_variance(context: GuaranteeCalculationContext) -> Number:
-    raise DilleNotImplementedError("fillna_variance")
+    raise NotImplementedError("fillna_variance")
 
 
 def calculate_hasna_property(context: GuaranteeCalculationContext) -> Any:
@@ -49,7 +48,7 @@ def calculate_hasna_property(context: GuaranteeCalculationContext) -> Any:
         case "max":
             return _hasna_max(df_self, prop, context)
         case _:
-            raise DilleNotImplementedError("hasna with " + context.property_name, context)
+            raise NotImplementedError("hasna with " + context.property_name, context)
 
 
 def _hasna_nunique(df_self: nodes.NodeNG, nunique: int, context: GuaranteeCalculationContext) -> int:
@@ -104,7 +103,7 @@ def get_dummies_columns(context: GuaranteeCalculationContext) -> Sequence[str]:
     dummy_na = context.kwargs.get_const("dummy_na")
     input_data = context.kwargs.get("data")
     if not isinstance(input_data, nodes.NodeNG):
-        raise ValueError("input_data must be astroid.nodes.NodeNG")
+        raise TypeError("input_data must be astroid.nodes.NodeNG")
     cols = context.state.property_resolver.get_properties(node=input_data, properties="columns")
     new_columns = list()
     for i, col in enumerate(cols):
@@ -127,7 +126,7 @@ def get_dummies_columns(context: GuaranteeCalculationContext) -> Sequence[str]:
 def get_dummies_shape(context: GuaranteeCalculationContext) -> Tuple[int, int]:
     input_data = context.kwargs.get("data")
     if not isinstance(input_data, nodes.NodeNG):
-        raise ValueError("input_data but be astroid.nodes.NodeNG")
+        raise TypeError("input_data but be astroid.nodes.NodeNG")
     rows = context.state.property_resolver.get_properties(node=input_data, properties="shape")
     rows = rows[0]
     cols = get_dummies_columns(context)
@@ -139,16 +138,16 @@ def get_dummies_shape(context: GuaranteeCalculationContext) -> Tuple[int, int]:
 def _get_property_from_old_col(context: GuaranteeCalculationContext, prop_name: str) -> Any:
     input_data = context.kwargs.get("data")
     if not isinstance(input_data, nodes.NodeNG):
-        raise ValueError("input_data must be astroid.nodes.NodeNG")
+        raise TypeError("input_data must be astroid.nodes.NodeNG")
     prefix = context.kwargs.get_const("prefix")
     prefix_sep = context.kwargs.get_const("prefix_sep")
     if context.target_column is None:
-        raise ValueError("context.target_column cannot be None")
+        raise TypeError("context.target_column cannot be None")
     old_col = context.target_column.split(prefix_sep)
     old_col = old_col[0]
     if isinstance(prefix, str):
         target_col = old_col
-        raise DilleNotImplementedError("_get_property_from_old_col where prefix is a string")
+        raise NotImplementedError("_get_property_from_old_col where prefix is a string")
     else:
         old_cols = context.state.property_resolver.get_properties(node=input_data, properties="columns")
         if prefix is not None:
@@ -179,17 +178,17 @@ def get_dummies_mean(context: GuaranteeCalculationContext) -> Number:
     if not is_dummied:
         target = context.kwargs.get("data")
         if not isinstance(target, nodes.NodeNG):
-            raise ValueError("target must be astroid.nodes.NodeNG")
+            raise TypeError("target must be astroid.nodes.NodeNG")
         prop = context.state.property_resolver.get_properties(
             node=target, properties=context.property_name, column_name=context.target_column
         )
         return prop
 
     if context.target_column is None:
-        raise ValueError("context.target_column cannot be None")
+        raise TypeError("context.target_column cannot be None")
     prefix_sep = context.kwargs.get_const("prefix_sep")
     if not isinstance(prefix_sep, str):
-        raise ValueError("prefix_sep must be a string")
+        raise TypeError("prefix_sep must be a string")
     target_val = context.target_column.split(prefix_sep)
     target_val = prefix_sep.join(target_val[1:])
     unique = _get_property_from_old_col(context, "unique")
@@ -207,7 +206,7 @@ def get_dummies_mean(context: GuaranteeCalculationContext) -> Number:
 def dataframe_drop_columns(context: GuaranteeCalculationContext):
     ds_name = context.kwargs.get("self")
     if not isinstance(ds_name, nodes.NodeNG):
-        raise ValueError("ds_name is not `nodes.NodeNG`")
+        raise TypeError("ds_name is not `nodes.NodeNG`")
     orig_cols = context.state.property_resolver.get_properties(node=ds_name, properties="columns")
     dropped_cols = context.kwargs.get_const("columns")
     if dropped_cols is None:
@@ -220,7 +219,7 @@ def dataframe_drop_columns(context: GuaranteeCalculationContext):
 def dropna_nunique(context: GuaranteeCalculationContext):
     df_name = context.kwargs.get("self")
     if not isinstance(df_name, nodes.NodeNG):
-        raise ValueError("df_name must be astroid.nodes.NodeNG")
+        raise TypeError("df_name must be astroid.nodes.NodeNG")
     hasna, nunique = context.state.property_resolver.get_properties(node=df_name, properties=["hasna", "nunique"])
     if hasna:
         nunique -= 1
@@ -230,7 +229,7 @@ def dropna_nunique(context: GuaranteeCalculationContext):
 def dropna_value_counts(context: GuaranteeCalculationContext):
     df_name = context.kwargs.get("self")
     if not isinstance(df_name, nodes.NodeNG):
-        raise ValueError("df_name must be astroid.nodes.NodeNG")
+        raise TypeError("df_name must be astroid.nodes.NodeNG")
     hasna, value_counts = context.state.property_resolver.get_properties(node=df_name, properties=["hasna", "value_counts"])
     if hasna:
         del value_counts[None]
@@ -240,14 +239,14 @@ def dropna_value_counts(context: GuaranteeCalculationContext):
 def dropna_rows(context: GuaranteeCalculationContext):
     df_name = context.kwargs.get("self")
     if not isinstance(df_name, nodes.NodeNG):
-        raise ValueError("df_name must be astroid.nodes.NodeNG")
+        raise TypeError("df_name must be astroid.nodes.NodeNG")
     hasna, value_counts, shape = context.state.property_resolver.get_properties(
         node=df_name, properties=["hasna", "value_counts", "shape"]
     )
     if hasna:
         shape = (shape[0], shape[1] - value_counts[None])
     if context.property_name not in {"row_count", "shape"}:
-        raise DilleNotImplementedError(f"Cannot perform dropna_rows for property {context.property_name}")
+        raise NotImplementedError(f"Cannot perform dropna_rows for property {context.property_name}")
     if context.property_name == "row_count":
         return shape[1]
     return shape

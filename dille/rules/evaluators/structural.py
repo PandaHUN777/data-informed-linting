@@ -11,7 +11,6 @@ from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
 from dille.util.command_helper import CommandHelper
 
@@ -73,7 +72,8 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         last_fit = self._context.state.call_tracer.get_last_call_of_type(
             self._context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
         )
-        assert last_fit is not None
+        if last_fit is None:
+            raise TypeError("last_fit cannot be None.")
         fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, self._context.state, set_defaults=False)
         xtrain: AstroidName = fit_kwargs.get("X")
         pe = PipelineExtracter(self._context.state)
@@ -139,19 +139,23 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         return True
 
     def _evaluate_pipeline_call(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
-        assert isinstance(train_step.ast_node, nodes.Call) and isinstance(train_step.ast_node.func, nodes.Attribute), type(
-            train_step.ast_node
-        )
-        assert isinstance(test_step.ast_node, nodes.Call) and isinstance(test_step.ast_node.func, nodes.Attribute), type(
-            test_step.ast_node
-        )
+        if not isinstance(train_step.ast_node, nodes.Call) or not isinstance(train_step.ast_node.func, nodes.Attribute):
+            raise TypeError(
+                "Expected train_step.ast_node to be a Call with an Attribute func, "
+                f"received {type(train_step.ast_node)} and {type(train_step.ast_node.func)}."
+            )
+        if not isinstance(test_step.ast_node, nodes.Call) or not isinstance(test_step.ast_node.func, nodes.Attribute):
+            raise TypeError(
+                "Expected test_step.ast_node to be a Call with an Attribute func, "
+                f"received {type(test_step.ast_node)} and {type(test_step.ast_node.func)}."
+            )
         train_name = train_step.ast_node.func.attrname  # type: ignore
         test_name = test_step.ast_node.func.attrname  # type: ignore
         if (train_name in self._TRAIN_TRANSFORMATIONS) ^ (test_name in self._TEST_TRANSFORMATIONS):
             # We don't know one of them, but we know the other, so they're certainly not consistent.
             return False
         if not (train_name in self._TRAIN_TRANSFORMATIONS and test_name in self._TEST_TRANSFORMATIONS):
-            raise DilleNotImplementedError(f"Unsupported transformation {train_name}, {test_name}")
+            raise NotImplementedError(f"Unsupported transformation {train_name}, {test_name}")
         # This is currently restricted to sklearn-like transformations, which all specify `self`.
         train_model_name = train_step.get_parent_from_keyword("self")
         test_model_name = test_step.get_parent_from_keyword("self")
@@ -171,15 +175,19 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
 
         # Verifies if the test data was transformed using the training data.
         fit_call = self._context.state.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
-        assert fit_call is not None
+        if fit_call is None:
+            raise TypeError("fit_call cannot be None.")
         fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(fit_call, self._context.state, set_defaults=False)
         if not fit_kwargs.has("X"):
-            raise DilleNotImplementedError("No support for transforms with data argument names other than 'X'")
+            raise NotImplementedError("No support for transforms with data argument names other than 'X'")
         # TODO: It's not the standard that this argument is called `X`. Some libraries use another
         # argument name; e.g., `TfidfVectorizer.fit`
         fit_dataset: AstroidName = fit_kwargs.get("X")
         train_dataset: AstroidName = train_step.kwargs.get("X")
-        assert isinstance(train_dataset, AstroidName), type(train_dataset)
+        if train_dataset is None:
+            raise TypeError("train_dataset cannot be None.")
+        if not isinstance(train_dataset, AstroidName):
+            raise TypeError(f"Expected AstroidName for train_dataset, received {type(train_dataset)}")
         if fit_dataset.name != train_dataset.name:
             # It should be trained on the train dataset.
             return False
@@ -196,7 +204,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         if prev_data is None:
             raise RuntimeError('Could not find previous data.')
         if len(prev_data.parents) > 1:
-            raise DilleNotImplementedError("The queried data was assigned a tuple value.")
+            raise NotImplementedError("The queried data was assigned a tuple value.")
         prev_train_transform = prev_data.parents[0]
         prev_train_transform_timestamp = get_timestamp_from(prev_train_transform.ast_node)
         if fit_timestamp <= prev_train_transform_timestamp:
@@ -304,7 +312,7 @@ def use_random_train_and_test_data(context: RuleEvaluationContext, *, test_data_
             return False
 
     if len(shared_train_test_split) > 1:
-        raise DilleNotImplementedError("No support for multiple train test split calls.")
+        raise NotImplementedError("No support for multiple train test split calls.")
 
     return True
 
@@ -356,7 +364,7 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
     train_file = _get_function_with_name(train_pipeline, func_name="read_csv")
     test_file = _get_function_with_name(test_pipeline, func_name="read_csv")
     if len(train_file) > 1 or len(test_file) > 1:
-        raise DilleNotImplementedError("No support for multiple read_csv calls")
+        raise NotImplementedError("No support for multiple read_csv calls")
     if len(train_file) == 0 or len(test_file) == 0:
         return False
     train_file_kwargs = build_enriched_kwargs_from_call(train_file[0].ast_node, context.state)
@@ -372,7 +380,7 @@ def preserve_column_order(
 ) -> bool:
     current = context.kwargs.get(target)
     if not isinstance(current, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     current_columns = context.state.property_resolver.get_properties(node=current, properties="columns")
 
     fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
@@ -381,6 +389,6 @@ def preserve_column_order(
     fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_data = fit_kwargs.get(other_target)
     if not isinstance(fitted_data, nodes.NodeNG):
-        raise ValueError(f"{other_target} in the fitted call must be an astroid node")
+        raise TypeError(f"{other_target} in the fitted call must be an astroid node")
     fitted_columns = context.state.property_resolver.get_properties(node=fitted_data, properties="columns")
     return list(current_columns) == list(fitted_columns)

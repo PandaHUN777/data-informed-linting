@@ -18,7 +18,7 @@ from dille.util.stats import aggregate_t_test
 def no_high_uniqueness(context: RuleEvaluationContext, *, data_parameter: str, minimum_rows_threshold: int, uniqueness_threshold: float) -> bool:
     labels = context.kwargs.get(data_parameter)
     if not isinstance(labels, nodes.NodeNG):
-        raise ValueError("labels must be astroid.nodes.NodeNG")
+        raise TypeError("labels must be astroid.nodes.NodeNG")
     nunique, row_count = context.state.property_resolver.get_properties(
         node=labels, properties=["nunique", "row_count"], with_any_column=True
     )
@@ -45,7 +45,7 @@ def no_class_imbalance_without_mitigation(context: RuleEvaluationContext, *, tar
     target_class = target
     target_input = context.kwargs.get(target_class)
     if not isinstance(target_input, nodes.NodeNG):
-        raise ValueError("target_input must be astroid.nodes.NodeNG")
+        raise TypeError("target_input must be astroid.nodes.NodeNG")
     value_counts = context.state.property_resolver.get_property(
         node=target_input, property="value_counts", with_any_column=True)
     observed = list(value_counts.values)
@@ -147,7 +147,7 @@ def column_property_equals(
 def no_multiclass_support(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     unique_count = context.state.property_resolver.get_property(
         node=source, property="nunique", with_any_column=True
     )
@@ -157,7 +157,7 @@ def no_multiclass_support(context: RuleEvaluationContext, target: str) -> bool:
 def no_multi_output_support(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     shape = context.state.property_resolver.get_property(node=source, property="shape")
     return len(shape) == 1 or shape[1] == 1
 
@@ -165,7 +165,7 @@ def no_multi_output_support(context: RuleEvaluationContext, target: str) -> bool
 def more_than_one_label(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     unique_count = context.state.property_resolver.get_property(
         node=source, property="nunique", with_any_column=True
     )
@@ -177,7 +177,7 @@ def require_shape(context: RuleEvaluationContext, target: str | list[str], lengt
     for parameter in targets:
         source = context.kwargs.get(parameter)
         if not isinstance(source, nodes.NodeNG):
-            raise ValueError(f"{parameter} must be an astroid node")
+            raise TypeError(f"{parameter} must be an astroid node")
         shape = context.state.property_resolver.get_property(node=source, property="shape")
         effective_shape = tuple(size for size in shape if size != 1)
         if len(effective_shape) != length:
@@ -190,7 +190,7 @@ def require_property_greater_than(
 ) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     value = context.state.property_resolver.get_property(
         node=source, property=property_name, with_any_column=True
     )
@@ -202,7 +202,7 @@ def require_property_less_than(
 ) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     value = context.state.property_resolver.get_property(
         node=source, property=property_name, with_any_column=True
     )
@@ -213,7 +213,7 @@ def require_consistent_sample_size(context: RuleEvaluationContext, target: str, 
     data = context.kwargs.get(target)
     labels = context.kwargs.get(other_target)
     if not isinstance(data, nodes.NodeNG) or not isinstance(labels, nodes.NodeNG):
-        raise ValueError("Data and label parameters must be astroid nodes")
+        raise TypeError("Data and label parameters must be astroid nodes")
     data_shape = context.state.property_resolver.get_property(node=data, property="shape")
     label_shape = context.state.property_resolver.get_property(node=labels, property="shape")
     return data_shape[0] == label_shape[0]
@@ -222,7 +222,7 @@ def require_consistent_sample_size(context: RuleEvaluationContext, target: str, 
 def no_high_dimensionality(context: RuleEvaluationContext, target: str, threshold: float) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     columns, shape = context.state.property_resolver.get_properties(node=source, properties=["columns", "shape"])
     return len(columns) / shape[0] < threshold
 
@@ -230,7 +230,7 @@ def no_high_dimensionality(context: RuleEvaluationContext, target: str, threshol
 def input_must_be_matrix(context: RuleEvaluationContext, target: str) -> bool:
     source = context.kwargs.get(target)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     shape = context.state.property_resolver.get_property(node=source, property="shape")
     return len(shape) == 2
 
@@ -240,7 +240,7 @@ def require_within_integer_range(
 ) -> bool:
     source = context.kwargs.get(argument)
     if not isinstance(source, nodes.NodeNG):
-        raise ValueError(f"{argument} must be an astroid node")
+        raise TypeError(f"{argument} must be an astroid node")
     minimum, maximum = context.state.property_resolver.get_properties(
         node=source, properties=["min", "max"]
     )
@@ -326,7 +326,7 @@ def mean_and_variance_are_similar(
 ) -> bool:
     current = context.kwargs.get(target)
     if not isinstance(current, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
 
     fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
     if fit_call is None:
@@ -334,7 +334,7 @@ def mean_and_variance_are_similar(
     fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_data = fit_kwargs.get(other_target)
     if not isinstance(fitted_data, nodes.NodeNG):
-        raise ValueError(f"{other_target} in the fitted call must be an astroid node")
+        raise TypeError(f"{other_target} in the fitted call must be an astroid node")
 
     columns = context.state.property_resolver.get_property(node=current, property="columns")
     fitted_columns = context.state.property_resolver.get_property(node=fitted_data, property="columns")
@@ -356,14 +356,14 @@ def no_unseen_classes(
 ) -> bool:
     current = context.kwargs.get(target)
     if not isinstance(current, nodes.NodeNG):
-        raise ValueError(f"{target} must be an astroid node")
+        raise TypeError(f"{target} must be an astroid node")
     fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, other_methods)
     if fit_call is None:
         raise DilleException(f"Could not find any previous call matching {other_methods}")
     fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
     fitted_labels = fit_kwargs.get(other_target)
     if not isinstance(fitted_labels, nodes.NodeNG):
-        raise ValueError(f"{other_target} in the fitted call must be an astroid node")
+        raise TypeError(f"{other_target} in the fitted call must be an astroid node")
     current_classes = context.state.property_resolver.get_property(
         node=current, property="unique", with_any_column=True
     )

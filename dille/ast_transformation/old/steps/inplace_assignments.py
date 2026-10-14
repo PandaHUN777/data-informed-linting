@@ -18,10 +18,10 @@ class InplaceToExplicitAssignment(ast.NodeTransformer):
             return call
         func = call.func
         if not isinstance(func, ast.Attribute):
-            raise ValueError("func should be an Attribute")
+            raise TypeError("func should be an Attribute")
         target_name = func.value
         if not isinstance(target_name, ast.Name):
-            raise ValueError("call.func.value should be Name")
+            raise TypeError("call.func.value should be Name")
         new_target = deepcopy(target_name)
         new_function = deepcopy(call)
         new_function.keywords = [kw for kw in new_function.keywords if kw.arg != INPLACE_KEY]

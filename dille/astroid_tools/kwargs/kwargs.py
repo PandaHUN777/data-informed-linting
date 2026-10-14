@@ -5,8 +5,6 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.function_interface import FunctionInterface
-from dille.exceptions.dille_exception import DilleException
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 
 
 @dataclass
@@ -24,8 +22,6 @@ class Kwargs:
 
     def __init__(self, kwargs: dict[str, Kwarg]):
         self._kwargs: dict[str, Kwarg] = kwargs
-        if any(not isinstance(key, str) for key in kwargs.keys()):
-            raise DilleException("All kwargs must be string indexed")
 
     def get(self, keyword: str) -> Any:
         """
@@ -35,12 +31,12 @@ class Kwargs:
         """
         argument = self._get_value(keyword)
         if not _is_astroid_kwarg_entry(argument):
-            raise DilleException(f"Requested argument '{keyword}' is not an astroid object; received:", argument)
+            raise KeyError(f"Requested argument '{keyword}' is not an astroid object; received:", argument)
         return argument
 
     def _get_value(self, keyword: str) -> Any:
         if not self.has(keyword):
-            raise DilleException(f"Requested keyword '{keyword}' does not exist in `Kwargs` object.")
+            raise KeyError(f"Requested keyword '{keyword}' does not exist in `Kwargs` object.")
         argument = self._kwargs[keyword]
         return argument.value
 
@@ -49,7 +45,7 @@ class Kwargs:
         if isinstance(argument, nodes.Const):
             return argument.value
         elif _is_astroid_kwarg_entry(argument):
-            raise DilleNotImplementedError(
+            raise NotImplementedError(
                 f"Getting constant for keyword `{keyword}` yielded an unexpected astroid object:", argument
             )
         else:
@@ -111,7 +107,7 @@ def build_kwargs_from_call(call_node: nodes.Call, interface: FunctionInterface, 
     if interface.self is not None:
         int_self = call_node.func
         if not isinstance(int_self, nodes.Attribute):
-            raise DilleNotImplementedError("Extract self argument type", int_self)
+            raise NotImplementedError("Extract self argument type", int_self)
         int_self = int_self.expr
         result[interface.self] = Kwarg(int_self)
 

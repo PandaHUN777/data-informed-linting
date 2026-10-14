@@ -19,6 +19,7 @@ class ClassRemover(AstroidTransformer):
         return registrations
 
     def __remove_class_def(self, node: nodes.ClassDef) -> nodes.EmptyNode:
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None")
         stub = build_empty_node(node.parent)
         return stub
