@@ -87,7 +87,7 @@ This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
 ### Tests etc. are not working in vscode
 
 When, e.g., the tests fail to load in the vscode "Testing" panel, this might be because vscode uses the global Python installation rather than the virtual environment.
-In this case, run `Ctrl+Shift+P` (to open the vscode's command panel), and type `Python: Select Interpreter`, where you should select the Python interpreter in the `.venv` folder.
+This project uses the repository's `.venv` for both `uv` and VS Code. Run `uv sync --dev` to create/update it, then run `Ctrl+Shift+P` (to open the VS Code command panel), select `Python: Select Interpreter`, and choose the Python interpreter in the repository's `.venv` folder. Do not select a separate environment under `/home/vscode`.
 
 ## License
 
