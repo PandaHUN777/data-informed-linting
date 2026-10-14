@@ -1,3 +1,6 @@
+from pylint.testutils.unittest_linter import UnittestLinter
+
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 
 
@@ -21,10 +24,35 @@ def test_to_dict():
     assert config_dict["p_value"] == 0.1
     assert config_dict["create_precomputed_files_on_close"] is True
 
-    paths = [
-        "global_precomputed_output_file_path",
-        "global_precomputed_input_file_path"
-    ]
+    paths = ["global_precomputed_output_file_path", "global_precomputed_input_file_path"]
     for p in paths:
         assert p in config_dict, f"{p} is missing from dict"
         assert isinstance(config_dict[p], (str | None)), f"{p} is not a string or None"
+
+
+def test_registry_filters_are_configurable_lists():
+    config = DatasetApiConflictCheckerConfig(
+        rule_include_prefixes=["RFC-0102"],
+        rule_include_tags=["data"],
+        rule_exclude_tags=["not implemented", "deprecated"],
+        guarantee_include_prefixes=["pandas-read-csv"],
+        guarantee_exclude_tags=["not implemented", "deprecated"],
+    )
+
+    checker = DatasetApiConflictChecker(UnittestLinter(), config=config)
+
+    assert [rule.id for rule in checker._state.rule_registry.all()] == ["RFC-0102"]
+    assert [guarantee.id for guarantee in checker._state.guarantee_registry.all()] == ["pandas-read-csv-shadow-properties"]
+    assert config.to_dict()["rule_include_prefixes"] == ["RFC-0102"]
+    assert config.to_dict()["guarantee_exclude_tags"] == ["not implemented", "deprecated"]
+
+
+def test_default_filters_exclude_unimplemented_entries():
+    config = DatasetApiConflictCheckerConfig()
+
+    assert config.rule_include_prefixes == []
+    assert config.rule_include_tags == []
+    assert config.rule_exclude_tags == ["not implemented"]
+    assert config.guarantee_include_prefixes == []
+    assert config.guarantee_include_tags == []
+    assert config.guarantee_exclude_tags == ["not implemented"]

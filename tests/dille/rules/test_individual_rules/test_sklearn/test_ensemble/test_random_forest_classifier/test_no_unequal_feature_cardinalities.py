@@ -12,6 +12,7 @@ RULE_ID = "RFC-0109"
 
 class TestNoUnequalFeatureCardinalities(DilleCheckerTestCase):
     RUN_SAFE = False
+    TARGET_RULES = [RULE_ID]
 
     def _single_feature_does_not_violate_rule(self, cardinality: int):
         script = load_data_based_script(

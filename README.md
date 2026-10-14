@@ -59,6 +59,20 @@ If you prefer to integrate `dille` into your existing Pylint workflow, you can l
 pylint --load-plugins=dille your_script.py
 ```
 
+Rule and guarantee sets can be selected independently in `pyproject.toml`. Empty
+include lists leave all entries eligible; excluded tags default to
+`["not implemented"]`.
+
+```toml
+[tool.dille]
+rule_include_prefixes = ["RFC-0102"]
+rule_include_tags = ["data"]
+rule_exclude_tags = ["not implemented"]
+guarantee_include_prefixes = []
+guarantee_include_tags = []
+guarantee_exclude_tags = ["not implemented"]
+```
+
 
 ## Development
 

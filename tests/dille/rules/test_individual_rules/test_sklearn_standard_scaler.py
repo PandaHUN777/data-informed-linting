@@ -14,6 +14,7 @@ class TestSklearnStandardScaler(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     RUN_SAFE = False
+    TARGET_RULES = [COLUMN_RULE_ID]
 
     def test_non_violation_column_names(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

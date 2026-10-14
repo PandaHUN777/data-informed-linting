@@ -17,6 +17,7 @@ class TestAstTransform(DilleCheckerTestCase):
     """Class which tests AST transform."""
 
     CHECKER_KWARGS = {"config": DatasetApiConflictCheckerConfig(load_depricated_guarantees=True, load_depricated_rules=True)}
+    TARGET_RULES = [IMBALANCE_RULE_ID]
 
     def setup_method(self):
         super().setup_method()

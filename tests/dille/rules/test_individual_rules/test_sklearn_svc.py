@@ -17,6 +17,12 @@ class TestSklearnSVC(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     RUN_SAFE = False
+    TARGET_RULES = [
+        RANGE_IS_EQUAL_RULE_ID,
+        SCALE_IS_EQUAL_RULE_ID,
+        IMBALANCE_RULE_ID,
+        FUNCTION_SHAPE_RULE_ID,
+    ]
 
     def test_violate_svc_range_is_equal(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

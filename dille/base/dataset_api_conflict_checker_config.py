@@ -1,14 +1,13 @@
 import importlib.util
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-
 from dille.exceptions.dille_exception import DilleException
 
-logger = logging.getLogger(__name__)
 
+logger = logging.getLogger(__name__)
 
 _APP_ROOT = Path(__file__).parent.parent
 _PROJECT_ROOT = _APP_ROOT.parent
@@ -47,6 +46,14 @@ class DatasetApiConflictCheckerConfig:
     rule_definition_package: str = "dille.rules.definitions"
     guarantee_definition_package: str = "dille.guarantees.definitions"
 
+    # Rule and guarantee selection. Empty include lists load all matching entries.
+    rule_include_prefixes: list[str] = field(default_factory=list)
+    rule_include_tags: list[str] = field(default_factory=list)
+    rule_exclude_tags: list[str] = field(default_factory=lambda: ["not implemented"])
+    guarantee_include_prefixes: list[str] = field(default_factory=list)
+    guarantee_include_tags: list[str] = field(default_factory=list)
+    guarantee_exclude_tags: list[str] = field(default_factory=lambda: ["not implemented"])
+
     def __post_init__(self):
         if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:
             raise DilleException(f"Invalid data_backend: {self.data_backend}")
@@ -77,10 +84,7 @@ class DatasetApiConflictCheckerConfig:
 
     def to_dict(self) -> dict[str, Any]:
         dict_ = asdict(self)
-        paths = [
-            "global_precomputed_output_file_path",
-            "global_precomputed_input_file_path"
-        ]
+        paths = ["global_precomputed_output_file_path", "global_precomputed_input_file_path"]
         for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_

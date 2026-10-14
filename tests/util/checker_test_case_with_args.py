@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import astroid
 import astroid.nodes as nodes
 from pylint.testutils import CheckerTestCase
@@ -23,6 +25,7 @@ class DilleCheckerTestCase(CheckerTestCase):
         # are gone.
         "config": DatasetApiConflictCheckerConfig(load_depricated_guarantees=True, load_depricated_rules=True)
     }
+    TARGET_RULES: list[str] = []
 
     RUN_SAFE = True
 
@@ -30,7 +33,11 @@ class DilleCheckerTestCase(CheckerTestCase):
         safe.set_global_run_safe(run_safe=self.RUN_SAFE)
         # This is mostly copied from `pylint.testutils.CheckerTestCase.setup_method`
         self.linter = UnittestLinter()
-        self.checker: DatasetApiConflictChecker = self.CHECKER_CLASS(self.linter, *self.CHECKER_ARGS, **self.CHECKER_KWARGS)
+        checker_kwargs = self.CHECKER_KWARGS.copy()
+        if self.TARGET_RULES:
+            config = checker_kwargs.get("config") or DatasetApiConflictCheckerConfig()
+            checker_kwargs["config"] = replace(config, rule_include_prefixes=self.TARGET_RULES)
+        self.checker: DatasetApiConflictChecker = self.CHECKER_CLASS(self.linter, *self.CHECKER_ARGS, **checker_kwargs)
         for key, value in self.CONFIG.items():
             setattr(self.checker.linter.config, key, value)
         self.checker.open()

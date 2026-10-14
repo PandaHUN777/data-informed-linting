@@ -23,6 +23,7 @@ class TestSklearnRandomForest(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     RUN_SAFE = False
+    TARGET_RULES = [IMBALANCE_RULE_ID, NONLEAKY_RULE_ID, TRAIN_TEST_RULE_ID]
 
     def test_non_violate_rf_class_imbalance(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

@@ -12,6 +12,7 @@ class TestSklearnLogisticRegression(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     RUN_SAFE = False
+    TARGET_RULES = [NO_HIGH_CORRELATION_RULE_ID]
 
     def test_violate_high_correlation(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

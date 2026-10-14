@@ -67,16 +67,22 @@ class DatasetApiConflictChecker(BaseChecker):
 
         state.guarantee_registry = GuaranteeRegistry()
         state.guarantee_registry.discover_package(state.config.guarantee_definition_package)
-        # TODO: get tags and such from config.
-        state.guarantee_registry.prune(exclude_tags=['not implemented'])
+        state.guarantee_registry.prune(
+            include_prefixes=state.config.guarantee_include_prefixes,
+            include_tags=state.config.guarantee_include_tags,
+            exclude_tags=state.config.guarantee_exclude_tags,
+        )
         state.guarantee_calculator = GuaranteeCalculator(state)
 
         state.property_resolver = PropertyResolver(state)
 
         state.rule_registry = RuleRegistry()
         state.rule_registry.discover_package(state.config.rule_definition_package)
-        # TODO: get tags and such from config.
-        state.rule_registry.prune(exclude_tags=['not implemented'])
+        state.rule_registry.prune(
+            include_prefixes=state.config.rule_include_prefixes,
+            include_tags=state.config.rule_include_tags,
+            exclude_tags=state.config.rule_exclude_tags,
+        )
         self._register_rules()
         self._rule_evaluator = RuleEvaluator(state)
 
