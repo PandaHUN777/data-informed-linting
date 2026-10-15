@@ -2,7 +2,7 @@ import importlib
 import inspect
 import pkgutil
 from types import ModuleType
-from typing import Optional,  Iterable
+from typing import Optional, Iterable
 
 from dille.rules.rule import Rule
 from dille.rules.decorators import get_rules_from_object

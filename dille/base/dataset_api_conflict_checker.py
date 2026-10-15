@@ -72,6 +72,8 @@ class DatasetApiConflictChecker(BaseChecker):
             include_tags=state.config.guarantee_include_tags,
             exclude_tags=state.config.guarantee_exclude_tags,
         )
+        _n_guarantees = len(state.guarantee_registry.all())
+        logger.info(f'Loaded {_n_guarantees} guarantees from package \'{state.config.guarantee_definition_package}\'.')
         state.guarantee_calculator = GuaranteeCalculator(state)
 
         state.property_resolver = PropertyResolver(state)
@@ -83,6 +85,8 @@ class DatasetApiConflictChecker(BaseChecker):
             include_tags=state.config.rule_include_tags,
             exclude_tags=state.config.rule_exclude_tags,
         )
+        _n_rules = len(state.rule_registry.all())
+        logger.info(f'Loaded {_n_rules} guarantees from package \'{state.config.rule_definition_package}\'.')
         self._register_rules()
         self._rule_evaluator = RuleEvaluator(state)
 
