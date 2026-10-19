@@ -7,7 +7,7 @@ from dille.rules.evaluators.data import (
     is_numeric_data,
     no_missing_data,
 )
-from dille.rules.evaluators.structural import preserve_column_order
+from dille.rules.evaluators.structural.structural import preserve_column_order
 from dille.rules.evaluators.data import mean_and_variance_are_similar
 from dille.rules.decorators import multi_rule, rule
 

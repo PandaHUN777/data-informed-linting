@@ -14,7 +14,8 @@ import numpy
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.hyperparameters import hyperparameter_must_be_greater_than, has_expected_parameters, hyperparameter_must_be_between, SetToAnything, hyperparameter_must_be_less_than, is_not_a_constant
 from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation, column_property_greater_than, no_unequal_cardinalities_by_random_chance, no_unequal_cardinalities_by_entropy
-from dille.rules.evaluators.structural import no_unequal_data_preprocessing_between_pipelines, use_random_train_and_test_data
+from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
+from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
 from dille.rules.decorators import rule, multi_rule
 
 logger = logging.getLogger(__name__)
@@ -491,7 +492,7 @@ def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
 )
 def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_overlapping_train_and_test_data')
+    raise NotImplementedError('no_multiple_comparisons_with_test_data')
 
 
 @multi_rule(

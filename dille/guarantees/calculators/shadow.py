@@ -73,7 +73,6 @@ def reset_property_calculator():
 
 def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> Any:
     """Endpoint that can be specified in contracts to invoke this rule."""
-    # NOTE: DON'T RENAME THIS METHOD. WE USE IT IN GUARANTEES; SPECIFIED AS A STRING...
     calculator = load_property_calculator()
     prop = calculator.calculate_properties(context)
     return prop

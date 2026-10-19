@@ -1,6 +1,7 @@
-from typing import Any, Tuple
+from typing import Any, Tuple, TYPE_CHECKING
 
-from pandas import DataFrame
+if TYPE_CHECKING:
+    from pandas import DataFrame
 
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
@@ -31,7 +32,7 @@ class BasePandasReadCSVPropertyCalculator:
     def get_csv_file_name(self) -> str:
         return self._csv_filename
 
-    def load_dataframe(self, context: GuaranteeCalculationContext) -> DataFrame:
+    def load_dataframe(self, context: GuaranteeCalculationContext) -> "DataFrame":
         # TODO: We must rethink whether passing the entire context is necessary.
         # All loaders exclusively use the kwargs, so the interface is too broad.
         if self._data_frame is None:
@@ -62,7 +63,7 @@ class BasePandasReadCSVPropertyCalculator:
         )
         return key
 
-    def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> DataFrame:
+    def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> "DataFrame":
         raise NotImplementedError("`BasePandasLoader` need to implement `pandas_read_csv`")
 
     def _calculate(self, calculator: PropertyCalculator, context: GuaranteeCalculationContext) -> Any:

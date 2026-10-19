@@ -1,3 +1,4 @@
+from functools import cache
 from collections.abc import Set
 from pathlib import Path
 from typing import Tuple
@@ -17,7 +18,7 @@ GLOBAL_PRECOMPUTE_FILE_PATH = (
 )
 
 SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
-    data_backend="sampled_dataset",
+    data_backend="complete_dataset",
     create_precomputed_files_on_close=True,
     global_precomputed_output_file_path=GLOBAL_PRECOMPUTE_FILE_PATH,
     global_precomputed_input_file_path=GLOBAL_PRECOMPUTE_FILE_PATH,
@@ -36,7 +37,7 @@ PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
 
 
 SAMPLED_LOCAL_CONFIG = DatasetApiConflictCheckerConfig(
-    data_backend="sampled_dataset",
+    data_backend="complete_dataset",
     create_precomputed_files_on_close=True,
     global_precomputed_output_file_path=None,
     global_precomputed_input_file_path=None,
@@ -60,44 +61,9 @@ class TestPrecomputedWritingAndLoading(DilleCheckerTestCase):
     CHECKER_KWARGS = {"config": SAMPLED_GLOBAL_CONFIG}
 
     def setup_method(self):
-        self._collected_args: Set[Tuple[str, str, Tuple[str, ...]]] = set()
-        self._collect_test_args()
+        self._collected_args: Set[Tuple[Path, str, Tuple[str, ...]]] = set()
+        self._collected_args = collect_test_args(Path(r"tests/dille/rules/test_individual_rules"))
         super().setup_method()
-
-    def _collect_test_args(self):
-        # TODO: This code is duplicated from `test_rule_errors`
-        """Scan all functions in this module to collect unique load_data_based_script_as_ast calls."""
-
-        path = Path(r"tests/dille/rules/test_individual_rules")
-        reader = DirectoryReader(path)
-        for file_path in reader.load():
-            with open(file_path, "r") as py_path:
-                py_code = py_path.read()
-            tree = astroid.parse(py_code)
-            calls = tree.nodes_of_class(nodes.Call)
-            for call in calls:
-                if not hasattr(call.func, "name") or getattr(call.func, "name") not in {
-                    "load_data_based_script",
-                    "load_data_based_script_as_ast",
-                    "load_data_based_script_as_ast_body",
-                }:
-                    continue
-
-                script = call.args[0]
-                datasets = call.args[1]
-
-                if (
-                    not isinstance(script, nodes.Const)
-                    or not isinstance(datasets, (nodes.List, nodes.Tuple))
-                    or any(not isinstance(ele, nodes.Const) for ele in datasets.elts)
-                ):
-                    continue
-
-                script = script.value
-                datasets = tuple(ele.value for ele in datasets.elts)
-
-                self._collected_args.add((file_path, script, datasets))
-        assert len(self._collected_args) > 0, "Did not collect any test cases"
 
     @pytest.mark.order("last")
     def test_equivalent_flags_real_data_and_global_precomputed(self):
@@ -143,3 +109,42 @@ class TestPrecomputedWritingAndLoading(DilleCheckerTestCase):
         messages = self.linter.release_messages()
         self.checker.close()
         return messages
+
+
+@cache
+def collect_test_args(path: Path) -> Set[Tuple[Path, str, Tuple[str, ...]]]:
+    # TODO: This code is duplicated from `test_rule_errors`
+    """Scan all functions in this module to collect unique load_data_based_script_as_ast calls."""
+
+    collected_args = set()
+
+    reader = DirectoryReader(path)
+    for file_path in reader.load():
+        with open(file_path, "r") as py_path:
+            py_code = py_path.read()
+        tree = astroid.parse(py_code)
+        calls = tree.nodes_of_class(nodes.Call)
+        for call in calls:
+            if not hasattr(call.func, "name") or getattr(call.func, "name") not in {
+                "load_data_based_script",
+                "load_data_based_script_as_ast",
+                "load_data_based_script_as_ast_body",
+            }:
+                continue
+
+            script = call.args[0]
+            datasets = call.args[1]
+
+            if (
+                not isinstance(script, nodes.Const)
+                or not isinstance(datasets, (nodes.List, nodes.Tuple))
+                or any(not isinstance(ele, nodes.Const) for ele in datasets.elts)
+            ):
+                continue
+
+            script = script.value
+            datasets = tuple(ele.value for ele in datasets.elts)
+
+            collected_args.add((file_path, script, datasets))
+    assert len(collected_args) > 0, "Did not collect any test cases"
+    return collected_args

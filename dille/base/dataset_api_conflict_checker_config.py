@@ -2,7 +2,7 @@ import importlib.util
 import logging
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from dille.exceptions.dille_exception import DilleException
 
@@ -15,7 +15,7 @@ _PROJECT_ROOT = _APP_ROOT.parent
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
-    data_backend: str = "complete_dataset"
+    data_backend: Literal["rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"] = "complete_dataset"
 
     # random state that _can_ be used for random processes in this tool's subsystems.
     random_state: int | None = None

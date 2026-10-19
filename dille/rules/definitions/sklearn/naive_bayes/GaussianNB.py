@@ -14,7 +14,7 @@ from dille.rules.evaluators.data import (
     require_consistent_sample_size,
     input_must_be_matrix,
 )
-from dille.rules.evaluators.structural import preserve_column_order
+from dille.rules.evaluators.structural.structural import preserve_column_order
 from dille.rules.evaluators.data import (
     mean_and_variance_are_similar,
     no_unseen_classes,
