@@ -441,7 +441,7 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
 
 
 @rule(rule_id='RFC-0201', api_endpoint=FIT_ENDPOINT, tags=['structural', 'not implemented'])
-def use_cross_vaidation(context: RuleEvaluationContext) -> bool:
+def use_cross_validation(context: RuleEvaluationContext) -> bool:
     """
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
@@ -466,7 +466,7 @@ def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
 
 
 @multi_rule(
-    rule_id='RFC-0203', tags=['structural'], api=CONSTR_ENDPOINT,
+    rule_id='RFC-0203', tags=['structural', 'jss-s2'], api=CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
 )
 def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
@@ -484,14 +484,6 @@ def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
         test_data_parameter=PREDICTOR_PARAMETER
     )
     return is_random
-
-
-@multi_rule(
-    rule_id='RFC-0204', tags=['structural', 'not implemented', 'jss-s2'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
-)
-def no_overlapping_train_and_test_data(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_overlapping_train_and_test_data')
 
 
 @multi_rule(
