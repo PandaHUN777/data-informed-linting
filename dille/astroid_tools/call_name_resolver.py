@@ -69,9 +69,8 @@ class CallNameResolver:
             # If import is the only thing, or if it happened after the last name assignment.
             module_name = ".".join(module_parts)
             return module_name
+
         else:
-            # Either the latest_import is none at this point, meaning value must be not
-            # none, or the import happened before the name assignment.
             if latest_assigned_value is None:
                 raise TypeError("latest_assigned_value cannot be None.")
             if not isinstance(latest_assigned_value, nodes.NodeNG):
@@ -86,7 +85,7 @@ class CallNameResolver:
             if name is None:
                 raise TypeError("Resolved call name cannot be None.")
             if not isinstance(name, str):
-                raise TypeError('Expected str, received', type(name))
+                raise TypeError("Expected str, received", type(name))
             name = self._identify_return_type(name)
             return name
         elif isinstance(latest_assign_value, (nodes.Name, nodes.Attribute)):
@@ -107,9 +106,7 @@ class CallNameResolver:
         # NOTE: We can make this assumption because the code is preprocessed such that
         # the root of an attribute chain is always a name.
         if not isinstance(current, nodes.Name):
-            raise NotImplementedError(
-                f"Unsupported root type {type(current)}; supported root types are astroid.nodes.Name."
-            )
+            raise NotImplementedError(f"Unsupported root type {type(current)}; supported root types are astroid.nodes.Name.")
         parts.append(current.name)
         parts.reverse()
         return parts

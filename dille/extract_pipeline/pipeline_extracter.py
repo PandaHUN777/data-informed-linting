@@ -2,6 +2,7 @@ import logging
 from collections.abc import Generator, MutableMapping
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
+from functools import cache
 
 import astroid.nodes as nodes
 
@@ -260,16 +261,13 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         return pl
 
 
-def build_pipeline_trace_from(
-    node: nodes.NodeNG, state: CheckerState, return_extracter: bool = False
-) -> PipelineNode | Tuple[PipelineNode, PipelineExtracter]:
+@cache
+def build_pipeline_trace(node: nodes.NodeNG, state: CheckerState, raise_on_exception: bool = True) -> PipelineNode:
     """
     Helper method to build a pipeline trace without
     instantiating a PipelineExtracter instance yourself.
+    This method is cached.
     """
-    extracter = PipelineExtracter(state=state)
+    extracter = PipelineExtracter(state=state, raise_on_exception=raise_on_exception)
     pipeline = extracter.extract_for(node=node)
-    if return_extracter:
-        return pipeline, extracter
-    else:
-        return pipeline
+    return pipeline

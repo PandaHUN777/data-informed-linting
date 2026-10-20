@@ -81,7 +81,7 @@ def assert_not_adds_messages_from(
         ), error_msg
 
 
-def assert_not_adds_messages_with_pattern(self: CheckerTestCase, *unexpected_msg_id_patterns: Sequence[re.Pattern]):
+def assert_not_adds_messages_with_pattern(self: CheckerTestCase, *unexpected_msg_id_patterns: Sequence[re.Pattern | str]):
     got = self.linter.release_messages()
     for msg in got:
         for pattern in unexpected_msg_id_patterns:

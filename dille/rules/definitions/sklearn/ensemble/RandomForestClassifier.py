@@ -12,10 +12,28 @@ from astroid import nodes
 import numpy
 
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.hyperparameters import hyperparameter_must_be_greater_than, has_expected_parameters, hyperparameter_must_be_between, SetToAnything, hyperparameter_must_be_less_than, is_not_a_constant
-from dille.rules.evaluators.data import no_high_uniqueness, no_class_imbalance, no_missing_data, no_high_pairwise_spearman_correlation, column_property_greater_than, no_unequal_cardinalities_by_random_chance, no_unequal_cardinalities_by_entropy
+from dille.rules.evaluators.hyperparameters import (
+    hyperparameter_must_be_greater_than,
+    has_expected_parameters,
+    hyperparameter_must_be_between,
+    SetToAnything,
+    hyperparameter_must_be_less_than,
+    is_not_a_constant,
+)
+from dille.rules.evaluators.data import (
+    no_high_uniqueness,
+    no_class_imbalance,
+    no_missing_data,
+    no_high_pairwise_spearman_correlation,
+    no_unequal_cardinalities_by_entropy,
+)
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
+from dille.rules.evaluators.structural.evaluation_metrics import (
+    ALL_EVALUATION_METRIC_FUNCTIONS,
+    no_invalid_classification_evaluation_metric,
+    no_invalid_classification_scoring_metric,
+)
 from dille.rules.decorators import rule, multi_rule
 
 logger = logging.getLogger(__name__)
@@ -24,23 +42,24 @@ logger = logging.getLogger(__name__)
 # ── Constructor rules ────────────────────────────────────────────────────────────
 
 CONSTR_ENDPOINT = "sklearn.ensemble.RandomForestClassifier"
+PREDICTOR_CONSTRUCTORS = {CONSTR_ENDPOINT}
 
 
-@rule(rule_id='RFC-0001', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0001", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_n_estimators_hyperparameter(context: RuleEvaluationContext) -> bool:
-    return hyperparameter_must_be_greater_than(context, parameter='n_estimators', threshold=0, inclusive=False)
+    return hyperparameter_must_be_greater_than(context, parameter="n_estimators", threshold=0, inclusive=False)
 
 
-@rule(rule_id='RFC-0002', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0002", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_criterion_hyperparameter(context: RuleEvaluationContext) -> bool:
-    expected = {'criterion': ["gini", "entropy", "log_loss"]}
+    expected = {"criterion": ["gini", "entropy", "log_loss"]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     return is_in_set
 
 
-@rule(rule_id='RFC-0003', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0003", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_max_depth_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'max_depth'
+    param = "max_depth"
     expected = {param: [None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
@@ -48,9 +67,9 @@ def invalid_max_depth_hyperparameter(context: RuleEvaluationContext) -> bool:
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
 
 
-@rule(rule_id='RFC-0004', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0004", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_min_samples_split_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'min_samples_split'
+    param = "min_samples_split"
     arg = context.kwargs.get_const(param)
     if isinstance(arg, float):
         return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
@@ -58,14 +77,14 @@ def invalid_min_samples_split_hyperparameter(context: RuleEvaluationContext) -> 
         return hyperparameter_must_be_greater_than(context, param, threshold=0, inclusive=True)
 
 
-@rule(rule_id='RFC-0005', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0005", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_min_weight_fraction_leaf_hyperparameter(context: RuleEvaluationContext) -> bool:
-    return hyperparameter_must_be_between(context, parameter='min_weight_fraction_leaf', bounds=(0.0, 1.0), inclusive=True)
+    return hyperparameter_must_be_between(context, parameter="min_weight_fraction_leaf", bounds=(0.0, 1.0), inclusive=True)
 
 
-@rule(rule_id='RFC-0006', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0006", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_max_features_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'max_features'
+    param = "max_features"
     expected = {param: ["sqrt", "log2", None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
@@ -73,9 +92,9 @@ def invalid_max_features_hyperparameter(context: RuleEvaluationContext) -> bool:
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
 
 
-@rule(rule_id='RFC-0007', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0007", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_max_leaf_nodes_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'max_leaf_nodes'
+    param = "max_leaf_nodes"
     expected = {param: [None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
@@ -83,15 +102,15 @@ def invalid_max_leaf_nodes_hyperparameter(context: RuleEvaluationContext) -> boo
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
 
 
-@rule(rule_id='RFC-0008', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0008", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_min_impurity_decrease_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'min_impurity_decrease'
+    param = "min_impurity_decrease"
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
 
 
-@rule(rule_id='RFC-0009', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0009", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_n_jobs_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'n_jobs'
+    param = "n_jobs"
     expected = {param: [None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
@@ -99,25 +118,25 @@ def invalid_n_jobs_hyperparameter(context: RuleEvaluationContext) -> bool:
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=-1, inclusive=True)
 
 
-@rule(rule_id='RFC-0010', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0010", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_class_weight_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'class_weight'
-    expected = {param: ["balanced", "balanced_subsample",  None]}
+    param = "class_weight"
+    expected = {param: ["balanced", "balanced_subsample", None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
         return is_in_set
     return is_not_a_constant(context, target_parameter=param)
 
 
-@rule(rule_id='RFC-0011', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0011", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_ccp_alpha_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'ccp_alpha'
+    param = "ccp_alpha"
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
 
 
-@rule(rule_id='RFC-0012', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0012", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_max_samples_hyperparameter(context: RuleEvaluationContext) -> bool:
-    param = 'max_samples'
+    param = "max_samples"
     expected = {param: [None]}
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
@@ -128,40 +147,34 @@ def invalid_max_samples_hyperparameter(context: RuleEvaluationContext) -> bool:
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
 
 
-@rule(rule_id='RFC-0013', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0013", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_random_state_hyperparameter(context: RuleEvaluationContext) -> bool:
-    expected: dict = {'random_state': SetToAnything}
+    expected: dict = {"random_state": SetToAnything}
     uses_random_state = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     return uses_random_state
 
 
-@rule(rule_id='RFC-0015', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0015", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_max_samples_without_bootstrap(context: RuleEvaluationContext) -> bool:
     """
     The max_samples hyperparameter can only be set when bootstrap is true.
     """
-    expected_bootstrap = {
-        'bootstrap': [False],
-        'max_samples': SetToAnything
-    }
+    expected_bootstrap = {"bootstrap": [False], "max_samples": SetToAnything}
     max_samples_without_bootstrap = has_expected_parameters(context.call_node, context, expected_parameters=expected_bootstrap)
     return not max_samples_without_bootstrap
 
 
-@rule(rule_id='RFC-0016', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter'])
+@rule(rule_id="RFC-0016", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
 def invalid_oob_score_without_bootstrap(context: RuleEvaluationContext) -> bool:
     """
     The oob_score hyperparameter can only be set to true when bootstrap is true.
     """
-    expected_bootstrap = {
-        'bootstrap': [False],
-        'oob_score': [True]
-    }
+    expected_bootstrap = {"bootstrap": [False], "oob_score": [True]}
     oob_score_without_bootstrap = has_expected_parameters(context.call_node, context, expected_parameters=expected_bootstrap)
     return not oob_score_without_bootstrap
 
 
-@rule(rule_id='RFC-0017', api_endpoint=CONSTR_ENDPOINT, tags=['hyperparameter', 'jss-h2'])
+@rule(rule_id="RFC-0017", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter", "jss-h2"])
 def no_huge_forest(context: RuleEvaluationContext) -> bool:
     """
     The total number of trained subtrees should not be high as more
@@ -170,17 +183,17 @@ def no_huge_forest(context: RuleEvaluationContext) -> bool:
     information gain after, e.g., 1000. (see P. Probst. 2019. Hyperparameters
     and turning strategies for random forest.)
     """
-    return hyperparameter_must_be_less_than(context, parameter='n_estimators', threshold=1000, inclusive=False)
+    return hyperparameter_must_be_less_than(context, parameter="n_estimators", threshold=1000, inclusive=False)
 
 
 # ── Fit rules ────────────────────────────────────────────────────────────
 
 FIT_ENDPOINT = f"{CONSTR_ENDPOINT}.fit"
-PREDICTOR_PARAMETER = 'X'
-LABEL_PARAMETER = 'y'
+PREDICTOR_PARAMETER = "X"
+LABEL_PARAMETER = "y"
 
 
-@rule(rule_id='RFC-0101', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d7'])
+@rule(rule_id="RFC-0101", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d7"])
 def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     """
     If the number of unique elements in the labels is
@@ -189,15 +202,12 @@ def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     )
     """
     low_enough = no_high_uniqueness(
-        context,
-        data_parameter=LABEL_PARAMETER,
-        minimum_rows_threshold=20,
-        uniqueness_threshold=0.5
+        context, data_parameter=LABEL_PARAMETER, minimum_rows_threshold=20, uniqueness_threshold=0.5
     )
     return low_enough
 
 
-@rule(rule_id='RFC-0109', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d6'])
+@rule(rule_id="RFC-0109", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d6"])
 def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
     """
     The feature importance metric is known to be biased towards features with a high cardinality.
@@ -213,7 +223,7 @@ def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
         context=context,
         data_parameter=PREDICTOR_PARAMETER,
         # At most 70% of the information is stored in a small subset of features.
-        equality_threshold=0.7
+        equality_threshold=0.7,
     )
 
     # low_enough = no_unequal_cardinalities_by_random_chance(
@@ -228,7 +238,7 @@ def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id='RFC-0102', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d1'])
+@rule(rule_id="RFC-0102", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d1"])
 def no_class_imbalance_on_fit(context: RuleEvaluationContext) -> bool:
     """
     'The predicted variable must have balanced classes as
@@ -239,16 +249,11 @@ def no_class_imbalance_on_fit(context: RuleEvaluationContext) -> bool:
     Trees for Unbalanced Data, and Chen et al. 2004. Using random
     forest to learn imbalanced data.)'
     """
-    balanced_enough = no_class_imbalance(
-        context,
-        data_parameter=LABEL_PARAMETER,
-        max_p_value=0.05,
-        max_imbalance=1.65
-    )
+    balanced_enough = no_class_imbalance(context, data_parameter=LABEL_PARAMETER, max_p_value=0.05, max_imbalance=1.65)
     return balanced_enough
 
 
-@rule(rule_id='RFC-0103', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter'])
+@rule(rule_id="RFC-0103", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter"])
 def no_large_max_features(context: RuleEvaluationContext) -> bool:
     """
     'The number of features that are randomly sampled should not be high
@@ -260,7 +265,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
-    expected_bootstrap = {'bootstrap': [True]}
+    expected_bootstrap = {"bootstrap": [True]}
     uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
     if not uses_bootstrap:
         return True
@@ -296,7 +301,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
     MAPPING1: dict[str | None, Callable[..., float | int]] = {
         "sqrt": lambda x: numpy.sqrt(x),
         "log2": lambda x: numpy.log2(x),
-        None: lambda _:  column_count
+        None: lambda _: column_count,
     }
     MAPPING2: dict[type, Callable[..., float | int]] = {int: lambda x: x, float: lambda x: x * column_count}
     if max_features in MAPPING1:
@@ -306,12 +311,12 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
         f = MAPPING2[type(max_features)]
         max_features = f(max_features)
     else:
-        raise TypeError('Received unexpected max_features', max_features)
+        raise TypeError("Received unexpected max_features", max_features)
     max_features = int(numpy.ceil(max_features))
     return max_features
 
 
-@rule(rule_id='RFC-0104', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-h1'])
+@rule(rule_id="RFC-0104", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-h1"])
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     """
     'You should reduce the max_samples hyperparameter.
@@ -324,7 +329,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
-    expected_bootstrap = {'bootstrap': [True]}
+    expected_bootstrap = {"bootstrap": [True]}
     uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
     if not uses_bootstrap:
         return True
@@ -350,7 +355,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     return reasonably_small
 
 
-@rule(rule_id='RFC-0105', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d5'])
+@rule(rule_id="RFC-0105", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d5"])
 def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     """
     'Random forests have been shown to be biased towards features
@@ -362,7 +367,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
         raise RuntimeError(f"Could not find constructor.")
-    expected = {'criterion': ['gini']}
+    expected = {"criterion": ["gini"]}
     uses_gini = has_expected_parameters(constructor, context, expected_parameters=expected)
     if not uses_gini:
         return True
@@ -370,7 +375,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     return has_no_missing_data
 
 
-@rule(rule_id='RFC-0106', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-d3'])
+@rule(rule_id="RFC-0106", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d3"])
 def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     """
     The subtrees used in random forest models grow very large when you
@@ -385,8 +390,9 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         raise RuntimeError(f"Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
     all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
-    trees_are_constrained = any(has_expected_parameters(constructor, context,
-                                expected_parameters=expected) for expected in all_expected)
+    trees_are_constrained = any(
+        has_expected_parameters(constructor, context, expected_parameters=expected) for expected in all_expected
+    )
     if trees_are_constrained:
         return True
 
@@ -402,7 +408,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     return is_managed
 
 
-@rule(rule_id='RFC-0107', api_endpoint=FIT_ENDPOINT, tags=['data', 'hyperparameter', 'jss-d4'])
+@rule(rule_id="RFC-0107", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d4"])
 def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     """
     Datasets with a high number of features generally benefit from an increased
@@ -427,7 +433,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     return high_enough
 
 
-@rule(rule_id='RFC-0108', api_endpoint=FIT_ENDPOINT, tags=['data', 'jss-d2'])
+@rule(rule_id="RFC-0108", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d2"])
 def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     """
     The importance metric is known to be unreliable when features are correlated with
@@ -437,22 +443,25 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     # TODO: Add this rule to RandomForestClassifier.feature_importances_
     # TODO: Add thsi rule to sklearn.inspection.permutation_importance
     low_enough = no_high_pairwise_spearman_correlation(
-        data_parameter=PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8)
+        data_parameter=PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8
+    )
     return low_enough
 
 
-@rule(rule_id='RFC-0201', api_endpoint=FIT_ENDPOINT, tags=['structural', 'not implemented'])
+@rule(rule_id="RFC-0201", api_endpoint=FIT_ENDPOINT, tags=["structural", "not implemented"])
 def use_cross_validation(context: RuleEvaluationContext) -> bool:
     """
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
     """
-    raise NotImplementedError('use_cross_vaidation')
+    raise NotImplementedError("use_cross_vaidation")
 
 
 @multi_rule(
-    rule_id='RFC-0202', tags=['structural', 'jss-s5'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+    rule_id="RFC-0202",
+    tags=["structural", "jss-s5"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
 def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
     """
@@ -467,45 +476,71 @@ def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
 
 
 @multi_rule(
-    rule_id='RFC-0203', tags=['structural', 'jss-s2'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+    rule_id="RFC-0203",
+    tags=["structural", "jss-s2"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
 def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
     """
-    Training your model without a separate validation set might cause your model to 
-    overfit. Consequently, having a separate validation set is highly recommended. 
-    Additionally, using non-random samples to train and validate your model might make your 
-    model susceptible to, for example, concept drift within your dataset due to, e.g., 
+    Training your model without a separate validation set might cause your model to
+    overfit. Consequently, having a separate validation set is highly recommended.
+    Additionally, using non-random samples to train and validate your model might make your
+    model susceptible to, for example, concept drift within your dataset due to, e.g.,
     grouping effects. Randomly splitting your data without overlap can mitigate this risk.
     (see efron_prediction_2020).
     """
     is_random = use_random_train_and_test_data(
-        context,
-        train_data_parameter=PREDICTOR_PARAMETER,
-        test_data_parameter=PREDICTOR_PARAMETER
+        context, train_data_parameter=PREDICTOR_PARAMETER, test_data_parameter=PREDICTOR_PARAMETER
     )
     return is_random
 
 
 @multi_rule(
-    rule_id='RFC-0205', tags=['structural', 'not implemented', 'jss-s3'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+    rule_id="RFC-0205",
+    tags=["structural", "not implemented", "jss-s3"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
 def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_multiple_comparisons_with_test_data')
+    raise NotImplementedError("no_multiple_comparisons_with_test_data")
 
 
 @multi_rule(
-    rule_id='RFC-0206', tags=['structural', 'not implemented', 'jss-s4'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+    rule_id="RFC-0206",
+    tags=["structural", "jss-s4"],
+    api="sklearn.metrics",
+    endpoints=ALL_EVALUATION_METRIC_FUNCTIONS,
 )
 def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_invalid_evaluation_metrics')
+    """Metrics applied to RandomForestClassifier predictions must suit classification."""
+    return no_invalid_classification_evaluation_metric(context, predictor_constructors=PREDICTOR_CONSTRUCTORS)
 
 
 @multi_rule(
-    rule_id='RFC-0207', tags=['structural', 'not implemented', 'jss-s6'], api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"]
+    rule_id="RFC-0208",
+    tags=["structural", "jss-s4"],
+    api="sklearn.model_selection",
+    endpoints=[
+        "cross_val_score",
+        "cross_validate",
+        "GridSearchCV",
+        "RandomizedSearchCV",
+        "learning_curve",
+        "permutation_test_score",
+        "validation_curve",
+    ],
+)
+def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
+    """RandomForestClassifier model selection must use classification-compatible scoring."""
+    return no_invalid_classification_scoring_metric(context, predictor_constructors=PREDICTOR_CONSTRUCTORS)
+
+
+@multi_rule(
+    rule_id="RFC-0207",
+    tags=["structural", "not implemented", "jss-s6"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
 def no_missing_validation(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError('no_missing_validation')
+    raise NotImplementedError("no_missing_validation")
