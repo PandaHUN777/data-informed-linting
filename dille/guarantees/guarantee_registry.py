@@ -3,9 +3,13 @@ import inspect
 import pkgutil
 from types import ModuleType
 from typing import Optional, Iterable
+import logging
 
 from dille.guarantees.decorators import get_guarantees_from_object
 from dille.guarantees.guarantee import Guarantee
+
+
+logger = logging.getLogger(__name__)
 
 
 class GuaranteeRegistry:
@@ -21,15 +25,17 @@ class GuaranteeRegistry:
             raise ValueError(f"Duplicate guarantee ID: {guarantee.id}")
         self._guarantees[guarantee.id] = guarantee
 
+    def discover_many_packages(self, packages: list[ModuleType | str]) -> None:
+        for package in packages:
+            self._discover_package(package)
+        logger.info(f'Loaded {len(self._guarantees)} guarantees from {len(packages)} packages: {packages}.')
+
     def discover_package(self, package: Optional[ModuleType | str] = None) -> None:
         if package is None:
             import dille.guarantees.definitions
             package = dille.guarantees.definitions
         self._discover_package(package)
-
-    def discover_many_packages(self, packages: list[ModuleType | str]) -> None:
-        for package in packages:
-            self._discover_package(package)
+        logger.info(f'Loaded {len(self._guarantees)} guarantees from package \'{package}\'.')
 
     def _discover_package(self, package: ModuleType | str) -> None:
         if isinstance(package, str):

@@ -3,9 +3,12 @@ import inspect
 import pkgutil
 from types import ModuleType
 from typing import Optional, Iterable
+import logging
 
 from dille.rules.rule import Rule
 from dille.rules.decorators import get_rules_from_object
+
+logger = logging.getLogger(__name__)
 
 
 class RuleRegistry:
@@ -24,6 +27,8 @@ class RuleRegistry:
     def discover_many_packages(self, packages: list[ModuleType | str]):
         for package in packages:
             self._discover_package(package)
+        logger.info(f'Loaded {len(self._rules)} rules from {len(packages)} packages: {packages}.')
+
 
     def discover_package(self, package: Optional[ModuleType | str] = None):
         """Automatically imports all submodules in a package and collects rules."""
@@ -31,6 +36,7 @@ class RuleRegistry:
             import dille.rules.definitions
             package = dille.rules.definitions
         self._discover_package(package)
+        logger.info(f'Loaded {len(self._rules)} rules from package \'{package}\'.')
 
     def _discover_package(self, package: ModuleType | str):
         if isinstance(package, str):
