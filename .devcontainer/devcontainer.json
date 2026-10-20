@@ -46,6 +46,9 @@
 				},
 				"search.exclude": {
 					"**/data/**": true
+				},
+				"chat.tools.terminal.autoApprove": {
+					"/^uv run (pytest|black|isort|flake8|ruff|mypy)/": true
 				}
 			}
 		}
