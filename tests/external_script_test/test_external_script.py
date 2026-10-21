@@ -32,8 +32,7 @@ class TestExternalScript:
 
     @only_when_file_exists
     def test_api_analyze(self):
-        config = {"load_depricated_guarantees": True}
-        detected_faults = analyze([str(SCRIPT_PATH)], config=config, dille_only=True, verbose=True)
+        detected_faults = analyze([str(SCRIPT_PATH)], dille_only=True, verbose=True)
         print(detected_faults)
         pass
 

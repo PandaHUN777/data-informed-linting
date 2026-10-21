@@ -23,7 +23,7 @@ class DilleCheckerTestCase(CheckerTestCase):
         # The default setting loads the depricated rules; if we don't do this,
         # a bunch of tests will fail... To-be removed when the depricated rules
         # are gone.
-        "config": DatasetApiConflictCheckerConfig(load_depricated_guarantees=True, load_depricated_rules=True)
+        "config": DatasetApiConflictCheckerConfig()
     }
     TARGET_RULES: list[str] = []
 

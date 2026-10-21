@@ -1,89 +1,23 @@
 import logging
-from pathlib import Path
 
-import astroid
-import astroid.nodes as nodes
 import pytest
 import regex as re
 
-from dille.util.json_directory_reader import DirectoryReader
-from tests.resources.resource_management import load_data_based_script
-from tests.util.capture_log_handler import CaptureLogHandler
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-
-logger = logging.getLogger(__name__)
-
-
-_SOURCE_METHODS = {"load_data_based_script", "load_data_based_script_as_ast"}
-
-
-class _BulkExecutor(DilleCheckerTestCase):
-
-    def execute(self) -> None:
-        self._collect_test_args()
-        self._run_cases()
-
-    def _collect_test_args(self):
-        """Scan all functions in this module to collect unique load_data_based_script_as_ast calls."""
-
-        collected_args = set()
-        path = Path(r"tests/dille/rules/test_individual_rules")
-        reader = DirectoryReader(path)
-        for file_path in reader.load():
-            with open(file_path, "r") as py_path:
-                py_code = py_path.read()
-            tree = astroid.parse(py_code)
-            calls = tree.nodes_of_class(nodes.Call)
-            for call in calls:
-                if not hasattr(call.func, "name") or call.func.name not in _SOURCE_METHODS:
-                    continue
-
-                script = call.args[0]
-                datasets = call.args[1]
-
-                if (
-                    not isinstance(script, nodes.Const)
-                    or not isinstance(datasets, (nodes.List, nodes.Tuple))
-                    or any(not isinstance(ele, nodes.Const) for ele in datasets.elts)
-                ):
-                    continue
-
-                script = script.value
-                datasets = tuple(ele.value for ele in datasets.elts)
-
-                collected_args.add((file_path, script, datasets))
-        if len(collected_args) == 0:
-            raise ValueError("Did not collect any test cases")
-        self.collected_args = list(collected_args)
-        self.collected_args.sort()
-        logger.info(f"Loaded {len(self.collected_args)} test cases for bulk execution")
-
-    def _run_cases(self):
-        rule_eval_file = "dille.rules.evaluator"
-        logger = logging.getLogger(rule_eval_file)
-
-        self.logs = list()
-        for _, script, datasets in self.collected_args:
-            tracer = CaptureLogHandler(CaptureLogHandler.ALL)
-            with tracer.listen(logger):
-                super().setup_method()
-                source = load_data_based_script(script, list(datasets))
-                _ = self.walk_script(source)
-            self.logs.append(tracer.messages)
+from tests.util.dille_bulk_checker_test_case import DilleBulkCheckerTestCase
 
 
 @pytest.mark.order("last")
-class TestBulk:
+class TestBulk(DilleBulkCheckerTestCase):
     """
     This is a catch-all test, testing all scenarios that are tested in other test cases,
     and seeing if the evaluation module logs any errors, expecting there to be none.
     """
 
+    __init__ = object.__init__
+
     @classmethod
     def setup_class(cls):
-        # We execute all of it once, and then let test cases analyze the results.
-        cls._bulk_executor = _BulkExecutor()
-        cls._bulk_executor.execute()
+        cls._bulk_executor = DilleBulkCheckerTestCase()
 
     def test_no_errors(self):
         """
@@ -95,9 +29,9 @@ class TestBulk:
 
         has_error = False
         msg = ""
-        for (path, script, datasets), logs in zip(self._bulk_executor.collected_args, self._bulk_executor.logs):
+        for (path, script, datasets), logs in zip(self._bulk_executor.collected_args, self._bulk_executor.get_logs()):
             errors = [log for levelno, log in logs if levelno == logging.ERROR]
-            errors = [log for levelno, log in errors if not not_implemented_pattern.search(log)]
+            errors = [log for log in errors if not not_implemented_pattern.search(log)]
             if len(errors) == 0:
                 continue
             has_error = True
@@ -113,11 +47,11 @@ class TestBulk:
             r'^Call to "(?P<class_name>[\w\.]+)" violated (?P<rule_count>\d+) rules: (?P<violations>.*)$'
         )
         total_flags = 0
-        for i, logs in enumerate(self._bulk_executor.logs):
+        for i, logs in enumerate(self._bulk_executor.get_logs()):
             logs = [log for levelno, log in logs if levelno == logging.INFO and violation_regex.search(log)]
             flag_count = len(logs)
             total_flags += flag_count
-            logger.info(f"({i}) Found {len(logs)} violations.")
+            logging.getLogger(__name__).info(f"({i}) Found {len(logs)} violations.")
 
         # Sanity check to make sure that we actually tested something.
         assert total_flags > 0

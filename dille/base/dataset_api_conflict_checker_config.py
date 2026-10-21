@@ -23,24 +23,20 @@ class DatasetApiConflictCheckerConfig:
     sample_size: int = 400
     p_value: float = 0.05
 
-    # TODO: These don't do anything anymore. Replace this with filtering using tags.
-    load_depricated_guarantees: bool = False
-    load_depricated_rules: bool = False
-
     # Data storage
     # TODO: This is currently not implemented
     create_precomputed_files_on_close: bool | str = False
     global_precomputed_output_file_path: Path | None = _PROJECT_ROOT.joinpath("data").joinpath(
-        "global_precomputed_properties.parquet"
+        "global_precomputed_properties.pickle"
     )
 
     # Precompute config
-    precompute_loader_type: str = "parquet"
-    precompute_writer_type: str = "parquet"
+    precompute_loader_type: Literal["pickle", "json"] = "pickle"
+    precompute_writer_type: Literal["pickle", "json"] = "pickle"
 
     # Resources.
     global_precomputed_input_file_path: Path | None = None
-    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.parquet"
+    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.pickle"
 
     rule_definition_package: str = "dille.rules.definitions"
     guarantee_definition_package: str = "dille.guarantees.definitions"
@@ -62,7 +58,7 @@ class DatasetApiConflictCheckerConfig:
             raise DilleException("If sample size is set, it must be > 0")
         if self.p_value < 0 or self.p_value > 1:
             raise DilleException("P-value must be in [0, 1]")
-        valid_precompute_types = {"json", "parquet"}
+        valid_precompute_types = {"json", "pickle"}
         if self.precompute_loader_type not in valid_precompute_types:
             raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}")
         if self.precompute_writer_type not in valid_precompute_types:
@@ -88,8 +84,23 @@ class DatasetApiConflictCheckerConfig:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_
 
+    def __hash__(self) -> int:
+        values = tuple((field_name, _hashable_value(getattr(self, field_name))) for field_name in self.__dataclass_fields__)
+        result = hash(values)
+        return result
+
 
 def _module_exists(module_name: str) -> bool:
     spec = importlib.util.find_spec(module_name)
     exists = spec is not None
     return exists
+
+
+def _hashable_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        result = tuple(sorted((key, _hashable_value(item)) for key, item in value.items()))
+        return result
+    if isinstance(value, (list, tuple, set, frozenset)):
+        result = tuple(_hashable_value(item) for item in value)
+        return result
+    return value
