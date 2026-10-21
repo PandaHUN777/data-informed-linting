@@ -32,7 +32,7 @@ def _has_constructor_values(context: GuaranteeCalculationContext, **expected: An
 
 
 @multi_guarantee(
-    guarantee_id="standard-scaler-hasna",
+    guarantee_id="SS-0002",
     api_endpoints=FIT_TRANSFORM_ENDPOINTS,
     applies_to=("hasna",),
 )
@@ -41,7 +41,7 @@ def standard_scaler_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 @multi_guarantee(
-    guarantee_id="standard-scaler-dtype",
+    guarantee_id="SS-0003",
     api_endpoints=FIT_TRANSFORM_ENDPOINTS,
     applies_to=("dtype",),
 )
@@ -50,7 +50,7 @@ def standard_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-structure",
+    guarantee_id="SS-0004",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("columns", "column_count", "shape", "nunique", "row_count"),
 )
@@ -59,7 +59,7 @@ def standard_scaler_transform_structure(context: GuaranteeCalculationContext) ->
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-no-scaling",
+    guarantee_id="SS-0005",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("*",),
     applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
@@ -70,7 +70,7 @@ def standard_scaler_transform_no_scaling(context: GuaranteeCalculationContext) -
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-zscore-point",
+    guarantee_id="SS-0006",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("mean", "min", "max"),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=True),
@@ -80,7 +80,7 @@ def standard_scaler_transform_zscore_point(context: GuaranteeCalculationContext)
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-offset-point",
+    guarantee_id="SS-0007",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("mean", "min", "max"),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=False),
@@ -90,7 +90,7 @@ def standard_scaler_transform_offset_point(context: GuaranteeCalculationContext)
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-zscore-l2",
+    guarantee_id="SS-0008",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=True),
@@ -100,7 +100,7 @@ def standard_scaler_transform_zscore_l2(context: GuaranteeCalculationContext) ->
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-mean-centered-l2",
+    guarantee_id="SS-0009",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=False),
@@ -110,7 +110,7 @@ def standard_scaler_transform_mean_centered_l2(context: GuaranteeCalculationCont
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-std-scaled-l2",
+    guarantee_id="SS-0010",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=True),
@@ -128,7 +128,7 @@ def standard_scaler_transform_std_scaled_l2(context: GuaranteeCalculationContext
 
 
 @guarantee(
-    guarantee_id="standard-scaler-transform-std",
+    guarantee_id="SS-0011",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("std",),
     precondition=lambda context: _has_constructor_values(context, with_std=True),
@@ -146,7 +146,7 @@ def standard_scaler_transform_std(context: GuaranteeCalculationContext) -> float
 
 
 @multi_guarantee(
-    guarantee_id="standard-scaler-fit-transform-mean",
+    guarantee_id="SS-0012",
     api_endpoints=(f"{ENDPOINT}.fit_transform",),
     applies_to=("mean",),
     precondition=lambda context: _has_constructor_values(context, with_mean=True),
@@ -156,7 +156,7 @@ def standard_scaler_fit_transform_mean(context: GuaranteeCalculationContext) -> 
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-std",
+    guarantee_id="SS-0013",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("std", "variance"),
     precondition=lambda context: _has_constructor_values(context, with_std=True),
@@ -166,7 +166,7 @@ def standard_scaler_fit_transform_std(context: GuaranteeCalculationContext) -> i
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-structure",
+    guarantee_id="SS-0014",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
 )
@@ -175,7 +175,7 @@ def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-no-scaling",
+    guarantee_id="SS-0015",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("*",),
     applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
@@ -186,7 +186,7 @@ def standard_scaler_fit_transform_no_scaling(context: GuaranteeCalculationContex
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-zscore-point",
+    guarantee_id="SS-0016",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("min", "max"),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=True),
@@ -196,7 +196,7 @@ def standard_scaler_fit_transform_zscore_point(context: GuaranteeCalculationCont
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-offset-point",
+    guarantee_id="SS-0017",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("min", "max"),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=False),
@@ -206,7 +206,7 @@ def standard_scaler_fit_transform_offset_point(context: GuaranteeCalculationCont
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-zscore-l2",
+    guarantee_id="SS-0018",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=True),
@@ -216,7 +216,7 @@ def standard_scaler_fit_transform_zscore_l2(context: GuaranteeCalculationContext
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-mean-centered-l2",
+    guarantee_id="SS-0019",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=True, with_std=False),
@@ -226,7 +226,7 @@ def standard_scaler_fit_transform_mean_centered_l2(context: GuaranteeCalculation
 
 
 @guarantee(
-    guarantee_id="standard-scaler-fit-transform-std-scaled-l2",
+    guarantee_id="SS-0020",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("l2_norm",),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=True),

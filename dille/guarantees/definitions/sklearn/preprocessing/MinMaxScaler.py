@@ -14,7 +14,7 @@ TRANSFORM_ENDPOINTS = (f"{ENDPOINT}.transform", f"{ENDPOINT}.fit_transform")
 
 
 @multi_guarantee(
-    guarantee_id="minmax-scaler-dtype",
+    guarantee_id="MMS-0002",
     api_endpoints=TRANSFORM_ENDPOINTS,
     applies_to=("dtype",),
 )
@@ -23,7 +23,7 @@ def minmax_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 
 
 @multi_guarantee(
-    guarantee_id="minmax-scaler-inherited-structure",
+    guarantee_id="MMS-0003",
     api_endpoints=TRANSFORM_ENDPOINTS,
     applies_to=("columns", "column_count", "shape", "nunique", "hasna"),
 )
@@ -32,7 +32,7 @@ def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
 
 
 @guarantee(
-    guarantee_id="minmax-scaler-transform-point-statistic",
+    guarantee_id="MMS-0004",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
@@ -41,7 +41,7 @@ def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext
 
 
 @guarantee(
-    guarantee_id="minmax-scaler-transform-l2-norm",
+    guarantee_id="MMS-0005",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("l2_norm",),
 )
@@ -50,7 +50,7 @@ def minmax_scaler_transform_l2_norm(context: GuaranteeCalculationContext) -> Num
 
 
 @guarantee(
-    guarantee_id="minmax-scaler-fit-transform-point-statistic",
+    guarantee_id="MMS-0006",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
@@ -59,7 +59,7 @@ def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationCon
 
 
 @guarantee(
-    guarantee_id="minmax-scaler-fit-transform-l2-norm",
+    guarantee_id="MMS-0007",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("l2_norm",),
 )

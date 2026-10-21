@@ -9,7 +9,7 @@ ENDPOINT = "sklearn.model_selection.train_test_split"
 
 
 @guarantee(
-    guarantee_id="train-test-split-inherited-properties",
+    guarantee_id="TTS-0001",
     api_endpoint=ENDPOINT,
     applies_to=("*",),
     applies_not_to=("row_count",),
@@ -23,7 +23,7 @@ def train_test_split_inherited_properties(context: GuaranteeCalculationContext):
 
 
 @guarantee(
-    guarantee_id="train-test-split-row-count",
+    guarantee_id="TTS-0002",
     api_endpoint=ENDPOINT,
     applies_to=("row_count",),
 )

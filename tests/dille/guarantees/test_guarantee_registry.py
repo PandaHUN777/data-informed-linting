@@ -1,4 +1,5 @@
 import inspect
+import re
 from typing import get_type_hints
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
@@ -14,6 +15,7 @@ def test_discover_guarantees_from_definition_package():
     assert guarantees
     assert all(isinstance(guarantee, Guarantee) for guarantee in guarantees)
     assert len({guarantee.id for guarantee in guarantees}) == len(guarantees)
+    assert all(re.fullmatch(r"[A-Z]{2,4}-00\d{2}(?:-\d+)?", guarantee.id) for guarantee in guarantees)
 
 
 def test_guarantee_calculators_accept_calculation_context():

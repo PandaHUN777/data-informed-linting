@@ -6,7 +6,7 @@ from dille.guarantees.decorators import guarantee
 
 
 @guarantee(
-    guarantee_id="numpy-array-inherits-properties",
+    guarantee_id="NA-0001",
     api_endpoint="numpy.array",
     applies_to=("*",),
 )

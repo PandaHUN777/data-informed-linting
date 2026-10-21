@@ -17,7 +17,7 @@ DATAFRAME_ENDPOINTS = ("pandas.DataFrame", "pandas.core.frame.DataFrame")
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-fillna-hasna",
+    guarantee_id="DF-0001",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("hasna",),
 )
@@ -26,7 +26,7 @@ def dataframe_fillna_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-fillna-structure",
+    guarantee_id="DF-0002",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("columns", "column_count", "shape"),
 )
@@ -35,7 +35,7 @@ def dataframe_fillna_structure(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-fillna-statistics",
+    guarantee_id="DF-0003",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("value_counts", "l2_norm", "nunique", "min", "max"),
 )
@@ -44,7 +44,7 @@ def dataframe_fillna_statistics(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-fillna-correlation",
+    guarantee_id="DF-0004",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("spearman", "pearson", "kendall"),
 )
@@ -53,7 +53,7 @@ def dataframe_fillna_correlation(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-fillna-variance",
+    guarantee_id="DF-0005",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("variance",),
 )
@@ -62,7 +62,7 @@ def dataframe_fillna_variance(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-drop-columns",
+    guarantee_id="DF-0006",
     api_endpoints=tuple(f"{api}.drop" for api in DATAFRAME_ENDPOINTS),
     applies_to=("columns",),
 )
@@ -71,7 +71,7 @@ def dataframe_drop_columns_guarantee(context: GuaranteeCalculationContext) -> li
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-copy-properties",
+    guarantee_id="DF-0007",
     api_endpoints=tuple(f"{api}.copy" for api in DATAFRAME_ENDPOINTS),
     applies_to=("*",),
 )
@@ -80,7 +80,7 @@ def dataframe_copy_properties(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-dropna-hasna",
+    guarantee_id="DF-0008",
     api_endpoints=tuple(f"{api}.dropna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("hasna",),
 )
@@ -89,7 +89,7 @@ def dataframe_dropna_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-dropna-inherited-properties",
+    guarantee_id="DF-0009",
     api_endpoints=tuple(f"{api}.dropna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("columns", "column_count", "l2_norm", "min", "max", "spearman", "pearson", "kendall", "variance"),
 )
@@ -98,7 +98,7 @@ def dataframe_dropna_inherited_properties(context: GuaranteeCalculationContext) 
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-dropna-nunique",
+    guarantee_id="DF-0010",
     api_endpoints=tuple(f"{api}.dropna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("nunique",),
 )
@@ -107,7 +107,7 @@ def dataframe_dropna_nunique(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-dropna-value-counts",
+    guarantee_id="DF-0011",
     api_endpoints=tuple(f"{api}.dropna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("value_counts",),
 )
@@ -116,7 +116,7 @@ def dataframe_dropna_value_counts(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="dataframe-dropna-rows",
+    guarantee_id="DF-0012",
     api_endpoints=tuple(f"{api}.dropna" for api in DATAFRAME_ENDPOINTS),
     applies_to=("row_count", "shape"),
 )

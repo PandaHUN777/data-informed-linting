@@ -6,7 +6,7 @@ from dille.guarantees.decorators import guarantee
 
 
 @guarantee(
-    guarantee_id="pandas-read-csv-shadow-properties",
+    guarantee_id="PRC-0001",
     api_endpoint="pandas.read_csv",
     applies_to=("*",),
 )

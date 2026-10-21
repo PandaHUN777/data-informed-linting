@@ -13,7 +13,7 @@ def _errors_is(context: GuaranteeCalculationContext, expected: str) -> bool:
 
 
 @guarantee(
-    guarantee_id="pandas-to-numeric-raise-hasna",
+    guarantee_id="PN-0006",
     api_endpoint=ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "raise"),
@@ -23,7 +23,7 @@ def to_numeric_raise_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 @guarantee(
-    guarantee_id="pandas-to-numeric-ignore-hasna",
+    guarantee_id="PN-0007",
     api_endpoint=ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "ignore"),
@@ -33,7 +33,7 @@ def to_numeric_ignore_hasna(context: GuaranteeCalculationContext) -> Any:
 
 
 @guarantee(
-    guarantee_id="pandas-to-numeric-coerce-hasna",
+    guarantee_id="PN-0008",
     api_endpoint=ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "coerce"),
@@ -43,7 +43,7 @@ def to_numeric_coerce_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 @guarantee(
-    guarantee_id="pandas-to-numeric-inherited-properties",
+    guarantee_id="PN-0009",
     api_endpoint=ENDPOINT,
     applies_to=("*",),
     applies_not_to=("hasna",),
