@@ -180,5 +180,5 @@ class DatasetApiConflictChecker(BaseChecker):
                 end_col_offset=origin.end_col_offset,
             )
         else:
-            logger.error("Reporting failed contract without traced identity")
+            logger.warning("Reporting failed contract without traced identity")
             self.add_message(failed_rule.id, node=node)
