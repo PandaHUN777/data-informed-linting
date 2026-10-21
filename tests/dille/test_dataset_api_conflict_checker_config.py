@@ -35,14 +35,14 @@ def test_registry_filters_are_configurable_lists():
         rule_include_prefixes=["RFC-0102"],
         rule_include_tags=["data"],
         rule_exclude_tags=["not implemented", "deprecated"],
-        guarantee_include_prefixes=["pandas-read-csv"],
+        guarantee_include_prefixes=["PRC-0001"],
         guarantee_exclude_tags=["not implemented", "deprecated"],
     )
 
     checker = DatasetApiConflictChecker(UnittestLinter(), config=config)
 
     assert [rule.id for rule in checker._state.rule_registry.all()] == ["RFC-0102"]
-    assert [guarantee.id for guarantee in checker._state.guarantee_registry.all()] == ["pandas-read-csv-shadow-properties"]
+    assert [guarantee.id for guarantee in checker._state.guarantee_registry.all()] == ["PRC-0001"]
     assert config.to_dict()["rule_include_prefixes"] == ["RFC-0102"]
     assert config.to_dict()["guarantee_exclude_tags"] == ["not implemented", "deprecated"]
 
