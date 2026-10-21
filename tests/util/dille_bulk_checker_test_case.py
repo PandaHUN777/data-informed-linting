@@ -66,7 +66,7 @@ class DilleBulkCheckerTestCase:
         if not collected_args:
             raise ValueError("Did not collect any test cases")
         result = tuple(sorted(collected_args))
-        logger.info(f'Collected {len(result)} bulk test arguments.')
+        logger.info(f"Collected {len(result)} bulk test arguments.")
         return result
 
     def get_logs(self) -> list[list[tuple[int, str]]]:

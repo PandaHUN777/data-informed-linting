@@ -1,6 +1,5 @@
-from pathlib import Path
-
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from pylint.testutils.output_line import MessageTest
@@ -12,14 +11,14 @@ SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     data_backend="complete_dataset",
     create_precomputed_files_on_close=True,
     global_precomputed_output_file_path=Path("precomputed.pickle"),
-    precompute_writer_type="pickle"
+    precompute_writer_type="pickle",
 )
 
 PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     data_backend="precomputed",
     create_precomputed_files_on_close=False,
     global_precomputed_input_file_path=Path("precomputed.pickle"),
-    precompute_loader_type="pickle"
+    precompute_loader_type="pickle",
 )
 
 SAMPLED_LOCAL_CONFIG = replace(
@@ -59,7 +58,9 @@ class TestPrecomputedWritingAndLoading(DilleBulkCheckerTestCase):
         flags = self._bulk_executor.get_flags()
         return flags
 
-    def _assert_equivalent_flags(self, expected_flags: list[list[MessageTest]], received_flags: list[list[MessageTest]]) -> None:
+    def _assert_equivalent_flags(
+        self, expected_flags: list[list[MessageTest]], received_flags: list[list[MessageTest]]
+    ) -> None:
         assert len(expected_flags) == len(received_flags)
         for first_messages, second_messages in zip(expected_flags, received_flags):
             assert len(first_messages) == len(second_messages), (
