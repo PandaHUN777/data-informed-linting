@@ -22,25 +22,79 @@ When adding a checker test:
    `tests/dille/rules/test_individual_rules/`. Follow the closest existing
    checker test, such as
    [`test_sklearn_rf.py`](../../../tests/dille/rules/test_individual_rules/test_sklearn_rf.py).
-2. Define a test class based on `DilleCheckerTestCase`. Configure its
-   `CHECKER_CLASS`; supply `CHECKER_ARGS` and/or `CHECKER_KWARGS` when the
-   checker needs constructor arguments; set `TARGET_RULES` to the rule prefixes
-   under test; and set `RUN_SAFE` when the test needs a particular safe-mode
-   behavior.
-3. Use `walk_script(source)` to parse the source, transform the AST, and walk
-   the transformed tree through the checker. It returns the original parsed AST
-   as well, so locate expected diagnostic nodes in the source AST rather than
-   relying on transformed-node locations.
-4. Assert diagnostics with `RegexMessageTest` from
+2. Rule tests must use a test class based on `DilleCheckerTestCase`. Configure
+   its `CHECKER_CLASS`; supply `CHECKER_ARGS` and/or `CHECKER_KWARGS` when the
+   checker needs constructor arguments; and set `TARGET_RULES` to the rule
+   prefixes under test so only those rules are enabled.
+3. Set `RUN_SAFE = False` for tests of individual rules. This makes a rule
+   crash fail the test instead of being swallowed by the safe-mode wrapper.
+   For other checker tests, choose the setting based on whether detecting a
+   crash is part of the test; bulk tests that check consistency across many
+   rules use safe mode.
+4. Use `walk_script(source)` to parse the source and walk the resulting Astroid
+   tree through the checker. It parses once with Astroid transforms disabled
+   and once with them enabled, walks the latter, and returns the former for
+   finding expected diagnostic locations. It does **not** run Dille's old
+   source-preprocessing pipeline described below.
+5. Write individual-rule test snippets in the normalized shape that the old
+   production preprocessing pipeline presents to the checker, rather than
+   relying on that pipeline to rewrite the snippet. Production analysis calls
+   [`preprocess_pycode`](../../../dille/ast_transformation/old/transform.py)
+   before Pylint; `walk_script` does not. In particular:
+   - Expand import aliases in uses (for example, use
+     `sklearn.ensemble.RandomForestClassifier()` rather than an alias imported
+     with `from ... import ... as ...`).
+   - Extract non-name call arguments into preceding assignments, and split
+     chained calls, attributes, or subscripts into intermediate assignments
+     where needed.
+   - Express in-place operations as assignments without the `inplace` keyword
+     (for example, `df = df.dropna()` rather than `df.dropna(inplace=True)`).
+   - Write known, statically iterable loops as the repeated statements they
+     become after unrolling. Inline self-defined helper-function behavior
+     where the test is about a rule, not about function unfolding; local
+     function and class definitions are extracted from the analyzed module.
+   - Write bare call expression statements as assignments (for example,
+     `_result = model.fit(X, y)`).
+
+   For example, source such as:
+
+   ```python
+   from pandas import read_csv as load
+   df = load("data.csv")
+   df.dropna(inplace=True)
+   model.fit(transform(df), y)
+   ```
+
+   is presented to the checker in a shape like:
+
+   ```python
+   import pandas
+   _path = "data.csv"
+   df = pandas.read_csv(_path)
+   df = df.dropna()
+   _transformed = transform(df)
+   _result = model.fit(_transformed, y)
+   ```
+
+   The temporary variable names above are illustrative; test the normalized
+   operations and data flow, not the exact generated counter values. If the
+   transformation itself is the behavior under test, use the dedicated AST
+   transformation tests instead.
+6. Assert diagnostics with `RegexMessageTest` from
    [`tests/util/regex_message_test.py`](../../../tests/util/regex_message_test.py).
    Use its node-based constructor to associate the expectation with a source
    location. Message IDs are matched as regular expressions using a full match;
-   the helpers can check presence or absence and, where appropriate, strict
-   count or order. Preserve position checks unless the test specifically needs
-   to opt out.
-5. Cover both the expected diagnostic and nearby non-diagnostic cases when
-   relevant. Keep each test focused on the rule behavior and use generated
-   resources only when they are needed by the sample script.
+   `assert_adds_messages` checks that each expected diagnostic is present at
+   its expected location, but allows additional messages and does not enforce
+   their order. Prefer `assert_adds_messages_strict` when the exact diagnostics
+   and their order are deterministic; it checks exact count and order. If
+   multiple messages may be emitted in arbitrary order, use the more lenient
+   helper. Preserve position checks unless the test specifically needs to opt
+   out.
+7. Cover both the expected diagnostic and nearby non-diagnostic cases when
+   relevant. Prefer existing script templates and registered dataset
+   generators when a test needs data-backed source. Keep each test focused on
+   the rule behavior.
 
 ## Test Resource Management
 
@@ -51,12 +105,12 @@ helpers are in
 generator registration is defined in
 [`data_generator_decorator.py`](../../../tests/resources/data_generators/data_generator_decorator.py).
 
-The resource manager imports generator modules, discovers decorated functions,
-and caches the registry as a singleton. On first registry initialization it
-removes the existing generated-data directory. Missing dataset files are then
-generated lazily. Keep this lifecycle in mind when tests depend on generated
-files: do not assume a previously generated file survives initialization, and
-avoid relying on unrelated state in that directory.
+> **Important lifecycle:** The resource manager imports generator modules,
+> discovers decorated functions, and caches the registry as a singleton. On
+> first registry initialization it removes the existing generated-data
+> directory; missing dataset files are then generated lazily. Do not assume a
+> previously generated file survives initialization or rely on unrelated state
+> in that directory.
 
 Use the resource helpers instead of hard-coding generated-file paths:
 
