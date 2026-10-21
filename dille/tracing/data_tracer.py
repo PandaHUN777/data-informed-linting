@@ -1,7 +1,7 @@
 import logging
 from dataclasses import dataclass
 from functools import cache
-from typing import Tuple, TypeAlias
+from typing import Tuple, TypeAlias, overload
 
 import astroid.nodes as nodes
 from astroid.const import Context
@@ -227,7 +227,25 @@ class DataTracer:
         trace = self._data[key]
         return trace
 
+    @overload
     def trace_exists(self, key: DataTraceKey) -> bool:
+        """
+        Method that tests whether the specified DataTraceKey exists among
+        the traces.
+        """
+        ...
+
+    @overload
+    def trace_exists(self, key: nodes.NodeNG) -> bool:
+        """
+        Helper method that first extracts the key corresponding to the node,
+        and then tests if the key exists in the data traces.
+        """
+        ...
+
+    def trace_exists(self, key: DataTraceKey | nodes.NodeNG) -> bool:
+        if isinstance(key, nodes.NodeNG):
+            key = self.get_singular_key(key)
         exists = key in self._data
         return exists
 

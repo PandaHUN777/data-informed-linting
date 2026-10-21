@@ -156,7 +156,7 @@ def no_invalid_classification_scoring_metric(
     predictor_constructors: Collection[str],
 ) -> bool:
     """Check model-selection scoring for the supplied classification estimators."""
-    return _no_invalid_scoring_metric(
+    return no_invalid_scoring_metric(
         context,
         predictor_constructors=predictor_constructors,
         valid_metric_functions=CLASSIFICATION_METRIC_FUNCTIONS,
@@ -172,7 +172,7 @@ def no_invalid_regression_scoring_metric(
     predictor_constructors: Collection[str],
 ) -> bool:
     """Check model-selection scoring for the supplied regression estimators."""
-    return _no_invalid_scoring_metric(
+    return no_invalid_scoring_metric(
         context,
         predictor_constructors=predictor_constructors,
         valid_metric_functions=REGRESSION_METRIC_FUNCTIONS,
@@ -209,7 +209,7 @@ def _no_invalid_evaluation_metric(
     return result
 
 
-def _no_invalid_scoring_metric(
+def no_invalid_scoring_metric(
     context: RuleEvaluationContext,
     *,
     predictor_constructors: Collection[str],
@@ -284,9 +284,11 @@ def _predictor_constructor_from_value(
         pending.extend(current.parents)
 
     if len(found_constructors) != 1:
-        constructor = None
-        return constructor
-    constructor = next(iter(found_constructors))
+        # If we don't find a constructor, or when we find multiple, we return None,
+        # as it's unclear which one to pick.
+        logger.warning(f'Found {len(found_constructors)} constructors, while expecting only 1.')
+        return None
+    constructor = found_constructors.pop()
     return constructor
 
 

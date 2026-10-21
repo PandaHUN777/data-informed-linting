@@ -1,5 +1,5 @@
 import logging
-from typing import Any
+from typing import Any, overload
 
 import astroid.nodes as nodes
 
@@ -9,6 +9,7 @@ from dille.astroid_tools.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_e
 from dille.astroid_tools.types import AstroidName
 from dille.tracing.data_tracer import DataTracer
 from dille.util.importing.dynamic_imports import import_method
+from dille.util.depricated import dille_deprecated
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,38 @@ class EnrichedKwargs(Kwargs):
         return const
 
 
-def build_enriched_kwargs_from_call(
+@dille_deprecated('use `build_enriched_kwargs`')
+def build_enriched_kwargs_from_call(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
+    # TODO: Replace all calls to this with `build_enriched_kwargs`
+    return build_enriched_kwargs(node, state, set_defaults)
+
+
+@dille_deprecated('use `build_enriched_kwargs`')
+def build_enriched_kwargs_from_subscript(node: nodes.Subscript, state: CheckerState) -> EnrichedKwargs:
+    # TODO: Replace all calls to this with `build_enriched_kwargs`
+    return build_enriched_kwargs(node, state)
+
+
+@overload
+def build_enriched_kwargs(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
+    ...
+
+
+@overload
+def build_enriched_kwargs(node: nodes.Subscript, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
+    ...
+
+
+def build_enriched_kwargs(node: nodes.Call | nodes.Subscript, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
+    if isinstance(node, nodes.Call):
+        return _build_enriched_kwargs_from_call(node, state, set_defaults)
+    elif isinstance(node, nodes.Subscript):
+        return _build_enriched_kwargs_from_subscript(node, state)
+    else:
+        raise TypeError("Expected nodes.Call | nodes.Subscript, recieved", type(node))
+
+
+def _build_enriched_kwargs_from_call(
         node: nodes.Call,
         state: CheckerState,
         set_defaults: bool = True
@@ -78,7 +110,7 @@ def build_enriched_kwargs_from_call(
     return kwargs
 
 
-def build_enriched_kwargs_from_subscript(node: nodes.Subscript, state: CheckerState) -> EnrichedKwargs:
+def _build_enriched_kwargs_from_subscript(node: nodes.Subscript, state: CheckerState) -> EnrichedKwargs:
     """Factory method to create `EnrichedKwargs` intead of `Kwargs` objects."""
     kwargs = {"self": Kwarg(node.value), "slice": Kwarg(node.slice)}
     enriched_kwargs = EnrichedKwargs(kwargs=kwargs, data_tracer=state.data_tracer)

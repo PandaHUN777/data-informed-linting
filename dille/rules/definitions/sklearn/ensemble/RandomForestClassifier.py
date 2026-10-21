@@ -29,6 +29,7 @@ from dille.rules.evaluators.data import (
 )
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
+from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
 from dille.rules.evaluators.structural.evaluation_metrics import (
     ALL_EVALUATION_METRIC_FUNCTIONS,
     no_invalid_classification_evaluation_metric,
@@ -448,13 +449,13 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id="RFC-0201", api_endpoint=FIT_ENDPOINT, tags=["structural", "not implemented"])
+@rule(rule_id="RFC-0201", api_endpoint=FIT_ENDPOINT, tags=["structural"])
 def use_cross_validation(context: RuleEvaluationContext) -> bool:
     """
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
     """
-    raise NotImplementedError("use_cross_vaidation")
+    return estimator_uses_cross_validation(context)
 
 
 @multi_rule(

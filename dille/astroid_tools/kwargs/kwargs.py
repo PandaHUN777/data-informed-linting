@@ -36,7 +36,7 @@ class Kwargs:
 
     def _get_value(self, keyword: str) -> Any:
         if not self.has(keyword):
-            raise KeyError(f"Requested keyword '{keyword}' does not exist in `Kwargs` object.")
+            raise KeyError(f"Requested keyword '{keyword}' does not exist. Known keywords are: {list(self.keywords())}")
         argument = self._kwargs[keyword]
         return argument.value
 

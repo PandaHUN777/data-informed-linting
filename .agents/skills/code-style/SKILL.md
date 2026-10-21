@@ -10,6 +10,10 @@ the standard for new and modified code, even where older code follows a
 different convention. Do not make unrelated changes just to bring legacy code
 into compliance.
 
+Apply these styling rules only to code you add or alter for the requested
+change. Do not restyle or otherwise modify unaffected existing code unless the
+user explicitly asks you to refactor it.
+
 ## Collection construction
 
 - Create empty collections with constructors: use `list()`, `dict()`,
@@ -25,18 +29,22 @@ into compliance.
 
 ## Return values
 
-- For a function that computes or chooses a return value, assign that value
-  to a clearly named local variable, then return the variable. This applies
-  to expressions, conditional results, and calls that perform computation.
-  It keeps the result easy to inspect while debugging.
+- Assign a computed return value to a clearly named local variable, then
+  return the variable. This applies to expressions, conditional results, and
+  function or method calls whenever the current function or method implements
+  any logic of its own. It keeps the result easy to inspect while debugging.
 - Constant values such as string, numeric, boolean, or `None` literals may be
   returned directly without first assigning them to a variable.
-- Apart from constants and direct delegation, return a name or a tuple of
+- Add a short explanatory comment alongside every direct return of a constant
+  value (for example, `True`, `False`, or `None). Explain why that value is
+  returned and, where relevant, the assumptions or design decision behind it.
+- Apart from constants and pure delegation, return a name or a tuple of
   names. Do not return an inline expression such as a string operation or
   conditional expression.
-- Exception: a function whose only behavior is to delegate directly to
-  another function, without adding logic or transforming its result, may
-  return that call directly.
+- A function or method may directly return another function or method's result
+  only when it exclusively calls that function or method and implements no
+  logic itself. If it performs any logic, assign the call's result to a
+  clearly named local variable before returning it.
 
 For example, assign the joined string before returning it:
 
@@ -45,7 +53,7 @@ result = ".".join(reversed(parts))
 return result
 ```
 
-A thin wrapper that only delegates may return the call:
+A method that only delegates and implements no logic may return the call:
 
 ```python
 return no_invalid_regression_scoring_metric(
@@ -62,15 +70,31 @@ return no_invalid_regression_scoring_metric(
 - Use precise types and follow the project's supported Python version. Avoid
   adding annotations to local variables unless they improve clarity or resolve
   ambiguity.
+- For public methods with an optional parameter defaulting to `None`, use
+  `Optional[SomeType]` to annotate the parameter. Reserve this `Optional[]`
+  style for public-facing methods.
+- Private methods should generally avoid default parameter values. If a
+  private method's parameter may be `None`, annotate it as
+  `SomeType | None`, using the actual underlying type.
 - Make parameters keyword-only with `*` when they are very likely to be
   constant configuration options rather than computed or data-bearing values.
   This commonly applies to boolean flags and string options; it prevents
   positional calls from obscuring what the option means.
+- When a function relies on a module-level constant or other static global
+  value, prefer exposing a corresponding parameter so callers can override
+  that value. Make the parameter keyword-only when it is configuration, and
+  default it to the global constant to preserve existing behavior. Apply this
+  when the value is a meaningful variation point, not merely to expose every
+  implementation detail.
 
 For example:
 
 ```python
-def configure_model(model: Model, *, strategy: str, enabled: bool) -> None:
+def use_cross_validation(
+    context: RuleEvaluationContext,
+    *,
+    cross_validation_endpoints: Collection[str] = CROSS_VALIDATION_ENDPOINTS,
+) -> bool:
     ...
 ```
 
@@ -84,6 +108,8 @@ def configure_model(model: Model, *, strategy: str, enabled: bool) -> None:
   they clarify purpose or behavior.
 - Group imports into standard-library, third-party, and project imports,
   separated by blank lines, following nearby code where practical.
+- Avoid the assignment expression operator `:=`; it is generally less readable
+  than assigning to a name in a separate statement.
 - Name pytest tests with the `test_` prefix and keep tests focused on the
   behavior they verify.
 
@@ -93,5 +119,10 @@ def configure_model(model: Model, *, strategy: str, enabled: bool) -> None:
    deviations in existing code as legacy when they conflict with this guide.
 2. Apply the return-value and annotation rules consistently across every
    function changed.
-3. For Python changes, run the relevant tests. Use the project's configured
+3. After the script or module is functional, review method and function order.
+   Prefer a top-to-bottom layout where a caller appears before the definitions
+   of the methods or functions it calls, so readers can follow the flow into
+   the implementation. Keep exceptions where this ordering is impractical or
+   misleading, such as recursion or calls made at module level.
+4. For Python changes, run the relevant tests. Use the project's configured
    formatter check when appropriate: `uv run black --check dille tests`.
