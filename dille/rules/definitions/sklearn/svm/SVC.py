@@ -5,19 +5,16 @@ from dataclasses import replace
 from astroid import nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     no_class_imbalance,
     no_high_cardinality,
+    no_multiclass_support,
     no_unequal_ranges,
     no_unequal_scales,
-    no_multiclass_support,
 )
-from dille.rules.evaluators.hyperparameters import (
-    has_expected_parameters,
-    no_constructor_hyperparameter_incompatibility,
-)
-from dille.rules.decorators import multi_rule, rule
+from dille.rules.evaluators.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
 
 CONSTRUCTOR = "sklearn.svm.SVC"
 FIT = f"{CONSTRUCTOR}.fit"

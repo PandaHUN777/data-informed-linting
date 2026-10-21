@@ -122,7 +122,9 @@ def _l2_minmax_transform(
         raise TypeError("MinMaxScaler inputs must resolve to AST nodes")
     fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
     fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
-    l2_norm = context.state.property_resolver.get_property(node=transformed, property="l2_norm", column_name=context.target_column)
+    l2_norm = context.state.property_resolver.get_property(
+        node=transformed, property="l2_norm", column_name=context.target_column
+    )
     row_count = context.state.property_resolver.get_property(
         node=transformed, property="row_count", column_name=context.target_column
     )

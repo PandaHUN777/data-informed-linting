@@ -1,25 +1,23 @@
 """Rules for sklearn.naive_bayes.GaussianNB."""
 
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     column_property_greater_than,
     column_property_less_than,
+    input_must_be_matrix,
     is_normally_distributed,
     is_numeric_data,
     max_iqr,
+    mean_and_variance_are_similar,
     more_than_one_label,
     no_class_imbalance,
     no_high_pairwise_spearman_correlation,
     no_missing_data,
+    no_unseen_classes,
     require_consistent_sample_size,
-    input_must_be_matrix,
 )
 from dille.rules.evaluators.structural.structural import preserve_column_order
-from dille.rules.evaluators.data import (
-    mean_and_variance_are_similar,
-    no_unseen_classes,
-)
-from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.naive_bayes.GaussianNB"
 FIT = f"{CONSTRUCTOR}.fit"

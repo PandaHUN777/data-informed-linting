@@ -52,7 +52,7 @@ def standard_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 @guarantee(
     guarantee_id="standard-scaler-transform-structure",
     api_endpoint=f"{ENDPOINT}.transform",
-    applies_to=("columns", "column_count", "shape", "nunique", 'row_count'),
+    applies_to=("columns", "column_count", "shape", "nunique", "row_count"),
 )
 def standard_scaler_transform_structure(context: GuaranteeCalculationContext) -> Any:
     return inherit_property(context, data_parameter="X")
@@ -62,7 +62,7 @@ def standard_scaler_transform_structure(context: GuaranteeCalculationContext) ->
     guarantee_id="standard-scaler-transform-no-scaling",
     api_endpoint=f"{ENDPOINT}.transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
@@ -168,7 +168,7 @@ def standard_scaler_fit_transform_std(context: GuaranteeCalculationContext) -> i
 @guarantee(
     guarantee_id="standard-scaler-fit-transform-structure",
     api_endpoint=f"{ENDPOINT}.fit_transform",
-    applies_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
+    applies_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
 )
 def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext) -> Any:
     return inherit_property(context, data_parameter="X")
@@ -178,7 +178,7 @@ def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext
     guarantee_id="standard-scaler-fit-transform-no-scaling",
     api_endpoint=f"{ENDPOINT}.fit_transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", 'row_count'),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_fit_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
@@ -236,7 +236,9 @@ def standard_scaler_fit_transform_std_scaled_l2(context: GuaranteeCalculationCon
     if not isinstance(fit_data, nodes.NodeNG):
         raise TypeError("StandardScaler input must resolve to an AST node")
     fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
-    transform_std = context.state.property_resolver.get_property(node=fit_data, property="std", column_name=context.target_column)
+    transform_std = context.state.property_resolver.get_property(
+        node=fit_data, property="std", column_name=context.target_column
+    )
     return fit_l2 / transform_std
 
 
@@ -285,7 +287,9 @@ def _zscore_l2_norm(
     fit_data, transformed = _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transform_std = context.state.property_resolver.get_property(node=transformed, property="std", column_name=context.target_column)
+    transform_std = context.state.property_resolver.get_property(
+        node=transformed, property="std", column_name=context.target_column
+    )
     transform_mean = context.state.property_resolver.get_property(
         node=transformed, property="mean", column_name=context.target_column
     )

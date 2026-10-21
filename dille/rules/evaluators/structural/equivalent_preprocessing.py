@@ -3,13 +3,13 @@ from typing import List, Mapping, Tuple
 
 from astroid import nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
+from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
 logger = logging.getLogger(__name__)
@@ -165,7 +165,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
             return False
 
         if not isinstance(train_model_name.ast_node, AstroidName) or not isinstance(test_model_name.ast_node, AstroidName):
-            raise RuntimeError('Train and test model names were not AstroidName objects.')
+            raise RuntimeError("Train and test model names were not AstroidName objects.")
 
         if train_model_name.ast_node.name != test_model_name.ast_node.name:
             logger.info("Train and test data are not transformed using the same model.")
@@ -200,7 +200,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         # as that would mean its fitted on different data.
         prev_data = train_step.get_parent_from_keyword("X")
         if prev_data is None:
-            raise RuntimeError('Could not find previous data.')
+            raise RuntimeError("Could not find previous data.")
         if len(prev_data.parents) > 1:
             raise NotImplementedError("The queried data was assigned a tuple value.")
         prev_train_transform = prev_data.parents[0]

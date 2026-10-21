@@ -1,14 +1,15 @@
-from astroid import nodes, parse
 from typing import cast
 
+from astroid import nodes, parse
+
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.base.checker_state import CheckerState
 from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
-from dille.base.checker_state import CheckerState
 
 
 class FakeKwargs:
@@ -34,7 +35,7 @@ def _context() -> RuleEvaluationContext:
     rule = Rule(id="TEST-1", name="test", api_endpoint="test", evaluator=lambda _: True)
     state = CheckerState()
     state.property_resolver = cast(PropertyResolver, FakePropertyResolver())
-    state.call_tracer= cast(CallTracer, None)
+    state.call_tracer = cast(CallTracer, None)
     state.data_tracer = cast(DataTracer, None)
     return RuleEvaluationContext(
         state=state,

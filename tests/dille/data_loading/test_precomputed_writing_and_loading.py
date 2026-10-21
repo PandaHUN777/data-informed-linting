@@ -1,5 +1,5 @@
-from functools import cache
 from collections.abc import Set
+from functools import cache
 from pathlib import Path
 from typing import Tuple
 

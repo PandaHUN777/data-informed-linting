@@ -11,7 +11,7 @@ from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions import DilleException
 from dille.exceptions.safe import safe
 from dille.extract_pipeline.formatters.factory import get_formatter_from_string
-from dille.extract_pipeline.pipeline_extracter_v2 import PipelineExtracterv2, PipelineCallNode, PipelineNode
+from dille.extract_pipeline.pipeline_extracter_v2 import PipelineCallNode, PipelineExtracterv2, PipelineNode
 from dille.util.dicts.safe_dict import SafeDict
 
 _PIPELINE_METHODS = {"fit", "predict", "transform", "fit_predict", "fit_transform"}
@@ -146,10 +146,7 @@ def _extract_call_order_dependencies(pipeline: dict[str, PipelineNode]) -> dict[
         if self_a is None or self_b is None:
             raise RuntimeError("Pipeline call is missing its `self` argument.")
         if not isinstance(self_a, AstroidName) or not isinstance(self_b, AstroidName):
-            raise TypeError(
-                "Expected AstroidName for self_a and self_b, "
-                f"received {type(self_a)} and {type(self_b)}."
-            )
+            raise TypeError("Expected AstroidName for self_a and self_b, " f"received {type(self_a)} and {type(self_b)}.")
         # NOTE: I'm making the assumption here that no variable is reused at any given point.
         if self_a.name == self_b.name:
             dependencies[key_b].add(key_a)

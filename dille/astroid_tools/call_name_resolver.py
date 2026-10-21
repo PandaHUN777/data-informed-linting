@@ -5,8 +5,8 @@ from typing import Iterable
 
 import astroid.nodes as nodes
 
-from dille.base.checker_state import CheckerState
 from dille.astroid_tools.node_timestamp import get_timestamp_from
+from dille.base.checker_state import CheckerState
 from dille.exceptions.safe import safe
 from dille.util.importing.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object

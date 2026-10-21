@@ -6,7 +6,6 @@ from typing import Any, Literal
 
 from dille.exceptions.dille_exception import DilleException
 
-
 logger = logging.getLogger(__name__)
 
 _APP_ROOT = Path(__file__).parent.parent

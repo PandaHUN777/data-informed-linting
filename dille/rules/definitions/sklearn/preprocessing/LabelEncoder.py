@@ -1,5 +1,6 @@
 """Rules for sklearn.preprocessing.LabelEncoder."""
 
+from dille.rules.decorators import multi_rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     data_is_categorical,
@@ -8,7 +9,6 @@ from dille.rules.evaluators.data import (
     no_missing_data,
     require_shape,
 )
-from dille.rules.decorators import multi_rule
 
 API = "sklearn.preprocessing.LabelEncoder"
 

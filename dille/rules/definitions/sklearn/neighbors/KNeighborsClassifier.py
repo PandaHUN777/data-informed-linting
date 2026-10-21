@@ -2,10 +2,12 @@
 
 from astroid import nodes
 
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     data_is_categorical,
     is_numeric_data,
+    mean_and_variance_are_similar,
     no_class_imbalance_without_mitigation,
     no_high_dimensionality,
     no_missing_data,
@@ -20,8 +22,6 @@ from dille.rules.evaluators.hyperparameters import (
     no_constructor_hyperparameter_incompatibility,
     property_less_than_constructor_hyperparameter,
 )
-from dille.rules.evaluators.data import mean_and_variance_are_similar
-from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.neighbors.KNeighborsClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

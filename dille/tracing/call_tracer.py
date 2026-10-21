@@ -9,10 +9,10 @@ from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
+from dille.base.checker_state import CheckerState
 from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.util.dicts.safe_dict import SafeDict
-from dille.base.checker_state import CheckerState
 
 logger = logging.getLogger(__name__)
 

@@ -1,15 +1,11 @@
-from typing import Callable, Optional, Sequence, Iterable, Tuple
+from typing import Callable, Iterable, Optional, Sequence, Tuple
 
 from dille.rules.rule import Rule
 
 
-def rule(
-    *,
-    rule_id: str,
-    api_endpoint: str,
-    tags: Optional[Sequence[str]] = None
-):
+def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None):
     """Stateless decorator used across any number of rule files."""
+
     def decorator(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rule = Rule(
@@ -21,37 +17,34 @@ def rule(
             # Extracting the description from the doc is a lot cleaner
             # than grabbing it from a string parameter.
             # TODO: We might want to remove parameter info etc. using regex.
-            description=func.__doc__
+            description=func.__doc__,
         )
         _tattoo_evaluator_with_rules(func, new_rule)
         return func
+
     return decorator
 
 
-def multi_rule(
-    *,
-    rule_id: str,
-    api: str,
-    endpoints: Iterable[str],
-    tags: Optional[Sequence[str]] = None
-):
+def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None):
     """Stateless decorator used across any number of rule files."""
+
     def decorator(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rules = list()
         for idx, endpoint in enumerate(endpoints, start=1):
             rule_endpoint = ".".join((api, endpoint))
             new_rule = Rule(
-                id=f'{rule_id}-{idx}',
+                id=f"{rule_id}-{idx}",
                 name=func.__name__,
                 api_endpoint=rule_endpoint,
                 evaluator=func,
                 tags=rule_tags,
-                description=func.__doc__
+                description=func.__doc__,
             )
             new_rules.append(new_rule)
         _tattoo_evaluator_with_rules(func, new_rules)
         return func
+
     return decorator
 
 

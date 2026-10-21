@@ -1,5 +1,5 @@
-from typing import Callable, ParamSpec, Tuple, Concatenate, ParamSpec, Any
 import functools
+from typing import Any, Callable, Concatenate, ParamSpec, Tuple
 
 import astroid.nodes as nodes
 

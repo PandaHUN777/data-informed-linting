@@ -53,21 +53,18 @@ TODO: fix the two import blocks below to point at your actual modules.
 
 from __future__ import annotations
 
-from astroid import nodes
 import logging
 
 import astroid.nodes as nodes
+from astroid import nodes
 
-from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.astroid_tools.call_name_resolver import CallNameResolver
-from dille.astroid_tools.kwargs.enriched_kwargs import (
-    build_enriched_kwargs_from_call,
-    build_enriched_kwargs_from_subscript,
-)
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call, build_enriched_kwargs_from_subscript
+from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
-from dille.extract_pipeline.pipeline_extracter import PipelineNode, BrokenPipelineNode, PipelineCallNode
 from dille.base.checker_state import CheckerState
+from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode
 
 logger = logging.getLogger(__name__)
 
@@ -116,18 +113,14 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
 
     def _extract_for(self, node: nodes.NodeNG, **kwargs) -> PipelineNode:
         if node is None:
-            return BrokenPipelineNode(
-                reason="Encountered a `None` AST node while tracing data flow."
-            )
+            return BrokenPipelineNode(reason="Encountered a `None` AST node while tracing data flow.")
 
         cached = self._node_cache.get(node)
         if cached is not None:
             return cached
 
         if node in self._in_progress:
-            pipeline_node = BrokenPipelineNode(
-                reason=f"Cyclical data flow detected while tracing {node_to_string(node)!r}."
-            )
+            pipeline_node = BrokenPipelineNode(reason=f"Cyclical data flow detected while tracing {node_to_string(node)!r}.")
             self._node_cache[node] = pipeline_node
             return pipeline_node
 
@@ -143,19 +136,13 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
             succeeded, pipeline_node = self.safe_invoke_command(node, **kwargs)
             if not succeeded or pipeline_node is None:
                 pipeline_node = BrokenPipelineNode(
-                    reason=(
-                        f"No extraction command registered for "
-                        f"{type(node).__name__} ({node_to_string(node)!r})."
-                    )
+                    reason=(f"No extraction command registered for " f"{type(node).__name__} ({node_to_string(node)!r}).")
                 )
         except Exception as exc:  # noqa: BLE001 - deliberately broad: any
             # failure (a DataTracer error, a malformed node, ...) should
             # degrade to a BrokenPipelineNode rather than abort extraction.
             pipeline_node = BrokenPipelineNode(
-                reason=(
-                    f"Failed to extract a pipeline node for "
-                    f"{node_to_string(node)!r} ({type(node).__name__}): {exc}"
-                )
+                reason=(f"Failed to extract a pipeline node for " f"{node_to_string(node)!r} ({type(node).__name__}): {exc}")
             )
         finally:
             self._in_progress.discard(node)
@@ -283,7 +270,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
             parents=parents,
             children=None,
             kwargs=enriched_kwargs,
-            keyword_to_parent_mapping={'self': parents[0], 'slice': parents[1]},
+            keyword_to_parent_mapping={"self": parents[0], "slice": parents[1]},
             imported_name=None,
         )
         return pipeline_node

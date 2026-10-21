@@ -42,6 +42,7 @@ from typing import Any
 
 _MISSING = object()
 
+
 class BestEffortEncoder(json.JSONEncoder):
     def encode(self, o: Any) -> str:
         sanitized_obj = self._sanitize_for_json(o)
@@ -50,7 +51,6 @@ class BestEffortEncoder(json.JSONEncoder):
         encoded_str = super().encode(sanitized_obj)
         return encoded_str
 
-    
     def _sanitize_for_json(self, obj: Any) -> Any:
         if isinstance(obj, dict):
             cleaned_dict = dict()
@@ -58,7 +58,7 @@ class BestEffortEncoder(json.JSONEncoder):
                 # JSON keys must be strings, ints, floats, bools, or None
                 if not isinstance(k, (str, int, float, bool)) and k is not None:
                     continue
-                
+
                 cleaned_val = self._sanitize_for_json(v)
                 if cleaned_val is not _MISSING:
                     cleaned_dict[k] = cleaned_val
@@ -81,7 +81,6 @@ class BestEffortEncoder(json.JSONEncoder):
             except (TypeError, OverflowError):
                 result = _MISSING
             return result
-
 
 
 class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
@@ -107,8 +106,8 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         self._key_to_id_mapping: dict[str, NodeId] = dict()
         self._nodes: dict[NodeId, JSONDict] = dict()
         self._json_kwargs = json_kwargs
-        if 'cls' not in json_kwargs:
-            json_kwargs['cls'] = BestEffortEncoder
+        if "cls" not in json_kwargs:
+            json_kwargs["cls"] = BestEffortEncoder
         _validate_json_kwargs(self._json_kwargs)
 
     # ------------------------------------------------------------------ #
@@ -223,9 +222,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         enriched[_IMPORTED_NAME_KEY] = node.imported_name
         return enriched
 
-    def _resolve_parent_keyword(
-        self, parent: PipelineNode | list[PipelineNode]
-    ) -> Tuple[Any, list[Optional[NodeId]]]:
+    def _resolve_parent_keyword(self, parent: PipelineNode | list[PipelineNode]) -> Tuple[Any, list[Optional[NodeId]]]:
         """Resolves a keyword whose value(s) are already-tracked pipeline parents."""
         if isinstance(parent, list):
             refs = [self._id_for_pipeline_node(ele) for ele in parent]
@@ -298,9 +295,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
     # Parameter/value helpers
     # ------------------------------------------------------------------ #
 
-    def _parameter_to_value(
-        self, node: nodes.NodeNG | Sequence[nodes.NodeNG]
-    ) -> Tuple[Optional[Sequence[NodeId]], Any]:
+    def _parameter_to_value(self, node: nodes.NodeNG | Sequence[nodes.NodeNG]) -> Tuple[Optional[Sequence[NodeId]], Any]:
         if isinstance(node, list):
             return self._sequence_parameter_to_value(node)
         if isinstance(node, nodes.List):
@@ -308,9 +303,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         is_reference, value = self._resolve_single_parameter(node)
         return ([value] if is_reference else None), value
 
-    def _sequence_parameter_to_value(
-        self, elements: Sequence[nodes.NodeNG]
-    ) -> Tuple[Optional[list[NodeId]], list[Any]]:
+    def _sequence_parameter_to_value(self, elements: Sequence[nodes.NodeNG]) -> Tuple[Optional[list[NodeId]], list[Any]]:
         resolved = [self._resolve_single_parameter(ele) for ele in elements]
         references = [ref for is_ref, ref in resolved if is_ref] or None
         values = [value for _, value in resolved]

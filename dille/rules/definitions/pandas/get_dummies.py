@@ -1,8 +1,8 @@
 """Rules for pandas.get_dummies."""
 
+from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import data_is_categorical, no_high_cardinality
-from dille.rules.decorators import rule
 
 ENDPOINT = "pandas.get_dummies"
 

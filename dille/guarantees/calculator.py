@@ -10,8 +10,8 @@ from dille.astroid_tools.kwargs.enriched_kwargs import (
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,
 )
-from dille.guarantees.guarantee import Guarantee
 from dille.base.checker_state import CheckerState
+from dille.guarantees.guarantee import Guarantee
 
 logger = logging.getLogger(__name__)
 

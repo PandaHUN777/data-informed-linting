@@ -1,13 +1,9 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.pandas import (
-    get_dummies_columns,
-    get_dummies_mean,
-    get_dummies_shape,
-)
-from dille.guarantees.decorators import guarantee
 from dille.guarantees.calculators.basics import not_implemented_stub
+from dille.guarantees.calculators.pandas import get_dummies_columns, get_dummies_mean, get_dummies_shape
+from dille.guarantees.decorators import guarantee
 
 ENDPOINT = "pandas.get_dummies"
 

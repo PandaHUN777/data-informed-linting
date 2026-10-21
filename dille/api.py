@@ -30,7 +30,8 @@ def _raise_as_dille_exception(func):
             func(*args, **kwargs)
         except Exception as ex:
             func_name = func.__name__
-            raise DilleException(f'Call to `{func_name}` raised an exception.') from ex
+            raise DilleException(f"Call to `{func_name}` raised an exception.") from ex
+
     return wrapper
 
 

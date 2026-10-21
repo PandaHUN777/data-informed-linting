@@ -4,16 +4,18 @@ from typing import List, Mapping
 
 from astroid import nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
+from dille.rules.evaluator import RuleEvaluationContext
 
 logger = logging.getLogger(__name__)
 
 
-def use_random_train_and_test_data(context: RuleEvaluationContext, *, test_data_parameter: str, train_data_parameter: str) -> bool:
+def use_random_train_and_test_data(
+    context: RuleEvaluationContext, *, test_data_parameter: str, train_data_parameter: str
+) -> bool:
     train_test_split_name = "train_test_split"
     random_state_parameter = "random_state"
     data_parameter = "arrays"

@@ -1,17 +1,17 @@
 """Rules for sklearn.preprocessing.MinMaxScaler."""
 
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     column_property_less_than,
     is_numeric_data,
     max_iqr,
+    mean_and_variance_are_similar,
     no_missing_data,
     require_shape,
 )
 from dille.rules.evaluators.hyperparameters import hyperparameter_pair_is_increasing
 from dille.rules.evaluators.structural.structural import preserve_column_order
-from dille.rules.evaluators.data import mean_and_variance_are_similar
-from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.preprocessing.MinMaxScaler"
 FIT_METHODS = [f"{CONSTRUCTOR}.fit", f"{CONSTRUCTOR}.fit_transform"]

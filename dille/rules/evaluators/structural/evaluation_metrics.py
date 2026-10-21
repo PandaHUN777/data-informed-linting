@@ -286,7 +286,7 @@ def _predictor_constructor_from_value(
     if len(found_constructors) != 1:
         # If we don't find a constructor, or when we find multiple, we return None,
         # as it's unclear which one to pick.
-        logger.warning(f'Found {len(found_constructors)} constructors, while expecting only 1.')
+        logger.warning(f"Found {len(found_constructors)} constructors, while expecting only 1.")
         return None
     constructor = found_constructors.pop()
     return constructor

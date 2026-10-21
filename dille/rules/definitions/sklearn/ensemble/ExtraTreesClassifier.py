@@ -2,6 +2,7 @@
 
 from astroid import nodes
 
+from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     column_property_greater_than,
@@ -11,11 +12,7 @@ from dille.rules.evaluators.data import (
     no_multi_output_support,
     no_multiclass_support,
 )
-from dille.rules.evaluators.hyperparameters import (
-    has_expected_parameters,
-    no_constructor_hyperparameter_incompatibility,
-)
-from dille.rules.decorators import rule
+from dille.rules.evaluators.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
 
 CONSTRUCTOR = "sklearn.ensemble.ExtraTreesClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

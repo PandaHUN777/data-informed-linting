@@ -208,9 +208,7 @@ class VisHTMLFormatter(BaseFormatter):
 
         rows.append(self._legend_swatch_row(self.DEFAULT_COLOR, self.DEFAULT_BORDER_COLOR, 1, "Default / Other"))
         rows.append(self._legend_swatch_row(self.BROKEN_NODE_COLOR, self.DEFAULT_BORDER_COLOR, 1, "Broken Node"))
-        rows.append(
-            self._legend_swatch_row(self.TYPE_COLORS["AssignName"], self.LEAF_BORDER_COLOR, 3, "Leaf Node")
-        )
+        rows.append(self._legend_swatch_row(self.TYPE_COLORS["AssignName"], self.LEAF_BORDER_COLOR, 3, "Leaf Node"))
         rows.append(
             f'<div class="legend-row"><span class="legend-swatch" '
             f'style="background:{self.INPUT_REF_HIGHLIGHT};border:1px solid {self.DEFAULT_BORDER_COLOR}">'

@@ -6,9 +6,9 @@ from enum import Enum
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.base.checker_state import CheckerState
 from dille.exceptions.safe import safe
 from dille.rules.rule import Rule
-from dille.base.checker_state import CheckerState
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver

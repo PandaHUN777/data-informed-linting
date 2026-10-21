@@ -1,23 +1,22 @@
 import logging
 from collections.abc import Generator, MutableMapping
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 from functools import cache
+from typing import List, Optional, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
-from dille.base.checker_state import CheckerState
 from dille.astroid_tools.kwargs.enriched_kwargs import (
     EnrichedKwargs,
     build_enriched_kwargs_from_call,
     build_enriched_kwargs_from_subscript,
 )
+from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
-from dille.exceptions.dille_exception import DilleException
 from dille.base.checker_state import CheckerState
+from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
@@ -116,13 +115,13 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
 
     def extract_for(self, node: nodes.NodeNG, **kwargs) -> PipelineNode:
         if not self._use_cache:
-            pipeline = self._extract_for(node,  **kwargs)
+            pipeline = self._extract_for(node, **kwargs)
             return pipeline
-        pipeline = self._get_from_cache(node,  **kwargs)
+        pipeline = self._get_from_cache(node, **kwargs)
         if pipeline is not None:
             return pipeline
         pipeline = self._extract_for(node, **kwargs)
-        self._update_cache(node, pipeline,  **kwargs)
+        self._update_cache(node, pipeline, **kwargs)
         return pipeline
 
     def _extract_for(self, node: nodes.NodeNG, **kwargs) -> PipelineNode:
@@ -142,11 +141,11 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             parent.add_child(pipeline)
         return pipeline
 
-    def _extract_trace_for_assignname(self, node: nodes.AssignName,  **kwargs) -> PipelineNode:
+    def _extract_trace_for_assignname(self, node: nodes.AssignName, **kwargs) -> PipelineNode:
         pl = self._extract_trace_for_name(node)
         return pl
 
-    def _extract_trace_for_name(self, node: AstroidName,  **kwargs) -> PipelineNode:
+    def _extract_trace_for_name(self, node: AstroidName, **kwargs) -> PipelineNode:
         trace = self._state.data_tracer.get_singular_trace(node)
         timestamp = get_root_timestamp(node)
         last_prop_node = trace.get_properties_at(node, timestamp)
@@ -194,13 +193,11 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
 
     def _extract_trace_for_dict(self, node: nodes.Dict, **kwargs) -> PipelineNode:
         if all(isinstance(key, nodes.Const) and isinstance(value, nodes.Const) for key, value in node.items):
-            return PipelineNode(
-                ast_node=node, is_root_node=True, parents=list(), children=None
-            )
+            return PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
         else:
-            return BrokenPipelineNode(reason='Unsupported (non-constant dict)')
+            return BrokenPipelineNode(reason="Unsupported (non-constant dict)")
 
-    def _extract_trace_for_call(self, node: nodes.Call,  **kwargs) -> PipelineCallNode | BrokenPipelineNode:
+    def _extract_trace_for_call(self, node: nodes.Call, **kwargs) -> PipelineCallNode | BrokenPipelineNode:
         kwargs_: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._state, set_defaults=False)
         parents: List[PipelineNode] = list()
         kw_to_parent = dict()
@@ -231,20 +228,20 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             children=None,
             kwargs=kwargs_,
             keyword_to_parent_mapping=kw_to_parent,
-            imported_name=imported_name
+            imported_name=imported_name,
         )
         return pl
 
-    def _extract_trace_for_subscript(self, node: nodes.Subscript,  **kwargs) -> PipelineNode:
+    def _extract_trace_for_subscript(self, node: nodes.Subscript, **kwargs) -> PipelineNode:
         sub_pipeline_of_name = self.extract_for(node.value)
         parents = [sub_pipeline_of_name]
         kw_to_parent = {
-            'self': sub_pipeline_of_name,
+            "self": sub_pipeline_of_name,
         }
         if isinstance(node.slice, AstroidName):
             sub_pipeline_of_slice = self.extract_for(node.slice)
             parents.append(sub_pipeline_of_slice)
-            kw_to_parent['slice'] = sub_pipeline_of_slice
+            kw_to_parent["slice"] = sub_pipeline_of_slice
         kwargs = build_enriched_kwargs_from_subscript(node, self._state)
         pl = PipelineCallNode(
             ast_node=node,
@@ -252,11 +249,11 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             parents=parents,
             children=None,
             kwargs=kwargs,
-            keyword_to_parent_mapping=kw_to_parent
+            keyword_to_parent_mapping=kw_to_parent,
         )
         return pl
 
-    def _extract_trace_for_const(self, node: nodes.Const,  **kwargs) -> PipelineNode:
+    def _extract_trace_for_const(self, node: nodes.Const, **kwargs) -> PipelineNode:
         pl = PipelineNode(ast_node=node, is_root_node=True, parents=list(), children=None)
         return pl
 

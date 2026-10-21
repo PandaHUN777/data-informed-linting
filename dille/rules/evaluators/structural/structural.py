@@ -3,9 +3,9 @@ from collections.abc import Sequence
 
 from astroid import nodes
 
-from dille.rules.evaluator import RuleEvaluationContext
 from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
+from dille.rules.evaluator import RuleEvaluationContext
 
 logger = logging.getLogger(__name__)
 

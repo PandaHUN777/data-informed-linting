@@ -58,10 +58,7 @@ class DataTracer:
         # The node must be assignable (on the left-hand side of an assignment,
         # such as `x = ...`).
         if not isinstance(node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript | nodes.Tuple | nodes.List):
-            raise TypeError(
-                "Expected an assignment target, received "
-                f"{type(node)}."
-            )
+            raise TypeError("Expected an assignment target, received " f"{type(node)}.")
         if isinstance(node, nodes.Tuple) and node.ctx != Context.Store:
             raise ValueError(f"Expected assignment context, received {node.ctx}.")
         if isinstance(node, nodes.Subscript) and node.ctx != Context.Store:
@@ -73,19 +70,13 @@ class DataTracer:
         if isinstance(trace_keys, list):
             for ele in trace_keys:
                 if not isinstance(ele.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
-                    raise TypeError(
-                        "Expected an assignment target for ele.node, received "
-                        f"{type(ele.node)}."
-                    )
+                    raise TypeError("Expected an assignment target for ele.node, received " f"{type(ele.node)}.")
                 if isinstance(ele.node, nodes.Subscript) and ele.node.ctx != Context.Store:
                     raise ValueError(f"Expected assignment context, received {ele.node.ctx}.")
                 self._add_trace_with_key(ele, ele.node)
         else:
             if not isinstance(trace_keys.node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
-                raise TypeError(
-                    "Expected an assignment target for trace_keys.node, received "
-                    f"{type(trace_keys.node)}."
-                )
+                raise TypeError("Expected an assignment target for trace_keys.node, received " f"{type(trace_keys.node)}.")
             if isinstance(trace_keys.node, nodes.Subscript) and trace_keys.node.ctx != Context.Store:
                 raise ValueError(f"Expected assignment context, received {trace_keys.node.ctx}.")
             self._add_trace_with_key(trace_keys, trace_keys.node)
@@ -114,10 +105,7 @@ class DataTracer:
 
         # We need to verify whether the assigned name is on the left-hand side of the assignment.
         if not isinstance(other_node, nodes.AssignName | nodes.AssignAttr | nodes.Subscript):
-            raise TypeError(
-                "Expected an assignment target for other_node, received "
-                f"{type(other_node)}."
-            )
+            raise TypeError("Expected an assignment target for other_node, received " f"{type(other_node)}.")
         if isinstance(other_node, nodes.Subscript) and other_node.ctx != Context.Store:
             raise ValueError(f"Expected assignment context, received {other_node.ctx}.")
 
@@ -183,8 +171,7 @@ class DataTracer:
         def __find_name_in_assigned_targets(assigned_node: nodes.NodeNG) -> nodes.AssignName:
             if not isinstance(assigned_node, nodes.AssignName | nodes.Tuple):
                 raise TypeError(
-                    "Expected nodes.AssignName or nodes.Tuple for assigned_node, "
-                    f"received {type(assigned_node)}."
+                    "Expected nodes.AssignName or nodes.Tuple for assigned_node, " f"received {type(assigned_node)}."
                 )
             if isinstance(assigned_node, nodes.AssignName) and name_node.name == assigned_node.name:
                 return assigned_node

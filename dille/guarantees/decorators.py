@@ -5,7 +5,6 @@ from typing import Iterable, Tuple, TypeVar
 
 from dille.guarantees.guarantee import Guarantee, GuaranteeMethod, GuaranteePrecondition
 
-
 _GUARANTEE_ATTR = "__dille_guarantee_meta"
 F = TypeVar("F", bound=GuaranteeMethod)
 

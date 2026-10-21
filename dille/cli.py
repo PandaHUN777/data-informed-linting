@@ -32,9 +32,7 @@ def analyze(
 @app.command()
 def extract(
     path: str = typer.Argument(..., help="File to extract a data pipeline from"),
-    export_format: Literal["json", "puml", "html"] = typer.Option(
-        "puml", "--format", help="Export format"
-    ),
+    export_format: Literal["json", "puml", "html"] = typer.Option("puml", "--format", help="Export format"),
     verbose: bool = typer.Option(False, "--verbose", help="Show verbose logs"),
 ):
     """Extract and export the data pipeline from a Python file."""

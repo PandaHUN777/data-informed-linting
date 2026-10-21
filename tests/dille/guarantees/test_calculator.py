@@ -1,11 +1,13 @@
-import pytest
 from typing import cast
 from unittest.mock import Mock
 
-import astroid.nodes as nodes
 import astroid
+import astroid.nodes as nodes
+import pytest
 
 import dille.guarantees.calculator as calculator_module
+from dille.base.checker_state import CheckerState
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import (
     GuaranteeCalculationContext,
     GuaranteeCalculator,
@@ -15,14 +17,12 @@ from dille.guarantees.calculator import (
 )
 from dille.guarantees.guarantee import Guarantee
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
-from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.base.checker_state import CheckerState
 
 
 def _eligible(guarantee_id: str):
     guarantee = Guarantee(
         id=guarantee_id,
-        name='test',
+        name="test",
         api_endpoint="example.transform",
         applies_to=("mean",),
         tags=set(),
@@ -57,7 +57,7 @@ def test_calculator_runs_only_the_unique_applicable_guarantee(monkeypatch):
     selected_calculator = Mock(return_value=42)
     rejected = Guarantee(
         id="rejected",
-        name='test rejected',
+        name="test rejected",
         api_endpoint="example.transform",
         applies_to=("mean",),
         tags=set(),
@@ -66,7 +66,7 @@ def test_calculator_runs_only_the_unique_applicable_guarantee(monkeypatch):
     )
     selected = Guarantee(
         id="selected",
-        name='test selected',
+        name="test selected",
         api_endpoint="example.transform",
         applies_to=("mean",),
         tags=set(),

@@ -1,5 +1,6 @@
-import astroid
 import logging
+
+import astroid
 
 from dille.api import analyze, extract
 from dille.ast_transformation.old.transform import preprocess_pycode

@@ -5,9 +5,9 @@ from typing import Collection
 import astroid.nodes as nodes
 from astroid.util import safe_infer
 
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs
 
 CROSS_VALIDATION_ENDPOINTS = {
     "sklearn.model_selection.cross_val_score",
@@ -51,10 +51,7 @@ def use_cross_validation(
 ) -> bool:
     """Check whether the fitted estimator is also evaluated through sklearn cross-validation."""
     evaluator = CrossValidationFinder(
-        context,
-        cross_validation_endpoints,
-        cross_validation_splitter_endpoints,
-        grid_search_endpoints
+        context, cross_validation_endpoints, cross_validation_splitter_endpoints, grid_search_endpoints
     )
     uses_cv = evaluator.evaluate()
     return uses_cv
@@ -66,7 +63,7 @@ class CrossValidationFinder:
         context: RuleEvaluationContext,
         cross_validation_endpoints: Collection[str],
         cross_validation_splitter_endpoints: Collection[str],
-        grid_search_endpoints: Collection[str]
+        grid_search_endpoints: Collection[str],
     ) -> None:
         self._context = context
 
@@ -221,8 +218,8 @@ class CrossValidationFinder:
 
     def _estimator_argument(self, call: nodes.Call) -> nodes.NodeNG | None:
         kwargs = build_enriched_kwargs(call, self._context.state, set_defaults=False)
-        if kwargs.has('estimator'):
-            estimator = kwargs.get('estimator')
+        if kwargs.has("estimator"):
+            estimator = kwargs.get("estimator")
             return estimator
         return None  # No statically explicit estimator argument is available.
 

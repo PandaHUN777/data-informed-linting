@@ -4,6 +4,8 @@ import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 
 from dille.ast_transformation.node_identity import get_identity, has_identity
+from dille.astroid_tools.call_name_resolver import CallNameResolver
+from dille.base.checker_state import CheckerState
 
 # from dille.ast_transformation.old.transform import MLCodeTransformer
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
@@ -13,14 +15,12 @@ from dille.guarantees.calculator import GuaranteeCalculator
 from dille.guarantees.calculators.shadow import reset_property_calculator
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.rules.evaluator import RuleEvaluator
-from dille.rules.rule_registry import RuleRegistry
 from dille.rules.rule import Rule
+from dille.rules.rule_registry import RuleRegistry
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
 from dille.util.pylint_id_counter import PylintIDCounter
-from dille.astroid_tools.call_name_resolver import CallNameResolver
-from dille.base.checker_state import CheckerState
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline

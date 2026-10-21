@@ -1,5 +1,6 @@
 """Rules for sklearn.tree.DecisionTreeClassifier."""
 
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
     column_property_greater_than,
@@ -15,7 +16,6 @@ from dille.rules.evaluators.hyperparameters import (
     parameter_must_be_specified,
 )
 from dille.rules.evaluators.structural.structural import preserve_column_order
-from dille.rules.decorators import multi_rule, rule
 
 CONSTRUCTOR = "sklearn.tree.DecisionTreeClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

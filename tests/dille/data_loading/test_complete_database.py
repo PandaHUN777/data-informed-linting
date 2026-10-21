@@ -4,13 +4,13 @@ import pandas as pd
 
 from dille.astroid_tools.kwargs.function_interface import get_function_interface
 from dille.astroid_tools.kwargs.kwargs import Kwargs, build_kwargs_from_call
+from dille.base.checker_state import CheckerState
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.csv_loaders.complete_dataset import CompleteDatasetCalculator
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.util.importing.dynamic_imports import import_method
 from tests.resources.resource_management import load_data_based_script_as_ast
 from tests.util.ast_node_finder import find_node, string_match
-from dille.base.checker_state import CheckerState
 
 
 class TestCompleteDatabaseLoader:

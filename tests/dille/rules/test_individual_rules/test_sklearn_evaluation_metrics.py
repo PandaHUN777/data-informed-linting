@@ -48,9 +48,7 @@ predictions = model.predict(X)
         assert_adds_messages(self, *expected)
 
     def test_all_classification_metrics_on_classifier_predictions_are_allowed(self) -> None:
-        calls = "\n".join(
-            f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS
-        )
+        calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
         source = f"""
 import sklearn.ensemble
 import sklearn.metrics
@@ -63,9 +61,7 @@ predictions = model.predict(X)
         assert_not_adds_messages_with_pattern(self, "RFC-0206")
 
     def test_all_classification_metrics_on_regressor_predictions_are_reported(self) -> None:
-        calls = "\n".join(
-            f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS
-        )
+        calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
         source = f"""
 import sklearn.metrics
 import sklearn.tree

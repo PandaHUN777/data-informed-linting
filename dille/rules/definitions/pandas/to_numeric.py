@@ -1,9 +1,9 @@
 """Rules for pandas.to_numeric."""
 
+from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import require_shape, require_within_integer_range
 from dille.rules.evaluators.hyperparameters import has_expected_parameters
-from dille.rules.decorators import rule
 
 ENDPOINT = "pandas.to_numeric"
 

@@ -1,6 +1,6 @@
-from collections.abc import Sequence
-from typing import Any, TypeAlias, Mapping
 import logging
+from collections.abc import Sequence
+from typing import Any, Mapping, TypeAlias
 
 import astroid.nodes as nodes
 
@@ -21,7 +21,9 @@ def parameter_must_be_specified(context: RuleEvaluationContext, parameter: str |
     return are_specified
 
 
-def hyperparameter_must_be_greater_than(context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False) -> bool:
+def hyperparameter_must_be_greater_than(
+    context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
+) -> bool:
     setting = context.kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         return False
@@ -32,7 +34,9 @@ def hyperparameter_must_be_greater_than(context: RuleEvaluationContext, paramete
     return high_enough
 
 
-def hyperparameter_must_be_less_than(context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False) -> bool:
+def hyperparameter_must_be_less_than(
+    context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
+) -> bool:
     setting = context.kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
@@ -43,7 +47,9 @@ def hyperparameter_must_be_less_than(context: RuleEvaluationContext, parameter: 
     return low_enough
 
 
-def hyperparameter_must_be_between(context: RuleEvaluationContext, parameter: str, bounds: tuple[int | float, int | float], inclusive: bool = False) -> bool:
+def hyperparameter_must_be_between(
+    context: RuleEvaluationContext, parameter: str, bounds: tuple[int | float, int | float], inclusive: bool = False
+) -> bool:
     setting = context.kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
@@ -57,7 +63,9 @@ def hyperparameter_must_be_between(context: RuleEvaluationContext, parameter: st
     return is_between
 
 
-def has_expected_parameters(call_node: nodes.Call, context: RuleEvaluationContext, expected_parameters: Mapping[str, list[Any] | SetToAnything]) -> bool:
+def has_expected_parameters(
+    call_node: nodes.Call, context: RuleEvaluationContext, expected_parameters: Mapping[str, list[Any] | SetToAnything]
+) -> bool:
     kwargs = build_enriched_kwargs_from_call(call_node, context.state)
     for key, expected in expected_parameters.items():
         if isinstance(expected, list):
@@ -134,9 +142,7 @@ def property_less_than_constructor_hyperparameter(
     source = context.kwargs.get(data_parameter)
     if not isinstancTypeErrore(source, nodes.NodeNG):
         raise TypeError(f"{data_parameter} must be an astroid node")
-    property_value = context.state.property_resolver.get_properties(
-        node=source, properties=property_name, with_any_column=True
-    )
+    property_value = context.state.property_resolver.get_properties(node=source, properties=property_name, with_any_column=True)
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")

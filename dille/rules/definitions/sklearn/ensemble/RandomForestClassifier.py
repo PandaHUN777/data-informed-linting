@@ -8,34 +8,34 @@ checking class imbalance).
 import logging
 from typing import Callable
 
-from astroid import nodes
 import numpy
+from astroid import nodes
 
+from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data import (
+    no_class_imbalance,
+    no_high_pairwise_spearman_correlation,
+    no_high_uniqueness,
+    no_missing_data,
+    no_unequal_cardinalities_by_entropy,
+)
 from dille.rules.evaluators.hyperparameters import (
-    hyperparameter_must_be_greater_than,
+    SetToAnything,
     has_expected_parameters,
     hyperparameter_must_be_between,
-    SetToAnything,
+    hyperparameter_must_be_greater_than,
     hyperparameter_must_be_less_than,
     is_not_a_constant,
 )
-from dille.rules.evaluators.data import (
-    no_high_uniqueness,
-    no_class_imbalance,
-    no_missing_data,
-    no_high_pairwise_spearman_correlation,
-    no_unequal_cardinalities_by_entropy,
-)
-from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
-from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
 from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
+from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
 from dille.rules.evaluators.structural.evaluation_metrics import (
     ALL_EVALUATION_METRIC_FUNCTIONS,
     no_invalid_classification_evaluation_metric,
     no_invalid_classification_scoring_metric,
 )
-from dille.rules.decorators import rule, multi_rule
+from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 
 logger = logging.getLogger(__name__)
 

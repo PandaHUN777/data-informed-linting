@@ -3,13 +3,13 @@ from typing import Any, overload
 
 import astroid.nodes as nodes
 
-from dille.base.checker_state import CheckerState
 from dille.astroid_tools.kwargs.function_interface import get_function_interface
 from dille.astroid_tools.kwargs.kwargs import Kwarg, Kwargs, _is_astroid_kwarg_entry, build_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
+from dille.base.checker_state import CheckerState
 from dille.tracing.data_tracer import DataTracer
-from dille.util.importing.dynamic_imports import import_method
 from dille.util.depricated import dille_deprecated
+from dille.util.importing.dynamic_imports import import_method
 
 logger = logging.getLogger(__name__)
 
@@ -43,9 +43,7 @@ class EnrichedKwargs(Kwargs):
             argument = self._get_const_through_name_resolve(argument)
             return argument
         elif _is_astroid_kwarg_entry(argument):
-            raise NotImplementedError(
-                f"No support for resolving astroid objects other than Name; received: {type(argument)}"
-            )
+            raise NotImplementedError(f"No support for resolving astroid objects other than Name; received: {type(argument)}")
         else:
             return argument
 
@@ -57,26 +55,24 @@ class EnrichedKwargs(Kwargs):
         return const
 
 
-@dille_deprecated('use `build_enriched_kwargs`')
+@dille_deprecated("use `build_enriched_kwargs`")
 def build_enriched_kwargs_from_call(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
     # TODO: Replace all calls to this with `build_enriched_kwargs`
     return build_enriched_kwargs(node, state, set_defaults)
 
 
-@dille_deprecated('use `build_enriched_kwargs`')
+@dille_deprecated("use `build_enriched_kwargs`")
 def build_enriched_kwargs_from_subscript(node: nodes.Subscript, state: CheckerState) -> EnrichedKwargs:
     # TODO: Replace all calls to this with `build_enriched_kwargs`
     return build_enriched_kwargs(node, state)
 
 
 @overload
-def build_enriched_kwargs(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
-    ...
+def build_enriched_kwargs(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs: ...
 
 
 @overload
-def build_enriched_kwargs(node: nodes.Subscript, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
-    ...
+def build_enriched_kwargs(node: nodes.Subscript, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs: ...
 
 
 def build_enriched_kwargs(node: nodes.Call | nodes.Subscript, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
@@ -88,11 +84,7 @@ def build_enriched_kwargs(node: nodes.Call | nodes.Subscript, state: CheckerStat
         raise TypeError("Expected nodes.Call | nodes.Subscript, recieved", type(node))
 
 
-def _build_enriched_kwargs_from_call(
-        node: nodes.Call,
-        state: CheckerState,
-        set_defaults: bool = True
-) -> EnrichedKwargs:
+def _build_enriched_kwargs_from_call(node: nodes.Call, state: CheckerState, set_defaults: bool = True) -> EnrichedKwargs:
     """Factory method to create `EnrichedKwargs` intead of `Kwargs` objects."""
     # TODO: The way this method is currently called (ad hoc) stimulates the antipattern that
     # we distribute the CheckerState everywhere. We should rethink this. Probably by wrapping
@@ -102,7 +94,7 @@ def _build_enriched_kwargs_from_call(
     # TODO: We can't utilize caching here right now, so it's disabled, but it would be better if we did.
     func_id = state.call_name_resolver.resolve(node)
     if func_id is None:
-        raise RuntimeError('Could not find function ID')
+        raise RuntimeError("Could not find function ID")
     func = import_method(func_id)
     func_interface = get_function_interface(func)
     kwargs = build_kwargs_from_call(node, func_interface, set_defaults)

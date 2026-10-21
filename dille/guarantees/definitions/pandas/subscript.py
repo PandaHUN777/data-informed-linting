@@ -2,11 +2,7 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.subscript import (
-    column_count_after_subscript,
-    columns_after_subscript,
-    shape_after_subscript,
-)
+from dille.guarantees.calculators.subscript import column_count_after_subscript, columns_after_subscript, shape_after_subscript
 from dille.guarantees.decorators import guarantee
 
 SUBSCRIPT_ENDPOINT = "dille.guarantees.subscript"
