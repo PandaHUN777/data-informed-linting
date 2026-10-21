@@ -35,6 +35,13 @@ class EnrichedKwargs(Kwargs):
             argument = self._data_tracer.resolve_to_canonical_name_node(argument)
         return argument
 
+    def get_node(self, keyword: str) -> nodes.NodeNG:
+        """Return an astroid argument without resolving names through the data tracer."""
+        argument = super().get(keyword)
+        if not isinstance(argument, nodes.NodeNG):
+            raise TypeError(f"Expected a single astroid node for {keyword}, received {type(argument)}")
+        return argument
+
     def get_const(self, keyword: str) -> Any:
         argument = self._get_value(keyword)
         if isinstance(argument, nodes.Const):

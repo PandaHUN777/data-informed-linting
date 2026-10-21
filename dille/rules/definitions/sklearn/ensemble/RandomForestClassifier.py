@@ -36,6 +36,7 @@ from dille.rules.evaluators.structural.evaluation_metrics import (
     no_invalid_classification_scoring_metric,
 )
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
+from dille.rules.evaluators.structural.validation import uses_distinct_validation_data
 
 logger = logging.getLogger(__name__)
 
@@ -539,9 +540,15 @@ def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0207",
-    tags=["structural", "not implemented", "jss-s6"],
+    tags=["structural", "jss-s6"],
     api=CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
 def no_missing_validation(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError("no_missing_validation")
+    """RandomForestClassifier must be evaluated on data distinct from its training data."""
+    return uses_distinct_validation_data(
+        context,
+        fit_endpoints=tuple(f"{constructor}.fit" for constructor in PREDICTOR_CONSTRUCTORS),
+        training_data_parameter="X",
+        validation_data_parameter="X",
+    )
