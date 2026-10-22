@@ -51,7 +51,7 @@ class TestSklearnCrossValidation(DilleCheckerTestCase):
 
     def test_cross_validation_evaluator_for_same_estimator_is_allowed(self) -> None:
         evaluator_calls = "\n".join(f"sklearn.model_selection.{name}(model, X, y)" for name in CV_EVALUATORS)
-        source = dedent(f"""
+        source = dedent("""
             import sklearn.ensemble
             import sklearn.model_selection
 
@@ -68,7 +68,7 @@ class TestSklearnCrossValidation(DilleCheckerTestCase):
             f"sklearn.model_selection.cross_val_score(model, X, y, cv=sklearn.model_selection.{splitter}())"
             for splitter in CV_SPLITTERS
         )
-        source = dedent(f"""
+        source = dedent("""
             import sklearn.ensemble
             import sklearn.model_selection
 

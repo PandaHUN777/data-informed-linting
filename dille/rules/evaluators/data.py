@@ -5,7 +5,6 @@ from typing import Any
 
 import astroid.nodes as nodes
 import numpy
-from astroid import nodes
 from pandas.api.types import is_numeric_dtype
 from scipy import stats
 

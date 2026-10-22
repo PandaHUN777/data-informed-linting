@@ -2,7 +2,6 @@ import astroid.nodes as nodes
 import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.decorators import guarantee
 
 ENDPOINT = "sklearn.model_selection.train_test_split"

@@ -56,11 +56,8 @@ from __future__ import annotations
 import logging
 
 import astroid.nodes as nodes
-from astroid import nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
-from dille.astroid_tools.call_name_resolver import CallNameResolver
-from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.checker_state import CheckerState
 from dille.extract_pipeline.pipeline_extracter import BrokenPipelineNode, PipelineCallNode, PipelineNode

@@ -272,7 +272,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     # Test the prerequisite that bootstrap is enabled.
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
-        raise RuntimeError(f"Could not find constructor.")
+        raise RuntimeError("Could not find constructor.")
     expected_bootstrap = {"bootstrap": [True]}
     uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
     if not uses_bootstrap:
@@ -337,7 +337,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     # Test the prerequisite that bootstrap is enabled.
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
-        raise RuntimeError(f"Could not find constructor.")
+        raise RuntimeError("Could not find constructor.")
     expected_bootstrap = {"bootstrap": [True]}
     uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
     if not uses_bootstrap:
@@ -376,7 +376,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     """
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
-        raise RuntimeError(f"Could not find constructor.")
+        raise RuntimeError("Could not find constructor.")
     expected = {"criterion": ["gini"]}
     uses_gini = has_expected_parameters(constructor, context, expected_parameters=expected)
     if not uses_gini:
@@ -397,7 +397,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     # Check prerequisites.
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if constructor is None or not isinstance(constructor, nodes.Call):
-        raise RuntimeError(f"Could not find constructor.")
+        raise RuntimeError("Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
     all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
     trees_are_constrained = any(

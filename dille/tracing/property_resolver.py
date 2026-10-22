@@ -128,7 +128,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
                 raise TypeError(f"Expected Sequence for columns.value, received {type(columns.value)}")
             column_name = columns.value[0]
             if not isinstance(column_name, str):
-                raise TypeError(f"column_name must be string, not", type(column_name))
+                raise TypeError("column_name must be string, not", type(column_name))
             return column_name
         else:
             # NOTE: If a dataframe property is requested (e.g., the shape), the column name

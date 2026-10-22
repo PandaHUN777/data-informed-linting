@@ -177,7 +177,8 @@ class CrossValidationFinder:
                 return False
             split_call = self._context.state.data_tracer.resolve_to_assigned_value_node(split_call)
         if not isinstance(split_call, nodes.Call) or not isinstance(split_call.func, nodes.Attribute):
-            # All known splitters are calls, and all known splitters are calls to attributes of an object (e.g., `splitter.split(X)`).
+            # All known splitters are calls, and all known splitters are calls to
+            # attributes of an object (e.g., `splitter.split(X)`).
             return False
         if split_call.func.attrname != "split":
             # TODO: This should be generalized in the future.

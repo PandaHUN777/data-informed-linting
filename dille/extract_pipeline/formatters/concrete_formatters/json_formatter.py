@@ -37,9 +37,6 @@ _REASON_KEY = "reason"
 _DELETE_MARKER_KEY = "__delete_node"
 
 
-import json
-from typing import Any
-
 _MISSING = object()
 
 
@@ -240,7 +237,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
             raw_value = node.kwargs.get_const(keyword)
             references: list[NodeId] = list()
             value = raw_value
-        except:
+        except Exception:
             raw_value = node.kwargs.get(keyword)
             references_, value = self._parameter_to_value(raw_value)
             references = list(references_) if references_ is not None else list()
