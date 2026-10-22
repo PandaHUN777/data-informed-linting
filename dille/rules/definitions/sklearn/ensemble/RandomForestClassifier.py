@@ -31,11 +31,15 @@ from dille.rules.evaluators.hyperparameters import (
 from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
 from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
 from dille.rules.evaluators.structural.evaluation_metrics import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
-    no_invalid_classification_evaluation_metric,
-    no_invalid_classification_scoring_metric,
+    SKLEARN_CLASSIFICATION_METRIC_CONFIG,
+    no_invalid_evaluation_metrics,
 )
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
+from dille.rules.evaluators.structural.scoring_metrics import (
+    ALL_EVALUATION_METRIC_FUNCTIONS,
+    SKLEARN_CLASSIFICATION_SCORING_CONFIG,
+    no_invalid_scoring_metric,
+)
 from dille.rules.evaluators.structural.validation import uses_distinct_validation_data
 
 logger = logging.getLogger(__name__)
@@ -499,24 +503,16 @@ def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
 
 
 @multi_rule(
-    rule_id="RFC-0205",
-    tags=["structural", "not implemented", "jss-s3"],
-    api=CONSTR_ENDPOINT,
-    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
-)
-def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext) -> bool:
-    raise NotImplementedError("no_multiple_comparisons_with_test_data")
-
-
-@multi_rule(
     rule_id="RFC-0206",
     tags=["structural", "jss-s4"],
     api="sklearn.metrics",
     endpoints=ALL_EVALUATION_METRIC_FUNCTIONS,
 )
-def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
+def no_invalid_classification_metrics(context: RuleEvaluationContext) -> bool:
     """Metrics applied to RandomForestClassifier predictions must suit classification."""
-    return no_invalid_classification_evaluation_metric(context, predictor_constructors=PREDICTOR_CONSTRUCTORS)
+    return no_invalid_evaluation_metrics(
+        context, config=SKLEARN_CLASSIFICATION_METRIC_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
+    )
 
 
 @multi_rule(
@@ -535,7 +531,9 @@ def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
 )
 def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
     """RandomForestClassifier model selection must use classification-compatible scoring."""
-    return no_invalid_classification_scoring_metric(context, predictor_constructors=PREDICTOR_CONSTRUCTORS)
+    return no_invalid_scoring_metric(
+        context, config=SKLEARN_CLASSIFICATION_SCORING_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
+    )
 
 
 @multi_rule(

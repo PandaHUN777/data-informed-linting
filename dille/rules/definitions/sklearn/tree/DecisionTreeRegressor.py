@@ -2,11 +2,9 @@
 
 from dille.rules.decorators import multi_rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.structural.evaluation_metrics import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
-    no_invalid_regression_evaluation_metric,
-    no_invalid_regression_scoring_metric,
-)
+from dille.rules.evaluators.structural.evaluation_metrics import SKLEARN_REGRESSION_METRIC_CONFIG, no_invalid_evaluation_metrics
+from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_REGRESSION_SCORING_CONFIG, no_invalid_scoring_metric
+from dille.rules.evaluators.structural.sklearn_performance_metrics import ALL_EVALUATION_METRIC_FUNCTIONS
 
 CONSTRUCTOR = "sklearn.tree.DecisionTreeRegressor"
 PREDICTOR_CONSTRUCTORS = {CONSTRUCTOR}
@@ -27,11 +25,10 @@ MODEL_SELECTION_ENDPOINTS = [
     endpoints=ALL_EVALUATION_METRIC_FUNCTIONS,
     tags=["structural"],
 )
-def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
+def no_invalid_regression_metrics(context: RuleEvaluationContext) -> bool:
     """Metrics applied to DecisionTreeRegressor predictions must suit regression."""
-    return no_invalid_regression_evaluation_metric(
-        context,
-        predictor_constructors=PREDICTOR_CONSTRUCTORS,
+    return no_invalid_evaluation_metrics(
+        context, config=SKLEARN_REGRESSION_METRIC_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
     )
 
 
@@ -43,7 +40,6 @@ def no_invalid_evaluation_metrics(context: RuleEvaluationContext) -> bool:
 )
 def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
     """DecisionTreeRegressor model selection must use regression-compatible scoring."""
-    return no_invalid_regression_scoring_metric(
-        context,
-        predictor_constructors=PREDICTOR_CONSTRUCTORS,
+    return no_invalid_scoring_metric(
+        context, config=SKLEARN_REGRESSION_SCORING_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
     )

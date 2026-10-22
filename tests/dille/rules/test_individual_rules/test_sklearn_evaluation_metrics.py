@@ -1,11 +1,21 @@
-from dille.rules.evaluators.structural.evaluation_metrics import (
+from textwrap import dedent
+
+from dille.rules.evaluators.structural.sklearn_performance_metrics import (
     ALL_EVALUATION_METRIC_FUNCTIONS,
     CLASSIFICATION_METRIC_FUNCTIONS,
+    CLASSIFICATION_SCORING_FUNCTIONS,
     REGRESSION_METRIC_FUNCTIONS,
+    REGRESSION_SCORING_FUNCTIONS,
 )
-from tests.util.ast_node_finder import find_node, string_match
+from tests.util.ast_node_finder import find_k_nodes, find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
+from tests.util.regex_message_test import (
+    RegexMessageTest,
+    assert_adds_messages,
+    assert_adds_messages_strict,
+    assert_not_adds_any_messages,
+    assert_not_adds_messages_with_pattern,
+)
 
 MODEL_SELECTION_ENDPOINTS = dict(
     cross_val_score="sklearn.model_selection.cross_val_score(model, X, y, scoring={scoring!r})",
@@ -23,142 +33,197 @@ MODEL_SELECTION_ENDPOINTS = dict(
 _METRIC_ENDING = dict((metric, index) for index, metric in enumerate(ALL_EVALUATION_METRIC_FUNCTIONS, start=1))
 
 
+RFC_INVALID_METRICS = "RFC-0206"
+DTR_INVALID_METRICS = "DTR-0201"
+
+RFC_INVALID_SCORE = "RFC-0208"
+DTR_INVALID_SCORE = "DTR-0202"
+
+
 class TestSklearnEvaluationMetrics(DilleCheckerTestCase):
     RUN_SAFE = False
-    TARGET_RULES = ["RFC-0206", "RFC-0208", "DTR-0201", "DTR-0202"]
+    TARGET_RULES = [RFC_INVALID_METRICS, RFC_INVALID_SCORE, DTR_INVALID_METRICS, DTR_INVALID_SCORE]
 
-    def test_all_regression_metrics_on_classifier_predictions_are_reported(self) -> None:
+    def test_report_regression_metrics_on_classifier_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)
-        source = f"""
-import sklearn.ensemble
-import sklearn.metrics
+        source = dedent("""
+            import sklearn.ensemble
+            import sklearn.metrics
 
-model = sklearn.ensemble.RandomForestClassifier()
-predictions = model.predict(X)
-{calls}
-"""
+            model = sklearn.ensemble.RandomForestClassifier()
+            model.fit(X_train, y_train)
+            predictions = model.predict(X)
+            """)
+        source += calls
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"RFC-0206-{_METRIC_ENDING[metric]}",
+                f"{RFC_INVALID_METRICS}-{_METRIC_ENDING[metric]}",
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in REGRESSION_METRIC_FUNCTIONS
         ]
         assert_adds_messages(self, *expected)
 
-    def test_all_classification_metrics_on_classifier_predictions_are_allowed(self) -> None:
+    def test_allow_classification_metrics_on_classifier_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
-        source = f"""
-import sklearn.ensemble
-import sklearn.metrics
+        source = dedent("""
+            import sklearn.ensemble
+            import sklearn.metrics
 
-model = sklearn.ensemble.RandomForestClassifier()
-predictions = model.predict(X)
-{calls}
-"""
+            model = sklearn.ensemble.RandomForestClassifier()
+            model.fit(X_train, y_train)
+            predictions = model.predict(X)
+            """)
+        source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, "RFC-0206")
+        assert_not_adds_messages_with_pattern(self, RFC_INVALID_METRICS)
 
-    def test_all_classification_metrics_on_regressor_predictions_are_reported(self) -> None:
+    def test_report_classification_metrics_on_regressor_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
-        source = f"""
-import sklearn.metrics
-import sklearn.tree
+        source = dedent("""
+            import sklearn.metrics
+            import sklearn.tree
 
-model = sklearn.tree.DecisionTreeRegressor()
-predictions = model.predict(X)
-{calls}
-"""
+            model = sklearn.tree.DecisionTreeRegressor()
+            model.fit(X_train, y_train)
+            predictions = model.predict(X)
+            """)
+        source += calls
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"DTR-0201-{_METRIC_ENDING[metric]}",
+                f"{DTR_INVALID_METRICS}-{_METRIC_ENDING[metric]}",
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in CLASSIFICATION_METRIC_FUNCTIONS
         ]
         assert_adds_messages(self, *expected)
 
-    def test_all_regression_metrics_on_regressor_predictions_are_allowed(self) -> None:
+    def test_allow_regression_metrics_on_regressor_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)
-        source = f"""
-import sklearn.metrics
-import sklearn.tree
+        source = dedent("""
+            import sklearn.metrics
+            import sklearn.tree
 
-model = sklearn.tree.DecisionTreeRegressor()
-predictions = model.predict(X)
-{calls}
-"""
+            model = sklearn.tree.DecisionTreeRegressor()
+            model.fit(X_train, y_train)
+            predictions = model.predict(X)
+            """)
+        source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, "DTR-0201")
+        assert_not_adds_messages_with_pattern(self, DTR_INVALID_METRICS)
 
-    def test_regression_metric_unrelated_to_registered_predictors_is_ignored(self) -> None:
-        source = """
-import sklearn.metrics
-
-sklearn.metrics.r2_score(y, unrelated_predictions)
-"""
-        self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, "RFC-0206", "DTR-0201")
-
-    def test_all_model_selection_endpoints_check_regression_scorers_and_allow_classification(self) -> None:
+    def test_report_regression_scoring_function_on_classifier_predictions(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring='neg_mean_squared_error')}\n"
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring='accuracy')}"
+            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
             for endpoint in MODEL_SELECTION_ENDPOINTS
+            for score_method in REGRESSION_SCORING_FUNCTIONS
         )
-        source = f"""
-import sklearn.ensemble
-import sklearn.model_selection
+        source = dedent("""
+            import sklearn.ensemble
+            import sklearn.model_selection
 
-model = sklearn.ensemble.RandomForestClassifier()
-{calls}
-"""
+            model = sklearn.ensemble.RandomForestClassifier()
+            """)
+        source += calls
         ast = self.walk_script(source)
-        expected = [
-            RegexMessageTest.from_node(
-                f"RFC-0208-{index}",
-                find_node(ast.body, string_match(f"{endpoint}(model")).value,
+        expected = list()
+        for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1):
+            endpoint_nodes = find_k_nodes(
+                ast.body,
+                len(REGRESSION_SCORING_FUNCTIONS),
+                string_match(f"{endpoint}(model"),
             )
-            for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1)
-        ]
-        assert_adds_messages(self, *expected)
-
-    def test_all_model_selection_endpoints_check_classification_scorers_for_regressors(self) -> None:
-        calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring='accuracy')}\n"
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring='r2')}"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
-        )
-        source = f"""
-import sklearn.model_selection
-import sklearn.tree
-
-model = sklearn.tree.DecisionTreeRegressor()
-{calls}
-"""
-        ast = self.walk_script(source)
-        expected = [
-            RegexMessageTest.from_node(
-                f"DTR-0202-{index}",
-                find_node(ast.body, string_match(f"{endpoint}(model")).value,
+            expected.extend(
+                RegexMessageTest.from_node(f"{RFC_INVALID_SCORE}-{index}", endpoint_node.value)
+                for endpoint_node in endpoint_nodes
             )
-            for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1)
-        ]
-        assert_adds_messages(self, *expected)
+        assert_adds_messages_strict(self, *expected)
 
-    def test_regression_scoring_functions_are_allowed_for_regressors(self) -> None:
+    def test_allow_classification_scoring_function_on_classifier_predictions(self) -> None:
         calls = "\n".join(
-            MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring="neg_mean_squared_error")
+            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
             for endpoint in MODEL_SELECTION_ENDPOINTS
+            for score_method in CLASSIFICATION_SCORING_FUNCTIONS
         )
-        source = f"""
-import sklearn.model_selection
-import sklearn.tree
+        source = dedent("""
+            import sklearn.ensemble
+            import sklearn.model_selection
 
-model = sklearn.tree.DecisionTreeRegressor()
-{calls}
-"""
+            model = sklearn.ensemble.RandomForestClassifier()
+            """)
+        source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, "DTR-0202")
+        assert_not_adds_messages_with_pattern(self, RFC_INVALID_SCORE)
+
+    def test_report_classification_scoring_function_on_regression_predictions(self) -> None:
+        calls = "\n".join(
+            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in MODEL_SELECTION_ENDPOINTS
+            for score_method in CLASSIFICATION_SCORING_FUNCTIONS
+        )
+        source = dedent("""
+            import sklearn.tree
+            import sklearn.model_selection
+
+            model = sklearn.tree.DecisionTreeRegressor()
+            """)
+        source += calls
+        ast = self.walk_script(source)
+        expected = list()
+        for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1):
+            endpoint_nodes = find_k_nodes(
+                ast.body,
+                len(CLASSIFICATION_SCORING_FUNCTIONS),
+                string_match(f"{endpoint}(model"),
+            )
+            expected.extend(
+                RegexMessageTest.from_node(f"{DTR_INVALID_SCORE}-{index}", endpoint_node.value)
+                for endpoint_node in endpoint_nodes
+            )
+        assert_adds_messages_strict(self, *expected)
+
+    def test_allow_regression_scoring_function_on_regression_predictions(self) -> None:
+        calls = "\n".join(
+            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in MODEL_SELECTION_ENDPOINTS
+            for score_method in REGRESSION_SCORING_FUNCTIONS
+        )
+        source = dedent("""
+            import sklearn.ensemble
+            import sklearn.model_selection
+
+            model = sklearn.tree.DecisionTreeRegressor()
+            """)
+        source += calls
+        self.walk_script(source)
+        assert_not_adds_messages_with_pattern(self, DTR_INVALID_SCORE)
+
+    def test_allow_unrelated_regression_metric(self) -> None:
+        calls = "\n".join(f"sklearn.metrics.{metric}(y_other, unrelated_predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)
+        source = dedent("""
+            import sklearn.metrics
+            import sklearn.tree
+
+            model = sklearn.tree.DecisionTreeRegressor()
+            model.fit(X_train, y_train)
+            """)
+        source += calls
+        self.walk_script(source)
+        assert_not_adds_any_messages(self)
+
+    def test_allow_unrelated_invalid_scoring_function(self) -> None:
+        calls = "\n".join(
+            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in MODEL_SELECTION_ENDPOINTS
+            for score_method in CLASSIFICATION_SCORING_FUNCTIONS
+        )
+        source = dedent("""
+            import sklearn.model_selection
+
+            model = unrelated_model
+            """)
+        source += calls
+        self.walk_script(source)
+        assert_not_adds_any_messages(self)

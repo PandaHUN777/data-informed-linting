@@ -1,0 +1,198 @@
+"""Reusable detection of multiple model comparisons on one test-data source."""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import Any, overload
+from weakref import WeakKeyDictionary
+
+import astroid.nodes as nodes
+
+from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+from dille.astroid_tools.types import AstroidName
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.structural.sklearn_performance_metrics import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
+from dille.rules.evaluators.structural.validation import _dataset_signature
+
+_COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = WeakKeyDictionary()
+
+
+@dataclass(frozen=True)
+class EvaluationComparisonConfig:
+    metric_api_prefix: str
+    metric_names: Collection[str]
+    prediction_methods: Collection[str]
+    prediction_data_parameter: str
+    training_data_parameter: str
+    fit_method_suffix: str
+    preprocessing_methods: Collection[str]
+
+
+SKLEARN_EVALUATION_COMPARISON_CONFIG = EvaluationComparisonConfig(
+    metric_api_prefix="sklearn.metrics.",
+    metric_names=ALL_EVALUATION_METRIC_FUNCTIONS | ALL_SCORING_FUNCTIONS,
+    prediction_methods=("predict", "predict_proba", "predict_log_proba", "decision_function"),
+    prediction_data_parameter="X",
+    training_data_parameter="X",
+    fit_method_suffix=".fit",
+    preprocessing_methods=("transform", "fit_transform"),
+)
+
+
+class MultipleComparisonsEvaluator:
+    def __init__(self, config: EvaluationComparisonConfig):
+        self._config = config
+
+    def evaluate(self, context: RuleEvaluationContext) -> bool:
+        module = context.call_node.root()
+        if not isinstance(module, nodes.Module):
+            raise TypeError(f"Expected an Astroid module root, received {type(module)}.")
+        cached_results = _COMPARISON_CACHE.setdefault(module, dict())
+        if context.call_node in cached_results:
+            result = cached_results[context.call_node]
+            return result
+        current_record = self._comparison_record(context.call_node, context)
+        if current_record is None:
+            if self._is_untraceable_prediction(context):
+                result = True  # Unrelated or untraceable predictions are outside this rule.
+                cached_results[context.call_node] = result
+                return result
+            raise ValueError(f"Could not establish a comparison record for {context.call_node.as_string()}.")
+        if current_record[1] is None:
+            result = True  # Evaluations on training data are not test-data comparisons.
+            cached_results[context.call_node] = result
+            return result
+        result = True
+        for call in module.nodes_of_class(nodes.Call):
+            if call is context.call_node:
+                continue
+            other_record = self._comparison_record(call, context)
+            if other_record is None:
+                continue
+            other_model, other_test_source = other_record
+            current_model, current_test_source = current_record
+            if other_test_source is not None and other_model != current_model and other_test_source == current_test_source:
+                result = False
+                break
+        cached_results[context.call_node] = result
+        return result
+
+    def _is_untraceable_prediction(self, context: RuleEvaluationContext) -> bool:
+        kwargs = build_enriched_kwargs_from_call(context.call_node, context.state)
+        prediction = _prediction_argument(kwargs, context.call_node)
+        if prediction is None:
+            result = False  # A missing prediction is malformed for a metric comparison.
+            return result
+        resolved_prediction = _resolve_assigned_value(prediction, context)
+        is_untraceable = not isinstance(resolved_prediction, nodes.Call)
+        return is_untraceable
+
+    def _comparison_record(
+        self, call: nodes.Call, context: RuleEvaluationContext
+    ) -> tuple[nodes.AssignName, tuple[object, ...] | None] | None:
+        endpoint = context.state.call_name_resolver.resolve(call)
+        if endpoint is None or not endpoint.startswith(self._config.metric_api_prefix):
+            return None
+        if endpoint.rsplit(".", 1)[-1] not in self._config.metric_names:
+            return None
+        kwargs = build_enriched_kwargs_from_call(call, context.state)
+        prediction = _prediction_argument(kwargs, call)
+        if prediction is None:
+            raise ValueError(f"Could not find a prediction argument for {endpoint}.")
+        prediction_call = _resolve_assigned_value(prediction, context)
+        if not isinstance(prediction_call, nodes.Call):
+            return None
+        if not isinstance(prediction_call.func, nodes.Attribute):
+            raise TypeError(f"Expected prediction call attribute, received {type(prediction_call.func)}.")
+        if prediction_call.func.attrname not in self._config.prediction_methods:
+            raise ValueError(f"Unsupported prediction method {prediction_call.func.attrname}.")
+        receiver = prediction_call.func.expr
+        if not isinstance(receiver, AstroidName):
+            return None
+        model = context.state.data_tracer.resolve_to_canonical_name_node(receiver)
+        prediction_kwargs = build_enriched_kwargs_from_call(prediction_call, context.state, set_defaults=False)
+        test_data = prediction_kwargs.get_node(self._config.prediction_data_parameter)
+        fit_call = context.state.call_tracer.get_last_call_of_type(prediction_call, f"*{self._config.fit_method_suffix}")
+        if not isinstance(fit_call, nodes.Call):
+            raise TypeError("Expected a fit call.")
+        fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state, set_defaults=False)
+        training_data = fit_kwargs.get_node(self._config.training_data_parameter)
+        if _dataset_signature(test_data, context) == _dataset_signature(training_data, context):
+            record = (model, None)
+            return record
+        record = (model, _dataset_source_signature(test_data, context, self._config.preprocessing_methods))
+        return record
+
+
+@overload
+def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext, *, config: EvaluationComparisonConfig) -> bool: ...
+
+
+@overload
+def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext, *, config: dict[str, Any]) -> bool: ...
+
+
+def no_multiple_comparisons_with_test_data(
+    context: RuleEvaluationContext, *, config: EvaluationComparisonConfig | dict[str, Any]
+) -> bool:
+    if isinstance(config, dict):
+        config = EvaluationComparisonConfig(**config)
+    evaluator = MultipleComparisonsEvaluator(config)
+    result = evaluator.evaluate(context)
+    return result
+
+
+def _prediction_argument(kwargs: Any, call: nodes.Call) -> nodes.NodeNG | None:
+    for argument_name in ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision"):
+        if kwargs.has(argument_name):
+            prediction = kwargs.get(argument_name)
+            if isinstance(prediction, nodes.NodeNG):
+                return prediction
+    if len(call.args) > 1:
+        prediction = call.args[1]
+        return prediction
+    return None
+
+
+def _resolve_assigned_value(value: nodes.NodeNG, context: RuleEvaluationContext) -> nodes.NodeNG | None:
+    if not isinstance(value, AstroidName):
+        return value
+    key = context.state.data_tracer.get_singular_key(value)
+    if not context.state.data_tracer.trace_exists(key):
+        return None
+    value_node = context.state.data_tracer.resolve_to_assigned_value_node(value)
+    return value_node
+
+
+def _dataset_source_signature(
+    node: nodes.NodeNG, context: RuleEvaluationContext, preprocessing_methods: Collection[str]
+) -> tuple[object, ...]:
+    if isinstance(node, AstroidName):
+        resolved = _resolve_assigned_value(node, context)
+        if resolved is not None and resolved is not node:
+            signature = _dataset_source_signature(resolved, context, preprocessing_methods)
+            return signature
+    if isinstance(node, nodes.Call):
+        if isinstance(node.func, nodes.Attribute) and node.func.attrname in preprocessing_methods:
+            if len(node.args) != 1:
+                raise ValueError(f"Expected one input argument for preprocessing call {node.as_string()}.")
+            signature = _dataset_source_signature(node.args[0], context, preprocessing_methods)
+            return signature
+        arguments = tuple(_dataset_source_signature(argument, context, preprocessing_methods) for argument in node.args)
+        keyword_arguments = tuple(
+            (keyword.arg, _dataset_source_signature(keyword.value, context, preprocessing_methods)) for keyword in node.keywords
+        )
+        signature = ("call", _call_name(node, context), arguments, keyword_arguments)
+        return signature
+    if isinstance(node, nodes.Subscript):
+        signature = _dataset_source_signature(node.value, context, preprocessing_methods)
+        return signature
+    signature = (type(node).__name__, node.as_string())
+    return signature
+
+
+def _call_name(call: nodes.Call, context: RuleEvaluationContext) -> str:
+    endpoint = context.state.call_name_resolver.resolve(call)
+    if endpoint is not None:
+        return endpoint
+    result = call.func.as_string()
+    return result
