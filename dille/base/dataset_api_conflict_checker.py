@@ -5,6 +5,7 @@ from pylint.checkers import BaseChecker
 
 from dille.ast_transformation.node_identity import get_identity, has_identity
 from dille.astroid_tools.call_name_resolver import CallNameResolver
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
 
 # from dille.ast_transformation.old.transform import MLCodeTransformer
@@ -59,6 +60,7 @@ class DatasetApiConflictChecker(BaseChecker):
         # self._tree_transformer = MLCodeTransformer()
 
         state.call_name_resolver = CallNameResolver(state)
+        state.node_kwarg_resolver = NodeKwargResolver(state)
 
         state.guarantee_registry = GuaranteeRegistry()
         state.guarantee_registry.discover_package(state.config.guarantee_definition_package)

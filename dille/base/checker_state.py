@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from dille.astroid_tools.call_name_resolver import CallNameResolver
+    from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
     from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
     from dille.guarantees.calculator import GuaranteeCalculator
     from dille.guarantees.guarantee_registry import GuaranteeRegistry
@@ -21,6 +22,7 @@ class CheckerState:
         self._data_tracer = None
         self._call_tracer = None
         self._call_name_resolver = None
+        self._node_kwarg_resolver = None
         self._property_resolver = None
         self._rule_registry = None
         self._guarantee_registry = None
@@ -81,6 +83,20 @@ class CheckerState:
         if self._call_name_resolver is not None:
             raise AttributeError("call_name_resolver can only be set once.")
         self._call_name_resolver = value
+
+    # --- node_kwarg_resolver ---
+    @property
+    def node_kwarg_resolver(self) -> "NodeKwargResolver":
+        if self._node_kwarg_resolver is None:
+            raise AttributeError("node_kwarg_resolver has not been set yet.")
+        node_kwarg_resolver = self._node_kwarg_resolver
+        return node_kwarg_resolver
+
+    @node_kwarg_resolver.setter
+    def node_kwarg_resolver(self, value: "NodeKwargResolver"):
+        if self._node_kwarg_resolver is not None:
+            raise AttributeError("node_kwarg_resolver can only be set once.")
+        self._node_kwarg_resolver = value
 
     # --- property_resolver ---
     @property
