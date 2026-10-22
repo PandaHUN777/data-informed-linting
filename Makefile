@@ -21,7 +21,8 @@ test:
 	uv run pytest .
 
 metrics:
-	uv run python ./scripts/project_complexity/update_complexity_metrics.py
+	chmod +x ./scripts/bumpver_pre_commit_hook.sh
+	./scripts/bumpver_pre_commit_hook.sh
 
 clean:
 	uv run isort dille tests
