@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 _CSV_DATA_LOADERS: Mapping[str, tuple[str, str]] = {
     "complete_dataset": ("dille.data_loading.csv_loaders.complete_dataset", "CompleteDatasetCalculator"),
     "precomputed": ("dille.data_loading.csv_loaders.precomputed", "PrecomputedCalculator"),
-    "rapid_csv": ("dille.data_loading.csv_loaders.rapid_csv", "RapidCSVCalculator"),
     "sampled_dataset": ("dille.data_loading.csv_loaders.sampled_dataset", "SampledDatasetCalculator"),
 }
 

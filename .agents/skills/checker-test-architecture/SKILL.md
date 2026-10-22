@@ -178,7 +178,7 @@ Run the narrowest relevant tests first. For example:
 
 ```bash
 uv run pytest tests/dille/rules/test_individual_rules/test_sklearn_rf.py
-uv run pytest tests/dille/data_loading/test_rapid_csv_sampler.py
+uv run pytest tests/dille/data_loading/test_complete_database.py
 ```
 
 If the change affects shared Checker setup, generator discovery, or resource

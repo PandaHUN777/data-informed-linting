@@ -14,7 +14,7 @@ _PROJECT_ROOT = _APP_ROOT.parent
 
 @dataclass(frozen=True)
 class DatasetApiConflictCheckerConfig:
-    data_backend: Literal["rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"] = "complete_dataset"
+    data_backend: Literal["precomputed", "complete_dataset", "sampled_dataset"] = "complete_dataset"
 
     # random state that _can_ be used for random processes in this tool's subsystems.
     random_state: int | None = None
@@ -50,7 +50,7 @@ class DatasetApiConflictCheckerConfig:
     guarantee_exclude_tags: list[str] = field(default_factory=lambda: ["not implemented"])
 
     def __post_init__(self):
-        if self.data_backend not in {"rapid_csv", "precomputed", "complete_dataset", "sampled_dataset"}:
+        if self.data_backend not in {"precomputed", "complete_dataset", "sampled_dataset"}:
             raise DilleException(f"Invalid data_backend: {self.data_backend}")
         if self.data_backend == "precomputed" and self.local_precomputed_properties_file_name_format is None:
             raise DilleException("precomputed_properties_file_format must be set when data_backend is 'precomputed'")

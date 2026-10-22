@@ -1,13 +1,15 @@
+import pytest
 from pylint.testutils.unittest_linter import UnittestLinter
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.exceptions.dille_exception import DilleException
 
 
 def test_to_dict():
     # Arrange
     config = DatasetApiConflictCheckerConfig(
-        data_backend="rapid_csv",
+        data_backend="sampled_dataset",
         sample_size=100,
         p_value=0.1,
         create_precomputed_files_on_close=True,
@@ -19,7 +21,7 @@ def test_to_dict():
     print(config_dict)
 
     # Assert
-    assert config_dict["data_backend"] == "rapid_csv"
+    assert config_dict["data_backend"] == "sampled_dataset"
     assert config_dict["sample_size"] == 100
     assert config_dict["p_value"] == 0.1
     assert config_dict["create_precomputed_files_on_close"] is True
@@ -28,6 +30,11 @@ def test_to_dict():
     for p in paths:
         assert p in config_dict, f"{p} is missing from dict"
         assert isinstance(config_dict[p], (str | None)), f"{p} is not a string or None"
+
+
+def test_rapid_csv_backend_is_not_supported():
+    with pytest.raises(DilleException, match="Invalid data_backend: rapid_csv"):
+        DatasetApiConflictCheckerConfig(data_backend="rapid_csv")  # type: ignore[arg-type]
 
 
 def test_registry_filters_are_configurable_lists():
