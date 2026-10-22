@@ -7,9 +7,7 @@ from typing import List, Optional, Tuple
 import astroid.nodes as nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
-from dille.astroid_tools.kwargs.enriched_kwargs import (
-    EnrichedKwargs,
-)
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName

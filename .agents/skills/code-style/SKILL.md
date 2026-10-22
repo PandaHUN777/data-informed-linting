@@ -92,6 +92,12 @@ return no_invalid_regression_scoring_metric(
   default it to the global constant to preserve existing behavior. Apply this
   when the value is a meaningful variation point, not merely to expose every
   implementation detail.
+- When passing a constant value to a method or function, pass it as a keyword
+  argument whenever the signature allows it. This includes strings, numbers,
+  booleans, `None`, and other literal or fixed configuration values. Keyword
+  arguments make the meaning of the value explicit at the call site. Positional
+  passing is acceptable when the API requires positional arguments, the
+  parameter is positional-only, or using a keyword is not possible.
 
 For example:
 
@@ -102,6 +108,12 @@ def use_cross_validation(
     cross_validation_endpoints: Collection[str] = CROSS_VALIDATION_ENDPOINTS,
 ) -> bool:
     ...
+
+
+result = use_cross_validation(
+    context,
+    cross_validation_endpoints=CROSS_VALIDATION_ENDPOINTS,
+)
 ```
 
 ## Naming and formatting

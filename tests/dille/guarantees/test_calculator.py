@@ -5,9 +5,9 @@ import astroid
 import astroid.nodes as nodes
 import pytest
 
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.guarantees.calculator import (
     GuaranteeCalculationContext,
     GuaranteeCalculator,
