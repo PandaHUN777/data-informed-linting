@@ -58,6 +58,8 @@ class GuaranteeRegistry:
         kept = self.select(include_prefixes, include_tags, exclude_tags)
         self._guarantees.clear()
         self.add_many_guarantees(kept)
+        logger.info(f"Pruned guarantees, {len(self._guarantees)} guarantees were kept.")
+
 
     def select(self, include_prefixes=None, include_tags=None, exclude_tags=None) -> list[Guarantee]:
         selected = list()

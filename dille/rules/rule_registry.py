@@ -61,6 +61,7 @@ class RuleRegistry:
         kept = self.select(include_prefixes, include_tags, exclude_tags)
         self._rules.clear()
         self.add_many_rules(kept)
+        logger.info(f"Pruned rules, {len(self._rules)} rules were kept.")
 
     def select(self, include_prefixes=None, include_tags=None, exclude_tags=None) -> list[Rule]:
         selected = list()

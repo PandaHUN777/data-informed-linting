@@ -12,6 +12,7 @@ SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     create_precomputed_files_on_close=True,
     global_precomputed_output_file_path=Path("precomputed.pickle"),
     precompute_writer_type="pickle",
+    rule_include_tags=['data'],
 )
 
 PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
@@ -19,17 +20,20 @@ PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     create_precomputed_files_on_close=False,
     global_precomputed_input_file_path=Path("precomputed.pickle"),
     precompute_loader_type="pickle",
+    rule_include_tags=['data'],
 )
 
 SAMPLED_LOCAL_CONFIG = replace(
     SAMPLED_GLOBAL_CONFIG,
     global_precomputed_output_file_path=None,
     local_precomputed_properties_file_name_format=".dille_precomputed_{file_name}.pickle",
+    rule_include_tags=['data'],
 )
 PRECOMP_LOCAL_CONFIG = replace(
     PRECOMP_GLOBAL_CONFIG,
     global_precomputed_input_file_path=None,
     local_precomputed_properties_file_name_format=".dille_precomputed_{file_name}.pickle",
+    rule_include_tags=['data'],
 )
 
 
