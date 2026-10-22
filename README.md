@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/badge/Release-0.13.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.13.0)
-[![Project size](https://img.shields.io/badge/Project_size-14869_LOC,_10547_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(69.5_±_21.1)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Code coverage](https://img.shields.io/badge/Coverage-78%25-yellow)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
+[![Project size](https://img.shields.io/badge/Project_size-14876_LOC,_10654_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(69.0_±_21.2)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Code coverage](https://img.shields.io/badge/Coverage-71%25-yellow)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
 
 
 Dille is a static analysis prototype for machine learning and statistical software that detects semantic faults by leveraging data characteristics. It operates as a plugin for [Pylint](https://pylint.pycqa.org/).
