@@ -95,6 +95,29 @@ When adding a checker test:
    relevant. Prefer existing script templates and registered dataset
    generators when a test needs data-backed source. Keep each test focused on
    the rule behavior.
+8. When a test uses an inline source script, build it with
+   `textwrap.dedent()` so the Python source remains readable at the indentation
+   level of the test method. Keep the source itself aligned consistently: the
+   common indentation removed by `dedent()` must be shared by all lines.
+   If additional lines do not naturally have the same leading indentation,
+   concatenate a separate string instead of adding artificial whitespace to
+   the generated source merely to satisfy `dedent()`. For example:
+
+   ```python
+   from textwrap import dedent
+
+   source = dedent(
+       """
+       import sklearn.metrics
+
+       predictions = model.predict(X)
+       """
+   )
+   source += "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in metrics)
+   ```
+
+   Check the resulting source shape when composing strings, because
+   concatenated fragments need appropriate newline boundaries.
 
 ## Test Resource Management
 
