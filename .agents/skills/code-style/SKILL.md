@@ -116,6 +116,29 @@ def use_cross_validation(
   separated by blank lines, following nearby code where practical.
 - Avoid the assignment expression operator `:=`; it is generally less readable
   than assigning to a name in a separate statement.
+- Prefer early returns to reduce nesting. When a conditional has a main body
+  followed by an `else` branch that immediately returns a constant, invert the
+  condition, return that constant early, and leave the main body unindented:
+
+  ```python
+  if not is_valid(value):
+      return False
+
+  process(value)
+  ```
+
+  Prefer this over:
+
+  ```python
+  if is_valid(value):
+      process(value)
+  else:
+      return False
+  ```
+
+  Apply this when it preserves the logic and readability; do not force early
+  returns when the branches are genuinely symmetric or the inversion makes
+  the condition harder to understand.
 - Name pytest tests with the `test_` prefix and keep tests focused on the
   behavior they verify.
 
