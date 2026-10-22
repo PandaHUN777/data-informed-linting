@@ -24,7 +24,6 @@ class DatasetApiConflictCheckerConfig:
     p_value: float = 0.05
 
     # Data storage
-    # TODO: This is currently not implemented
     create_precomputed_files_on_close: bool | str = False
     global_precomputed_output_file_path: Path | None = _PROJECT_ROOT.joinpath("data").joinpath(
         "global_precomputed_properties.pickle"
