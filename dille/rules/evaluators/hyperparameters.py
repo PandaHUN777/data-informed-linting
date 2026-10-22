@@ -4,7 +4,6 @@ from typing import Any, Mapping, TypeAlias
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.evaluator import RuleEvaluationContext
 
@@ -16,7 +15,7 @@ SetToAnything: TypeAlias = None
 def parameter_must_be_specified(context: RuleEvaluationContext, parameter: str | list[str]) -> bool:
     if isinstance(parameter, str):
         parameter = [parameter]
-    kwargs = context.kwargs
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     are_specified = all(not kwargs.is_default_kwarg(ele) for ele in parameter)
     return are_specified
 
@@ -24,7 +23,8 @@ def parameter_must_be_specified(context: RuleEvaluationContext, parameter: str |
 def hyperparameter_must_be_greater_than(
     context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
 ) -> bool:
-    setting = context.kwargs.get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    setting = kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         return False
     if inclusive:
@@ -37,7 +37,8 @@ def hyperparameter_must_be_greater_than(
 def hyperparameter_must_be_less_than(
     context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
 ) -> bool:
-    setting = context.kwargs.get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    setting = kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
     if inclusive:
@@ -50,7 +51,8 @@ def hyperparameter_must_be_less_than(
 def hyperparameter_must_be_between(
     context: RuleEvaluationContext, parameter: str, bounds: tuple[int | float, int | float], inclusive: bool = False
 ) -> bool:
-    setting = context.kwargs.get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    setting = kwargs.get_const(parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
     if not (isinstance(bounds, Sequence) and len(bounds) == 2):
@@ -66,7 +68,7 @@ def hyperparameter_must_be_between(
 def has_expected_parameters(
     call_node: nodes.Call, context: RuleEvaluationContext, expected_parameters: Mapping[str, list[Any] | SetToAnything]
 ) -> bool:
-    kwargs = build_enriched_kwargs_from_call(call_node, context.state)
+    kwargs = context.state.node_kwarg_resolver.get(call_node)
     for key, expected in expected_parameters.items():
         if isinstance(expected, list):
             got = kwargs.get_const(key)
@@ -91,7 +93,8 @@ def is_not_a_constant(context: RuleEvaluationContext, target_parameter: str) -> 
     parameter cannot be resolved to a constant.
     """
     try:
-        const = context.kwargs.get_const(target_parameter)
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+        const = kwargs.get_const(target_parameter)
     except Exception as ex:
         # We silently fail here, as the range of inputs we can get here is endless.
         # We'll just assume that anything that cannot be resolved is not constant.
@@ -110,7 +113,7 @@ def no_constructor_hyperparameter_incompatibility(
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
+    constructor_kwargs = context.state.node_kwarg_resolver.get(constructor)
 
     if required_constructor_parameters:
         for parameter, expected in required_constructor_parameters.items():
@@ -130,7 +133,8 @@ def no_constructor_hyperparameter_incompatibility(
 
 
 def hyperparameter_is_odd(context: RuleEvaluationContext, parameter: str) -> bool:
-    value = context.kwargs.get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    value = kwargs.get_const(parameter)
     if not isinstance(value, int):
         return False
     return value % 2 == 1
@@ -139,14 +143,15 @@ def hyperparameter_is_odd(context: RuleEvaluationContext, parameter: str) -> boo
 def property_less_than_constructor_hyperparameter(
     context: RuleEvaluationContext, data_parameter: str, property_name: str, parameter: str
 ) -> bool:
-    source = context.kwargs.get(data_parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    source = kwargs.get(data_parameter)
     if not isinstancTypeErrore(source, nodes.NodeNG):
         raise TypeError(f"{data_parameter} must be an astroid node")
     property_value = context.state.property_resolver.get_properties(node=source, properties=property_name, with_any_column=True)
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
+    constructor_kwargs = context.state.node_kwarg_resolver.get(constructor)
     hyperparameter_value = constructor_kwargs.get_const(parameter)
     if not isinstance(property_value, int | float) or not isinstance(hyperparameter_value, int | float):
         return False
@@ -154,7 +159,8 @@ def property_less_than_constructor_hyperparameter(
 
 
 def hyperparameter_pair_is_increasing(context: RuleEvaluationContext, parameter: str) -> bool:
-    value = context.kwargs.get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    value = kwargs.get_const(parameter)
     if not isinstance(value, Sequence) or len(value) != 2:
         return False
     return value[0] < value[1]

@@ -7,7 +7,6 @@ from weakref import WeakKeyDictionary
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.structural.sklearn_performance_metrics import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
@@ -77,7 +76,7 @@ class MultipleComparisonsEvaluator:
         return result
 
     def _is_untraceable_prediction(self, context: RuleEvaluationContext) -> bool:
-        kwargs = build_enriched_kwargs_from_call(context.call_node, context.state)
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         prediction = _prediction_argument(kwargs, context.call_node)
         if prediction is None:
             result = False  # A missing prediction is malformed for a metric comparison.
@@ -94,7 +93,7 @@ class MultipleComparisonsEvaluator:
             return None
         if endpoint.rsplit(".", 1)[-1] not in self._config.metric_names:
             return None
-        kwargs = build_enriched_kwargs_from_call(call, context.state)
+        kwargs = context.state.node_kwarg_resolver.get(call)
         prediction = _prediction_argument(kwargs, call)
         if prediction is None:
             raise ValueError(f"Could not find a prediction argument for {endpoint}.")
@@ -109,12 +108,12 @@ class MultipleComparisonsEvaluator:
         if not isinstance(receiver, AstroidName):
             return None
         model = context.state.data_tracer.resolve_to_canonical_name_node(receiver)
-        prediction_kwargs = build_enriched_kwargs_from_call(prediction_call, context.state, set_defaults=False)
+        prediction_kwargs = context.state.node_kwarg_resolver.get(prediction_call, set_defaults=False)
         test_data = prediction_kwargs.get_node(self._config.prediction_data_parameter)
         fit_call = context.state.call_tracer.get_last_call_of_type(prediction_call, f"*{self._config.fit_method_suffix}")
         if not isinstance(fit_call, nodes.Call):
             raise TypeError("Expected a fit call.")
-        fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state, set_defaults=False)
+        fit_kwargs = context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
         training_data = fit_kwargs.get_node(self._config.training_data_parameter)
         if _dataset_signature(test_data, context) == _dataset_signature(training_data, context):
             record = (model, None)

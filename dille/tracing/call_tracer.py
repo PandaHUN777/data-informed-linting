@@ -6,7 +6,7 @@ import astroid
 import astroid.nodes as nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.checker_state import CheckerState
@@ -126,7 +126,7 @@ class CallTracer(AstroidCommandHelper[None]):
             return None
         if not isinstance(constructor, nodes.Call):
             raise TypeError(f"Expected nodes.Call for constructor, received {type(constructor)}")
-        kwargs = build_enriched_kwargs_from_call(node=constructor, state=self._state)
+        kwargs = self._state.node_kwarg_resolver.get(constructor)
         return kwargs
 
     def get_last_call_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[nodes.Call]:
@@ -179,7 +179,7 @@ class CallTracer(AstroidCommandHelper[None]):
         constructor = self.get_last_call_of_type(call_node, method_name)
         if constructor is None:
             return None
-        kwargs = build_enriched_kwargs_from_call(constructor, self._state)
+        kwargs = self._state.node_kwarg_resolver.get(constructor)
         return kwargs
 
 

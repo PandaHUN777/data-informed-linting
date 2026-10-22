@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
 from dille.extract_pipeline.pipeline_extracter import build_pipeline_trace
 from dille.rules.evaluator import RuleEvaluationContext
@@ -50,7 +49,7 @@ class InvalidScoringEvaluator:
         self._predictor_constructors = predictor_constructors
 
     def evaluate(self, context: RuleEvaluationContext) -> bool:
-        kwargs = context.kwargs
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         if kwargs.is_default_kwarg("scoring"):
             result = True  # sklearn's default estimator score is task-compatible.
             return result
@@ -136,7 +135,7 @@ class InvalidScoringEvaluator:
             if scorer_name != "sklearn.metrics.make_scorer":
                 is_valid = True  # Unknown scorer factories are outside the supported check.
                 return is_valid
-            scorer_kwargs = build_enriched_kwargs_from_call(value, context.state, set_defaults=False)
+            scorer_kwargs = context.state.node_kwarg_resolver.get(value, set_defaults=False)
             metric = scorer_kwargs.get("score_func")
             metric_name = _dotted_name(metric) if isinstance(metric, nodes.NodeNG) else None
             if metric_name is None:
@@ -174,7 +173,8 @@ def no_invalid_scoring_metric(
 
 def _get_context_argument(context: RuleEvaluationContext, argument_name: str) -> nodes.NodeNG | None:
     try:
-        argument = context.kwargs.get(argument_name)
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+        argument = kwargs.get(argument_name)
     except KeyError:
         argument = None
         return argument

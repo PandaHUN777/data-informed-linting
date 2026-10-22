@@ -3,7 +3,6 @@ from numbers import Number
 import astroid.nodes as nodes
 import numpy
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
@@ -67,13 +66,13 @@ def minmax_scaler_fit_transform_l2_norm(context: GuaranteeCalculationContext) ->
     return _l2_minmax_transform(context, target="X")
 
 
-def _feature_range(context: GuaranteeCalculationContext) -> tuple[Number, Number]:
+def _feature_range(context: GuaranteeCalculationContext) -> tuple[int, int]:
     if not isinstance(context.node, nodes.Call):
         return 0, 1
     constructor = context.state.call_tracer.get_constructor_of(context.node)
     if not isinstance(constructor, nodes.Call):
         return 0, 1
-    kwargs = build_enriched_kwargs_from_call(constructor, context.state)
+    kwargs = context.state.node_kwarg_resolver.get(constructor)
     return kwargs.get_const("feature_range")
 
 
@@ -90,7 +89,8 @@ def _point_is_minmax_transform(
     fit_data = get_target_from_previous_or_self(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transformed = context.kwargs.get(target)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    transformed = kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise TypeError("MinMaxScaler inputs must resolve to AST nodes")
     fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)
@@ -117,7 +117,8 @@ def _l2_minmax_transform(
     fit_data = get_target_from_previous_or_self(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transformed = context.kwargs.get(target)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    transformed = kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise TypeError("MinMaxScaler inputs must resolve to AST nodes")
     fit_min = context.state.property_resolver.get_property(node=fit_data, property="min", column_name=context.target_column)

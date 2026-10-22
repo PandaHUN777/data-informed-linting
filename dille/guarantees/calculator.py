@@ -5,11 +5,6 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import (
-    EnrichedKwargs,
-    build_enriched_kwargs_from_call,
-    build_enriched_kwargs_from_subscript,
-)
 from dille.base.checker_state import CheckerState
 from dille.guarantees.guarantee import Guarantee
 
@@ -43,7 +38,6 @@ class GuaranteeCalculationContext(GuaranteeRequest):
     """The request enriched with the objects needed to evaluate a guarantee."""
 
     guarantee: Guarantee
-    kwargs: EnrichedKwargs
 
 
 class GuaranteeCalculator:
@@ -55,17 +49,15 @@ class GuaranteeCalculator:
             api_endpoint = self._state.call_name_resolver.resolve(request.node)
             if not isinstance(api_endpoint, str):
                 raise GuaranteeSelectionError(f"Could not resolve API endpoint for call: {request.node}")
-            kwargs = build_enriched_kwargs_from_call(request.node, self._state)
         elif isinstance(request.node, nodes.Subscript):
             api_endpoint = "dille.guarantees.subscript"
-            kwargs = build_enriched_kwargs_from_subscript(request.node, self._state)
         else:
             raise TypeError(f"Unsupported guarantee request node: {type(request.node).__name__}")
 
         candidates = self._find_guarantees(api_endpoint, request.property_name)
         eligible = []
         for guarantee in candidates:
-            context = self._build_context(guarantee, request, kwargs)
+            context = self._build_context(guarantee, request)
             if guarantee.precondition is None or guarantee.precondition(context):
                 eligible.append((guarantee, context))
 
@@ -80,9 +72,7 @@ class GuaranteeCalculator:
             and (guarantee.applies_not_to is None or property_name not in guarantee.applies_not_to)
         ]
 
-    def _build_context(
-        self, guarantee: Guarantee, request: GuaranteeRequest, kwargs: EnrichedKwargs
-    ) -> GuaranteeCalculationContext:
+    def _build_context(self, guarantee: Guarantee, request: GuaranteeRequest) -> GuaranteeCalculationContext:
         return GuaranteeCalculationContext(
             state=self._state,
             node=request.node,
@@ -90,7 +80,6 @@ class GuaranteeCalculator:
             output_idx=request.output_idx,
             target_column=request.target_column,
             guarantee=guarantee,
-            kwargs=kwargs,
         )
 
 

@@ -5,9 +5,9 @@ import astroid
 import astroid.nodes as nodes
 import pytest
 
-import dille.guarantees.calculator as calculator_module
 from dille.base.checker_state import CheckerState
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.guarantees.calculator import (
     GuaranteeCalculationContext,
     GuaranteeCalculator,
@@ -52,7 +52,7 @@ def test_select_single_guarantee_raises_for_non_unique_match(guarantees: list[Gu
         _select_single_guarantee(guarantees, "example.transform", "mean")
 
 
-def test_calculator_runs_only_the_unique_applicable_guarantee(monkeypatch):
+def test_calculator_runs_only_the_unique_applicable_guarantee():
     rejected_calculator = Mock(return_value="rejected")
     selected_calculator = Mock(return_value=42)
     rejected = Guarantee(
@@ -85,9 +85,9 @@ def test_calculator_runs_only_the_unique_applicable_guarantee(monkeypatch):
     state.property_resolver = Mock()
     state.call_name_resolver = Mock()
     state.call_name_resolver.resolve.return_value = "example.transform"
+    state.node_kwarg_resolver = NodeKwargResolver(state)
     state.guarantee_registry = registry
     calculator = GuaranteeCalculator(state)
-    monkeypatch.setattr(calculator_module, "build_enriched_kwargs_from_call", lambda *_: Mock())
     request = GuaranteeRequest(
         state=state,
         node=call,

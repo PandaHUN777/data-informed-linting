@@ -9,8 +9,6 @@ import astroid.nodes as nodes
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.astroid_tools.kwargs.enriched_kwargs import (
     EnrichedKwargs,
-    build_enriched_kwargs_from_call,
-    build_enriched_kwargs_from_subscript,
 )
 from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
@@ -198,7 +196,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             return BrokenPipelineNode(reason="Unsupported (non-constant dict)")
 
     def _extract_trace_for_call(self, node: nodes.Call, **kwargs) -> PipelineCallNode | BrokenPipelineNode:
-        kwargs_: EnrichedKwargs = build_enriched_kwargs_from_call(node, self._state, set_defaults=False)
+        kwargs_: EnrichedKwargs = self._state.node_kwarg_resolver.get(node, set_defaults=False)
         parents: List[PipelineNode] = list()
         kw_to_parent = dict()
         for keyword in kwargs_.keywords():
@@ -242,7 +240,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
             sub_pipeline_of_slice = self.extract_for(node.slice)
             parents.append(sub_pipeline_of_slice)
             kw_to_parent["slice"] = sub_pipeline_of_slice
-        kwargs = build_enriched_kwargs_from_subscript(node, self._state)
+        kwargs = self._state.node_kwarg_resolver.get(node)
         pl = PipelineCallNode(
             ast_node=node,
             is_root_node=False,

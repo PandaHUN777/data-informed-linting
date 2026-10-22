@@ -18,7 +18,8 @@ def train_test_split_inherited_properties(context: GuaranteeCalculationContext):
     if context.output_idx is None or context.output_idx < 0:
         raise ValueError("A non-negative output_idx is required for a train_test_split result")
     input_idx = context.output_idx // 2
-    input_data = context.kwargs.get("arrays")[input_idx]
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    input_data = kwargs.get("arrays")[input_idx]
     return inherit_property_from_node(context, input_data)
 
 
@@ -28,17 +29,20 @@ def train_test_split_inherited_properties(context: GuaranteeCalculationContext):
     applies_to=("row_count",),
 )
 def train_test_split_row_count(context: GuaranteeCalculationContext) -> int:
-    test_size = context.kwargs.get_const("test_size")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    test_size = kwargs.get_const("test_size")
     if test_size is None:
         test_size = 0.25
-    train_size = context.kwargs.get_const("train_size")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    train_size = kwargs.get_const("train_size")
     if train_size is None:
         train_size = 1.0 - test_size
     if context.output_idx is None or context.output_idx < 0:
         raise ValueError("A non-negative output_idx is required when requesting train_test_split row_count")
     input_idx = context.output_idx // 2
     is_train = context.output_idx % 2 == 0
-    source_data = context.kwargs.get("arrays")[input_idx]
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    source_data = kwargs.get("arrays")[input_idx]
     source_rows = context.state.property_resolver.get_properties(node=source_data, properties="row_count", with_any_column=True)
     split_size = train_size if is_train else test_size
     return int(numpy.ceil(source_rows * split_size))

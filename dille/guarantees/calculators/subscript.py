@@ -7,7 +7,8 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
 def columns_after_subscript(context: GuaranteeCalculationContext) -> list[str]:
-    slice_node = context.kwargs.get(keyword="slice")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    slice_node = kwargs.get(keyword="slice")
     columns = __columns_after_subscript(slice_node, context)
     columns = list(columns)
     return columns
@@ -42,7 +43,8 @@ def column_count_after_subscript(context: GuaranteeCalculationContext) -> int:
 
 def shape_after_subscript(context: GuaranteeCalculationContext) -> Tuple[int, int]:
     n_cols = column_count_after_subscript(context)
-    df = context.kwargs.get(keyword="self")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    df = kwargs.get(keyword="self")
     shape = context.state.property_resolver.get_properties(node=df, properties="shape")
     new_shape = (shape[0], n_cols)
     return new_shape

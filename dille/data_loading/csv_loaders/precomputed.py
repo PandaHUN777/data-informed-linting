@@ -31,7 +31,8 @@ class PrecomputedCalculator(BasePandasReadCSVPropertyCalculator):
         self._loaded_props = None
 
     def _pandas_read_csv(self, context: GuaranteeCalculationContext):
-        filepath_or_buffer = context.kwargs.get_const(keyword="filepath_or_buffer")
+        kwargs = context.state.node_kwarg_resolver.get(context.node)
+        filepath_or_buffer = kwargs.get_const(keyword="filepath_or_buffer")
         self._csv_filename = filepath_or_buffer
         self._try_load_from_global()
         if self._loaded_props is None:

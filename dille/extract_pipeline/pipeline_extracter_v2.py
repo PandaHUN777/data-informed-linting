@@ -60,7 +60,6 @@ from astroid import nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
 from dille.astroid_tools.call_name_resolver import CallNameResolver
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call, build_enriched_kwargs_from_subscript
 from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.checker_state import CheckerState
@@ -211,7 +210,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
     # ------------------------------------------------------------------
 
     def _extract_trace_for_call(self, node: nodes.Call) -> PipelineNode:
-        enriched_kwargs = build_enriched_kwargs_from_call(node, self._state)
+        enriched_kwargs = self._state.node_kwarg_resolver.get(node)
 
         keyword_to_parent_mapping: dict[str, PipelineNode] = dict()
         candidate_parents: list[PipelineNode] = list()
@@ -251,7 +250,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
         return self._make_node(node, self._as_parent_list(parent_node))
 
     def _extract_trace_for_subscript(self, node: nodes.Subscript) -> PipelineNode:
-        enriched_kwargs = build_enriched_kwargs_from_subscript(node, self._state)
+        enriched_kwargs = self._state.node_kwarg_resolver.get(node)
 
         candidate_parents: list[PipelineNode] = list()
         for keyword in ("self", "slice"):
@@ -283,7 +282,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
         return self._resolve_name_like(node)
 
     def _extract_trace_for_assignname(self, node: nodes.AssignName) -> PipelineNode:
-        # `build_enriched_kwargs_from_call`/`_subscript` resolve `Name`
+        # The resolver resolves `Name` arguments to their canonical nodes.
         # arguments down to their canonical `AssignName` node *before* we
         # ever see them, so this handler is hit constantly - almost every
         # plain-variable call argument arrives as an AssignName, not a

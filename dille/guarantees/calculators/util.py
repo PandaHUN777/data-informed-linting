@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
+import astroid.nodes as nodes
+
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
@@ -16,9 +17,11 @@ def get_target_from_previous_or_self(
             raise ValueError("previous_target is required when from_previous is provided")
         previous = from_previous
         target_call = context.state.call_tracer.get_last_call_of_type(context.node, previous)
-        target_kwargs = build_enriched_kwargs_from_call(target_call, context.state)
+        if not isinstance(target_call, nodes.Call):
+            raise TypeError("Expected nodes.Call, received", type(target_call))
+        target_kwargs = context.state.node_kwarg_resolver.get(target_call)
         input_name = previous_target
     else:
-        target_kwargs = context.kwargs
+        target_kwargs = context.state.node_kwarg_resolver.get(context.node)
         input_name = target
     return target_kwargs.get(input_name)

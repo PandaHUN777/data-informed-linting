@@ -18,7 +18,8 @@ class SampledDatasetCalculator(BasePandasReadCSVPropertyCalculator):
         self._random_state = random_state
 
     def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> pd.DataFrame:
-        filepath = context.kwargs.get_const(keyword="filepath_or_buffer")
+        kwargs = context.state.node_kwarg_resolver.get(context.node)
+        filepath = kwargs.get_const(keyword="filepath_or_buffer")
         filepath = Path(filepath).absolute()
         self._csv_filename = str(filepath)
 

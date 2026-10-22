@@ -5,7 +5,6 @@ from typing import Collection
 import astroid.nodes as nodes
 from astroid.util import safe_infer
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
 
@@ -217,7 +216,7 @@ class CrossValidationFinder:
         return estimator
 
     def _estimator_argument(self, call: nodes.Call) -> nodes.NodeNG | None:
-        kwargs = build_enriched_kwargs(call, self._context.state, set_defaults=False)
+        kwargs = self._context.state.node_kwarg_resolver.get(call, set_defaults=False)
         if kwargs.has("estimator"):
             estimator = kwargs.get("estimator")
             return estimator

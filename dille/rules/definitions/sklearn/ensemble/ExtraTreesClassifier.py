@@ -99,7 +99,8 @@ def monotonic_constraints_require_complete_data(context: RuleEvaluationContext) 
 @rule(rule_id="ETC-0106", api_endpoint=FIT, tags=["deprecated", "data", "hyperparameter"])
 def enough_trees_for_high_dimensional_data(context: RuleEvaluationContext) -> bool:
     """Datasets with more than 100 features should use more than 100 trees."""
-    source = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    source = kwargs.get(keyword="X")
     if not isinstance(source, nodes.NodeNG):
         raise TypeError("X must be an astroid node")
     columns = context.state.property_resolver.get_properties(node=source, properties="column_count", with_any_column=True)
@@ -110,7 +111,8 @@ def enough_trees_for_high_dimensional_data(context: RuleEvaluationContext) -> bo
 @rule(rule_id="ETC-0107", api_endpoint=FIT, tags=["deprecated", "data", "hyperparameter"])
 def constrain_trees_for_large_datasets(context: RuleEvaluationContext) -> bool:
     """Large datasets should use min_samples_split greater than two."""
-    source = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    source = kwargs.get(keyword="X")
     if not isinstance(source, nodes.NodeNG):
         raise TypeError("X must be an astroid node")
     row_count = context.state.property_resolver.get_properties(node=source, properties="row_count", with_any_column=True)

@@ -2,7 +2,7 @@ from typing import cast
 
 from astroid import nodes, parse
 
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
 from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
@@ -37,15 +37,17 @@ def _context() -> RuleEvaluationContext:
     state.property_resolver = cast(PropertyResolver, FakePropertyResolver())
     state.call_tracer = cast(CallTracer, None)
     state.data_tracer = cast(DataTracer, None)
+    state.node_kwarg_resolver = cast(NodeKwargResolver, FakeKwargResolver())
     return RuleEvaluationContext(
         state=state,
         call_node=call_node,
         rule=rule,
-        kwargs=cast(
-            EnrichedKwargs,
-            FakeKwargs({"X": nodes.Const("first"), "y": nodes.Const("second")}),
-        ),
     )
+
+
+class FakeKwargResolver:
+    def get(self, node: nodes.Call):
+        return FakeKwargs({"X": nodes.Const("first"), "y": nodes.Const("second")})
 
 
 def test_dataframe_rule_evaluates_all_dataframes_and_columns():

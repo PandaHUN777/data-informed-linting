@@ -4,7 +4,6 @@ from typing import Any
 import astroid.nodes as nodes
 import numpy
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
@@ -21,7 +20,9 @@ def _constructor_value(context: GuaranteeCalculationContext, parameter: str, def
     constructor = context.state.call_tracer.get_constructor_of(context.node)
     if not isinstance(constructor, nodes.Call):
         return default
-    return build_enriched_kwargs_from_call(constructor, context.state).get_const(parameter)
+    kwargs = context.state.node_kwarg_resolver.get(constructor)
+    result = kwargs.get_const(parameter)
+    return result
 
 
 def _has_constructor_values(context: GuaranteeCalculationContext, **expected: Any) -> bool:
@@ -117,7 +118,8 @@ def standard_scaler_transform_mean_centered_l2(context: GuaranteeCalculationCont
 )
 def standard_scaler_transform_std_scaled_l2(context: GuaranteeCalculationContext) -> float:
     fit_data = get_target_from_previous_or_self(context, target="X", previous_target="X", from_previous=PREVIOUS_FIT)
-    transform_data = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    transform_data = kwargs.get(keyword="X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
         raise TypeError("StandardScaler inputs must resolve to AST nodes")
     fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
@@ -135,7 +137,8 @@ def standard_scaler_transform_std_scaled_l2(context: GuaranteeCalculationContext
 )
 def standard_scaler_transform_std(context: GuaranteeCalculationContext) -> float:
     fit_data = get_target_from_previous_or_self(context, target="X", previous_target="X", from_previous=PREVIOUS_FIT)
-    transform_data = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    transform_data = kwargs.get(keyword="X")
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transform_data, nodes.NodeNG):
         raise TypeError("StandardScaler inputs must resolve to AST nodes")
     transform_std = context.state.property_resolver.get_property(
@@ -232,7 +235,8 @@ def standard_scaler_fit_transform_mean_centered_l2(context: GuaranteeCalculation
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=True),
 )
 def standard_scaler_fit_transform_std_scaled_l2(context: GuaranteeCalculationContext) -> float:
-    fit_data = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    fit_data = kwargs.get(keyword="X")
     if not isinstance(fit_data, nodes.NodeNG):
         raise TypeError("StandardScaler input must resolve to an AST node")
     fit_l2 = context.state.property_resolver.get_property(node=fit_data, property="l2_norm", column_name=context.target_column)
@@ -331,7 +335,8 @@ def _fit_and_transform_data(
     fit_data = get_target_from_previous_or_self(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
-    transformed = context.kwargs.get(target)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    transformed = kwargs.get(target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise TypeError("StandardScaler inputs must resolve to AST nodes")
     return fit_data, transformed

@@ -3,7 +3,6 @@ from typing import List, Mapping, Tuple
 
 from astroid import nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
@@ -66,13 +65,14 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
             return pipeline, leaf
 
         # Extracts the predict/fit calls.
-        xtest: AstroidName = self._context.kwargs.get("X")
+        kwargs = self._context.state.node_kwarg_resolver.get(self._context.call_node)
+        xtest: AstroidName = kwargs.get(keyword="X")
         last_fit = self._context.state.call_tracer.get_last_call_of_type(
             self._context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
         )
         if last_fit is None:
             raise TypeError("last_fit cannot be None.")
-        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, self._context.state, set_defaults=False)
+        fit_kwargs = self._context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
         xtrain: AstroidName = fit_kwargs.get("X")
         pe = PipelineExtracter(self._context.state)
 
@@ -175,7 +175,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
         fit_call = self._context.state.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
         if fit_call is None:
             raise TypeError("fit_call cannot be None.")
-        fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(fit_call, self._context.state, set_defaults=False)
+        fit_kwargs = self._context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
         if not fit_kwargs.has("X"):
             raise NotImplementedError("No support for transforms with data argument names other than 'X'")
         # TODO: It's not the standard that this argument is called `X`. Some libraries use another

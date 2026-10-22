@@ -4,7 +4,6 @@ from dataclasses import replace
 
 from astroid import nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.data import (
@@ -59,7 +58,8 @@ def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) ->
         raise RuntimeError("Could not resolve SVC constructor")
     if not has_expected_parameters(constructor, context, {"kernel": ["precomputed"]}):
         return True
-    source = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    source = kwargs.get(keyword="X")
     if not isinstance(source, nodes.NodeNG):
         raise TypeError("X must be an astroid node")
     shape = context.state.property_resolver.get_properties(node=source, properties="shape")
@@ -92,7 +92,8 @@ def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
         raise TypeError("Could not resolve SVC constructor")
     if not has_expected_parameters(constructor, context, {"kernel": ["rbf", "poly", "sigmoid"]}):
         return True
-    source = context.kwargs.get("X")
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    source = kwargs.get(keyword="X")
     if not isinstance(source, nodes.NodeNG):
         raise TypeError("X must be an astroid node")
     columns = context.state.property_resolver.get_properties(node=source, properties="columns")
@@ -113,11 +114,10 @@ def ovr_tie_breaking_requires_binary_classes(context: RuleEvaluationContext) -> 
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve SVC constructor")
-    constructor_kwargs = build_enriched_kwargs_from_call(constructor, context.state)
+    constructor_kwargs = context.state.node_kwarg_resolver.get(constructor)
     if not constructor_kwargs.get_const("break_ties") or constructor_kwargs.get_const("decision_function_shape") != "ovr":
         return True
 
     fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, FIT)
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state)
-    fit_context = replace(context, call_node=fit_call, kwargs=fit_kwargs)
+    fit_context = replace(context, call_node=fit_call)
     return no_multiclass_support(fit_context, "y")

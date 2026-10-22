@@ -9,7 +9,9 @@ ENDPOINT = "pandas.to_numeric"
 
 
 def _errors_is(context: GuaranteeCalculationContext, expected: str) -> bool:
-    return context.kwargs.get_const("errors") == expected
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    result = kwargs.get_const("errors") == expected
+    return result
 
 
 @guarantee(

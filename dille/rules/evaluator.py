@@ -5,13 +5,9 @@ from enum import Enum
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.base.checker_state import CheckerState
 from dille.exceptions.safe import safe
 from dille.rules.rule import Rule
-from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer
-from dille.tracing.property_resolver import PropertyResolver
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +53,6 @@ class RuleEvaluationContext:
     state: CheckerState
     call_node: nodes.Call
     rule: Rule
-    kwargs: EnrichedKwargs
 
 
 class RuleEvaluator:
@@ -89,8 +84,7 @@ class RuleEvaluator:
 
     def _evaluate_basic_rule(self, node: nodes.Call, rule: Rule) -> RuleEvalState:
         eval_method = rule.evaluator
-        kwargs = build_enriched_kwargs_from_call(node, self._state)
-        context = RuleEvaluationContext(self._state, node, rule, kwargs)
+        context = RuleEvaluationContext(self._state, node, rule)
         state = self._run_eval_method(eval_method, context)
         if state is None:
             state = RuleEvalState.Error

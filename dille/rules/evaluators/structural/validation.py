@@ -4,7 +4,6 @@ from collections.abc import Collection
 
 import astroid.nodes as nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import build_enriched_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.evaluator import RuleEvaluationContext
@@ -22,9 +21,10 @@ def uses_distinct_validation_data(
     if fit_call is None:
         raise DilleException(f"Could not find a previous fit call for {fit_endpoints}.")
 
-    fit_kwargs = build_enriched_kwargs_from_call(fit_call, context.state, set_defaults=False)
+    fit_kwargs = context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
     training_data = fit_kwargs.get_node(training_data_parameter)
-    validation_data = context.kwargs.get_node(validation_data_parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    validation_data = kwargs.get_node(validation_data_parameter)
 
     training_signature = _dataset_signature(training_data, context)
     validation_signature = _dataset_signature(validation_data, context)

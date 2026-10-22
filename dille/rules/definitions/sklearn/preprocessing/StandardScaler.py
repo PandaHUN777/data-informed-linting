@@ -18,7 +18,11 @@ FIT_METHODS = [f"{CONSTRUCTOR}.fit", f"{CONSTRUCTOR}.fit_transform"]
 @rule(rule_id="SS-0001", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def scaling_is_enabled(context: RuleEvaluationContext) -> bool:
     """At least one of centering or scaling must be enabled."""
-    return not (context.kwargs.get_const("with_mean") is False and context.kwargs.get_const("with_std") is False)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    with_mean = kwargs.get_const(keyword="with_mean")
+    with_std = kwargs.get_const(keyword="with_std")
+    result = not (with_mean is False and with_std is False)
+    return result
 
 
 @multi_rule(

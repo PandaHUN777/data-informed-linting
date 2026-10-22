@@ -4,7 +4,6 @@ from typing import List, Mapping
 
 from astroid import nodes
 
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs, build_enriched_kwargs_from_call
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
@@ -20,13 +19,14 @@ def use_random_train_and_test_data(
     random_state_parameter = "random_state"
     data_parameter = "arrays"
 
-    xtest: AstroidName = context.kwargs.get(test_data_parameter)
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    xtest: AstroidName = kwargs.get(test_data_parameter)
     last_fit = context.state.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
     if last_fit is None:
         raise DilleException("Could not find a last fit call.")
     if not isinstance(last_fit, nodes.Call):
         raise DilleException("Last fit was not a Call object.")
-    fit_kwargs: EnrichedKwargs = build_enriched_kwargs_from_call(last_fit, context.state, set_defaults=False)
+    fit_kwargs = context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
     xtrain: AstroidName = fit_kwargs.get(train_data_parameter)
     pe = PipelineExtracter(context.state)
     # We extract the train and test pipelines pipelines.
@@ -68,8 +68,8 @@ def use_random_train_and_test_data(
         test_call = test_split[0].ast_node
         if not isinstance(train_call, nodes.Call) or not isinstance(test_call, nodes.Call):
             raise RuntimeError("Train or test node was not a nodes.Call object.")
-        train_kwargs = build_enriched_kwargs_from_call(train_call, context.state)
-        test_kwargs = build_enriched_kwargs_from_call(test_call, context.state)
+        train_kwargs = context.state.node_kwarg_resolver.get(train_call)
+        test_kwargs = context.state.node_kwarg_resolver.get(test_call)
         train_seed = train_kwargs.get_const(random_state_parameter)
         test_seed = test_kwargs.get_const(random_state_parameter)
         if train_seed != test_seed:
@@ -141,8 +141,8 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
         raise NotImplementedError("No support for multiple read_csv calls")
     if len(train_file) == 0 or len(test_file) == 0:
         return False
-    train_file_kwargs = build_enriched_kwargs_from_call(train_file[0].ast_node, context.state)
-    test_file_kwargs = build_enriched_kwargs_from_call(test_file[0].ast_node, context.state)
+    train_file_kwargs = context.state.node_kwarg_resolver.get(train_file[0].ast_node)
+    test_file_kwargs = context.state.node_kwarg_resolver.get(test_file[0].ast_node)
     test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
     train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
     are_same = test_file_path == train_file_path

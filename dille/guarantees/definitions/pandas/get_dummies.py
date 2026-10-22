@@ -8,6 +8,18 @@ from dille.guarantees.decorators import guarantee
 ENDPOINT = "pandas.get_dummies"
 
 
+def _drop_first_is_false(context: GuaranteeCalculationContext) -> bool:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    result = kwargs.get_const("drop_first") is False
+    return result
+
+
+def _drop_first_is_true(context: GuaranteeCalculationContext) -> bool:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    result = kwargs.get_const("drop_first") is True
+    return result
+
+
 @guarantee(guarantee_id="PD-0003", api_endpoint=ENDPOINT, applies_to=("is_categorical",))
 def get_dummies_is_categorical(context: GuaranteeCalculationContext) -> bool:
     return False
@@ -62,7 +74,7 @@ def get_dummies_mean_guarantee(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="PD-0013",
     api_endpoint=ENDPOINT,
     applies_to=("spearman", "pearson", "kendall"),
-    precondition=lambda context: context.kwargs.get_const("drop_first") is False,
+    precondition=_drop_first_is_false,
 )
 def get_dummies_correlation_without_drop_first(context: GuaranteeCalculationContext) -> int:
     return 1
@@ -72,7 +84,7 @@ def get_dummies_correlation_without_drop_first(context: GuaranteeCalculationCont
     guarantee_id="PD-0014",
     api_endpoint=ENDPOINT,
     applies_to=("spearman", "pearson", "kendall"),
-    precondition=lambda context: context.kwargs.get_const("drop_first") is True,
+    precondition=_drop_first_is_true,
 )
 def get_dummies_correlation_with_drop_first(context: GuaranteeCalculationContext) -> Any:
     return not_implemented_stub(context)
