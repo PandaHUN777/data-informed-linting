@@ -26,6 +26,12 @@ user explicitly asks you to refactor it.
   `[item for item in items]`, `{key: value for key, value in pairs}`, or
   `{item for item in items}`; do not wrap these in `list()`, `dict()`, or
   `set()`.
+- Do not merge or combine collections with the `|` or `&` operators. These
+  operators are unintuitive for this project, especially when used for set
+  union or intersection. Use explicit standard collection operations instead,
+  such as `list.extend()` for lists, `set.update()` for set union, or
+  `set.intersection_update()` for set intersection. When a new collection is
+  required, construct it explicitly and populate it with those operations.
 
 ## Return values
 
