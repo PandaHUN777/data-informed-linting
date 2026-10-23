@@ -37,6 +37,8 @@ GRID_SEARCH_ENDPOINTS: Final[frozenset[str]] = frozenset(
     {
         "sklearn.model_selection.GridSearchCV",
         "sklearn.model_selection.RandomizedSearchCV",
+        "sklearn.model_selection.HalvingGridSearchCV",
+        "sklearn.model_selection.HalvingRandomSearchCV",
     }
 )
 

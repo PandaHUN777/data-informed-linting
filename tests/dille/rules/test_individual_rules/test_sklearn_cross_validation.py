@@ -128,6 +128,7 @@ class TestSklearnCrossValidation(DilleCheckerTestCase):
     def test_grid_search_with_splitter_for_same_estimator_is_allowed(self) -> None:
         source = dedent("""
             import sklearn.ensemble
+            from sklearn.experimental import enable_halving_search_cv
             import sklearn.model_selection
 
             model = sklearn.ensemble.RandomForestClassifier()
@@ -139,6 +140,12 @@ class TestSklearnCrossValidation(DilleCheckerTestCase):
                 model, {"n_estimators": [10]}, n_iter=1, cv=sklearn.model_selection.ShuffleSplit()
             )
             random_search.fit(X, y)
+            halving_search = sklearn.model_selection.HalvingGridSearchCV(model, {"n_estimators": [10]})
+            halving_search.fit(X, y)
+            halving_random_search = sklearn.model_selection.HalvingRandomSearchCV(
+                model, {"n_estimators": [10]}, n_candidates=1
+            )
+            halving_random_search.fit(X, y)
             model.fit(X, y)
             """)
         self.walk_script(source)
