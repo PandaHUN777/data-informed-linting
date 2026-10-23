@@ -8,6 +8,32 @@ description: "Use when writing or changing repository tests for Dille checkers, 
 Use this skill when adding or changing tests in this repository, especially tests
 for individual Dille checkers and tests that need generated datasets.
 
+## Test Name Conventions
+
+Use descriptive `snake_case` names that begin with `test_` and describe the
+observable behavior. Prefer a present-tense, verb-first phrase after the
+prefix:
+
+- `test_allows_legal_transformation_before_split`
+- `test_reports_illegal_transformation_before_legal_transformation`
+- `test_rejects_missing_target_column`
+- `test_returns_empty_result_for_no_matches`
+- `test_raises_value_error_for_invalid_input`
+
+Use an active verb such as `allows`, `reports`, `rejects`, `returns`, `raises`,
+`detects`, or `preserves`, followed by the relevant scenario or condition.
+Prefer this over noun-first names and passive constructions such as
+`test_illegal_transformation_before_legal_transformation_is_reported`.
+Use the third-person singular form (`reports`, not `report`) when the test name
+describes what the system does.
+
+This convention is a project readability preference, not a pytest requirement.
+Pytest and `unittest` require the `test_` discovery prefix, while Python
+style guidance generally recommends descriptive lowercase names separated by
+underscores; neither framework requires a noun-first or verb-first structure.
+Keep names specific enough to distinguish the behavior under test, but avoid
+encoding implementation details or the full test setup.
+
 ## Custom Checker Test Cases
 
 The test harness is in
