@@ -7,38 +7,11 @@ from astroid.util import safe_infer
 
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
-
-CROSS_VALIDATION_ENDPOINTS = {
-    "sklearn.model_selection.cross_val_score",
-    "sklearn.model_selection.cross_validate",
-    "sklearn.model_selection.cross_val_predict",
-    "sklearn.model_selection.learning_curve",
-    "sklearn.model_selection.validation_curve",
-    "sklearn.model_selection.permutation_test_score",
-}
-
-CROSS_VALIDATION_SPLITTER_ENDPOINTS = {
-    "sklearn.model_selection.KFold",
-    "sklearn.model_selection.ShuffleSplit",
-    "sklearn.model_selection.StratifiedKFold",
-    "sklearn.model_selection.StratifiedShuffleSplit",
-    "sklearn.model_selection.GroupKFold",
-    "sklearn.model_selection.GroupShuffleSplit",
-    "sklearn.model_selection.StratifiedGroupKFold",
-    "sklearn.model_selection.LeaveOneOut",
-    "sklearn.model_selection.LeavePOut",
-    "sklearn.model_selection.LeaveOneGroupOut",
-    "sklearn.model_selection.LeavePGroupsOut",
-    "sklearn.model_selection.TimeSeriesSplit",
-    "sklearn.model_selection.PredefinedSplit",
-    "sklearn.model_selection.RepeatedKFold",
-    "sklearn.model_selection.RepeatedStratifiedKFold",
-}
-
-GRID_SEARCH_ENDPOINTS = {
-    "sklearn.model_selection.GridSearchCV",
-    "sklearn.model_selection.RandomizedSearchCV",
-}
+from dille.rules.evaluators.sklearn_endpoint_sets import (
+    CROSS_VALIDATION_ENDPOINTS,
+    CROSS_VALIDATION_SPLITTER_ENDPOINTS,
+    GRID_SEARCH_ENDPOINTS,
+)
 
 
 def use_cross_validation(

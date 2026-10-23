@@ -2,13 +2,13 @@ from textwrap import dedent
 
 import pytest
 
-from dille.rules.evaluators.structural.illegal_stateful_transformations import ILLEGAL_STATEFUL_TRANSFORMATIONS
+from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATIONS
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 ILLEGAL_TRANNSFORMATION_ID = "TTS-0201"
-ILLEGAL_TRANSFORMATION_ENDPOINTS = sorted(ILLEGAL_STATEFUL_TRANSFORMATIONS)
+ILLEGAL_TRANSFORMATION_ENDPOINTS = ILLEGAL_STATEFUL_TRANSFORMATIONS
 
 
 class TestSklearnTrainTestSplit(DilleCheckerTestCase):
