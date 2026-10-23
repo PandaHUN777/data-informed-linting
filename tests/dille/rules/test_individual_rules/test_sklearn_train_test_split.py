@@ -2,20 +2,19 @@ from textwrap import dedent
 
 import pytest
 
-from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATIONS
+from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 ILLEGAL_TRANNSFORMATION_ID = "TTS-0201"
-ILLEGAL_TRANSFORMATION_ENDPOINTS = ILLEGAL_STATEFUL_TRANSFORMATIONS
 
 
 class TestSklearnTrainTestSplit(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [ILLEGAL_TRANNSFORMATION_ID]
 
-    @pytest.mark.parametrize("transformation_endpoint", ILLEGAL_TRANSFORMATION_ENDPOINTS)
+    @pytest.mark.parametrize("transformation_endpoint", ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS)
     def test_all_illegal_stateful_transformation_endpoints_are_reported(self, transformation_endpoint: str) -> None:
         transformer_type, method = transformation_endpoint.rsplit(".", maxsplit=1)
         source = dedent(f"""
@@ -52,6 +51,20 @@ class TestSklearnTrainTestSplit(DilleCheckerTestCase):
 
             encoder = sklearn.preprocessing.LabelEncoder()
             y = encoder.fit_transform(y)
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            """)
+        self.walk_script(source)
+
+        assert_not_adds_messages_with_pattern(self, ILLEGAL_TRANNSFORMATION_ID)
+
+    @pytest.mark.parametrize("encoder", ["OneHotEncoder", "OrdinalEncoder"])
+    def test_predictor_encoder_before_split_is_allowed(self, encoder: str) -> None:
+        source = dedent(f"""
+            import sklearn.model_selection
+            import sklearn.preprocessing
+
+            encoder = sklearn.preprocessing.{encoder}()
+            X = encoder.fit_transform(X)
             X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             """)
         self.walk_script(source)

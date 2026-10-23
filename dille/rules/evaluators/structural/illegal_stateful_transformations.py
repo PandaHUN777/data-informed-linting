@@ -5,7 +5,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATIONS
+from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
 from dille.tracing.data_trace import DataTrace
 
 
@@ -14,7 +14,7 @@ def has_illegal_stateful_transformation_before_splitting(
     *,
     splitting_endpoint: nodes.Call,
     dataset_parameter_name: str,
-    illegal_transformations: Collection[str] = ILLEGAL_STATEFUL_TRANSFORMATIONS,
+    illegal_transformations: Collection[str] = ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS,
 ) -> bool:
     """Return whether any dataset in a collection has an illegal transformation."""
     kwargs = context.state.node_kwarg_resolver.get(splitting_endpoint)
