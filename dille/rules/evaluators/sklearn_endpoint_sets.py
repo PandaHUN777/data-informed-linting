@@ -15,6 +15,7 @@ CROSS_VALIDATION_ENDPOINTS: Final[frozenset[str]] = frozenset(
 
 CROSS_VALIDATION_SPLITTER_ENDPOINTS: Final[frozenset[str]] = frozenset(
     {
+        "sklearn.model_selection.BaseShuffleSplit",
         "sklearn.model_selection.KFold",
         "sklearn.model_selection.ShuffleSplit",
         "sklearn.model_selection.StratifiedKFold",

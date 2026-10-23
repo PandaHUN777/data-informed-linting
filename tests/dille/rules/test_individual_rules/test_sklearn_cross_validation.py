@@ -7,6 +7,7 @@ from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 CV_SPLITTERS = [
+    "BaseShuffleSplit",
     "KFold",
     "ShuffleSplit",
     "StratifiedKFold",
