@@ -2,33 +2,13 @@ from textwrap import dedent
 
 from astroid import nodes
 
+from dille.rules.evaluators.sklearn_endpoint_sets import CROSS_VALIDATION_ENDPOINTS, CROSS_VALIDATION_SPLITTER_ENDPOINTS
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
-CV_SPLITTERS = [
-    "BaseShuffleSplit",
-    "KFold",
-    "ShuffleSplit",
-    "StratifiedKFold",
-    "StratifiedShuffleSplit",
-    "GroupKFold",
-    "GroupShuffleSplit",
-    "LeaveOneOut",
-    "LeavePOut",
-    "LeaveOneGroupOut",
-    "LeavePGroupsOut",
-    "TimeSeriesSplit",
-]
-
-CV_EVALUATORS = [
-    "cross_val_score",
-    "cross_validate",
-    "cross_val_predict",
-    "learning_curve",
-    "validation_curve",
-    "permutation_test_score",
-]
+CV_SPLITTERS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_SPLITTER_ENDPOINTS]
+CV_EVALUATORS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_ENDPOINTS]
 
 MISSING_CV_ID = "RFC-0201"
 
