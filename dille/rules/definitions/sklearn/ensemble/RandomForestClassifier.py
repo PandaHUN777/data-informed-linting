@@ -26,7 +26,7 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     hyperparameter_must_be_between,
     hyperparameter_must_be_greater_than,
     hyperparameter_must_be_less_than,
-    is_not_a_constant,
+    is_constant,
 )
 from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
 from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
@@ -132,7 +132,7 @@ def invalid_class_weight_hyperparameter(context: RuleEvaluationContext) -> bool:
     is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
     if is_in_set:
         return is_in_set
-    return is_not_a_constant(context, target_parameter=param)
+    return not is_constant(context, target_parameter=param)
 
 
 @rule(rule_id="RFC-0011", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])

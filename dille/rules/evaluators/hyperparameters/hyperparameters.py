@@ -87,10 +87,9 @@ def has_expected_parameters(
     return True
 
 
-def is_not_a_constant(context: RuleEvaluationContext, target_parameter: str) -> bool:
+def is_constant(context: RuleEvaluationContext, target_parameter: str) -> bool:
     """
-    This is a helper method that returns true when te specified target
-    parameter cannot be resolved to a constant.
+    Return whether the specified target parameter resolves to a constant.
     """
     try:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
@@ -100,8 +99,7 @@ def is_not_a_constant(context: RuleEvaluationContext, target_parameter: str) -> 
         # We'll just assume that anything that cannot be resolved is not constant.
         logger.error(("Tried and failed to resolve constant", context, ex))
         return True
-    is_const = const is not None
-    return is_const
+    return const is not None
 
 
 def no_constructor_hyperparameter_incompatibility(
