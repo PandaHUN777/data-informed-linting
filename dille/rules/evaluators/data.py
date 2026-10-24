@@ -163,7 +163,9 @@ def no_high_pairwise_spearman_correlation(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_correlation_threshold: float
 ) -> bool:
     corr = context.state.property_resolver.get_property(node=data_argument, property="spearman", column_name=column)
-    low_enough_pairwise = all(val < max_correlation_threshold for val in corr.values())
+    low_enough_pairwise = all(
+        val < max_correlation_threshold for compared_column, val in corr.items() if compared_column != column
+    )
     return low_enough_pairwise
     # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.
     # if not low_enough_pairwise:
