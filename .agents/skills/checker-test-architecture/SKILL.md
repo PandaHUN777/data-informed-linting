@@ -117,6 +117,21 @@ When adding a checker test:
    multiple messages may be emitted in arbitrary order, use the more lenient
    helper. Preserve position checks unless the test specifically needs to opt
    out.
+   Do not define or assert a version-specific full rule ID such as
+   `FUNCTION_SHAPE_RULE_ID = "SVC-0201-1"`. The numeric suffix is not stable
+   across versions. Define the stable prefix instead and match any suffix, for
+   example:
+
+   ```python
+   FUNCTION_SHAPE_RULE_PREFIX = "SVC-0201"
+   expected = RegexMessageTest.from_node(
+       msg_id_pattern=f"{FUNCTION_SHAPE_RULE_PREFIX}-.*",
+       node=call.value,
+   )
+   ```
+
+   Because message IDs use a full regular-expression match, checking only
+   `"SVC-0201"` would not match a suffixed variant.
 7. Cover both the expected diagnostic and nearby non-diagnostic cases when
    relevant. Prefer existing script templates and registered dataset
    generators when a test needs data-backed source. Keep each test focused on
