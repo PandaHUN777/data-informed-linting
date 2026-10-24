@@ -1,9 +1,8 @@
-import json
 import logging
 from collections.abc import Callable, Generator, Mapping, Sequence, Set
 from functools import partial
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -37,46 +36,6 @@ class DirectoryReader:
                     yield entry
                 elif self._is_nested and entry.is_dir():
                     yield from self._iterate_through_files(entry)
-
-
-class JsonDirectoryReader(DirectoryReader):
-    def __init__(
-        self,
-        root: Path | str,
-        path_filter: Optional[Callable[[Path], bool]] = None,
-        is_nested: bool = False,
-        is_jsonl: bool = False,
-    ):
-        super().__init__(root, path_filter, is_nested)
-        self._is_jsonl = is_jsonl
-
-    def _parse_from_file(self, path: Path) -> Generator[Mapping, None, None]:
-        if self._is_jsonl:
-            parse = self._parse_jsonl_from_file
-        else:
-            parse = self._parse_json_from_file
-        try:
-            return parse(path)
-        except Exception as ex:
-            raise DirectoryReaderException(str(path)) from ex
-
-    def _parse_json_from_file(self, path: Path) -> Generator[Mapping, None, None]:
-        with open(path, "r", encoding="utf-8") as json_file:
-            j_data = json.load(json_file)
-        yield j_data
-
-    def _parse_jsonl_from_file(self, path: Path) -> Generator[Mapping, None, None]:
-        with open(path, "r", encoding="utf-8") as json_file:
-            for line in json_file:
-                j_data = json.loads(line)
-                yield j_data
-
-    def load(self) -> Sequence[Tuple[Path, Mapping]]:
-        j_data = super().load()
-        j_data = ((path, list(self._parse_from_file(path))) for path in j_data)
-        j_data = list(j_data)
-
-        return j_data
 
 
 def filter_underscored_files(path: Path) -> bool:
