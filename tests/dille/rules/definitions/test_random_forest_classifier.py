@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from textwrap import dedent
 
 from dille.tracing.property_resolver import PropertyResolver
 from tests.resources.resource_management import load_data_based_script
@@ -16,6 +17,7 @@ DISPROPORTIONATE_FEATURE_COUNT_RULE_ID = "RFC-0107"
 IMBALANCE_RULE_ID = "RFC-0102"
 NONLEAKY_RULE_ID = "RFC-0202-3"
 TRAIN_TEST_RULE_ID = "RFC-0203-3"
+HUGE_FOREST = "RFC-0017"
 
 
 class TestRandomForestClassifier(DilleCheckerTestCase):
@@ -169,3 +171,24 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         rf_fit_call_expr: nodes.Expr = find_node(ast.body, is_included_filter=string_match("rf2.predict"))
         unexpected_msg = RegexMessageTest.from_node(msg_id_pattern=NONLEAKY_RULE_ID, node=rf_fit_call_expr.value)
         assert_not_adds_messages_from(got_msg, unexpected_msg)
+
+    def test_reports_huge_forest_at_threshold(self) -> None:
+        source = dedent("""
+            import sklearn.ensemble
+
+            model = sklearn.ensemble.RandomForestClassifier(n_estimators=1000)
+            """)
+        ast = self.walk_script(source)
+        constructor = find_node(ast.body, string_match("RandomForestClassifier"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(HUGE_FOREST, constructor.value))
+
+    def test_allows_forest_below_threshold(self) -> None:
+        source = dedent("""
+            import sklearn.ensemble
+
+            model = sklearn.ensemble.RandomForestClassifier(n_estimators=999)
+            """)
+        self.walk_script(source)
+
+        assert_not_adds_messages_with_pattern(self, HUGE_FOREST)
