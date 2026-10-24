@@ -1,6 +1,6 @@
 from textwrap import dedent
 
-from dille.rules.evaluators.structural.sklearn_performance_metrics import (
+from dille.rules.evaluators.sklearn_endpoint_sets import (
     ALL_EVALUATION_METRIC_FUNCTIONS,
     CLASSIFICATION_METRIC_FUNCTIONS,
     CLASSIFICATION_SCORING_FUNCTIONS,
@@ -39,8 +39,8 @@ DTR_INVALID_METRICS = "DTR-0201"
 RFC_INVALID_SCORE = "RFC-0208"
 DTR_INVALID_SCORE = "DTR-0202"
 
-
-class TestSklearnEvaluationMetrics(DilleCheckerTestCase):
+# TODO: Split this test module into two: one for scoring metrics and one for evaluation metrics.
+class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [RFC_INVALID_METRICS, RFC_INVALID_SCORE, DTR_INVALID_METRICS, DTR_INVALID_SCORE]
 

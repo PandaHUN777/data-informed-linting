@@ -6,14 +6,14 @@ from astroid import nodes
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import (
+from dille.rules.evaluators.data_.data import (
     no_class_imbalance,
     no_high_cardinality,
     no_multiclass_support,
     no_unequal_ranges,
     no_unequal_scales,
 )
-from dille.rules.evaluators.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
+from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
 
 CONSTRUCTOR = "sklearn.svm.SVC"
 FIT = f"{CONSTRUCTOR}.fit"

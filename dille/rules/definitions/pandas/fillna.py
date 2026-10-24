@@ -2,7 +2,7 @@
 
 from dille.rules.decorators import multi_rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import column_property_equals
+from dille.rules.evaluators.data_.data import column_property_equals
 
 
 @multi_rule(

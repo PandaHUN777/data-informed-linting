@@ -15,7 +15,7 @@ from tests.util.capture_log_handler import CaptureLogHandler
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 _SOURCE_METHODS = {"load_data_based_script", "load_data_based_script_as_ast"}
-_INDIVIDUAL_RULES_PATH = Path("tests/dille/rules/test_individual_rules")
+_INDIVIDUAL_RULES_PATHS = [Path("tests/dille/rules/evaluators"), Path("tests/dille/rules/definitions")]
 
 
 logger = logging.getLogger(__name__)
@@ -46,23 +46,24 @@ class DilleBulkCheckerTestCase:
     def discover_test_args() -> tuple[tuple[Path, str, tuple[str, ...]], ...]:
         """Discover all dataset-backed rule tests once for every bulk test class."""
         collected_args = set()
-        reader = DirectoryReader(_INDIVIDUAL_RULES_PATH)
-        for file_path in reader.load():
-            with open(file_path, "r") as py_path:
-                py_code = py_path.read()
-            tree = astroid.parse(py_code)
-            for call in tree.nodes_of_class(nodes.Call):
-                if not hasattr(call.func, "name") or call.func.name not in _SOURCE_METHODS:
-                    continue
-                script = call.args[0]
-                datasets = call.args[1]
-                if (
-                    not isinstance(script, nodes.Const)
-                    or not isinstance(datasets, (nodes.List, nodes.Tuple))
-                    or any(not isinstance(element, nodes.Const) for element in datasets.elts)
-                ):
-                    continue
-                collected_args.add((file_path, script.value, tuple(element.value for element in datasets.elts)))
+        for individual_rules_path in _INDIVIDUAL_RULES_PATHS:
+            reader = DirectoryReader(individual_rules_path)
+            for file_path in reader.load():
+                with open(file_path, "r") as py_path:
+                    py_code = py_path.read()
+                tree = astroid.parse(py_code)
+                for call in tree.nodes_of_class(nodes.Call):
+                    if not hasattr(call.func, "name") or call.func.name not in _SOURCE_METHODS:
+                        continue
+                    script = call.args[0]
+                    datasets = call.args[1]
+                    if (
+                        not isinstance(script, nodes.Const)
+                        or not isinstance(datasets, (nodes.List, nodes.Tuple))
+                        or any(not isinstance(element, nodes.Const) for element in datasets.elts)
+                    ):
+                        continue
+                    collected_args.add((file_path, script.value, tuple(element.value for element in datasets.elts)))
         if not collected_args:
             raise ValueError("Did not collect any test cases")
         result = tuple(sorted(collected_args))

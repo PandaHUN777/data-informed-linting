@@ -9,8 +9,8 @@ import astroid.nodes as nodes
 
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.structural.sklearn_performance_metrics import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
-from dille.rules.evaluators.structural.validation import _dataset_signature
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
+from dille.rules.evaluators.structural.use_validation_data import _dataset_signature
 
 _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = WeakKeyDictionary()
 

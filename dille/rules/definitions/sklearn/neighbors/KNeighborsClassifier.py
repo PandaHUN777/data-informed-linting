@@ -4,7 +4,7 @@ from astroid import nodes
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import (
+from dille.rules.evaluators.data_.data import (
     data_is_categorical,
     is_numeric_data,
     mean_and_variance_are_similar,
@@ -14,7 +14,7 @@ from dille.rules.evaluators.data import (
     no_unequal_ranges,
     require_consistent_sample_size,
 )
-from dille.rules.evaluators.hyperparameters import (
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
     has_expected_parameters,
     hyperparameter_is_odd,
     hyperparameter_must_be_between,

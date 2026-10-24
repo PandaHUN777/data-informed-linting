@@ -13,14 +13,14 @@ from astroid import nodes
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import (
+from dille.rules.evaluators.data_.data import (
     no_class_imbalance,
     no_high_pairwise_spearman_correlation,
     no_high_uniqueness,
     no_missing_data,
     no_unequal_cardinalities_by_entropy,
 )
-from dille.rules.evaluators.hyperparameters import (
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
     SetToAnything,
     has_expected_parameters,
     hyperparameter_must_be_between,
@@ -36,11 +36,11 @@ from dille.rules.evaluators.structural.evaluation_metrics import (
 )
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 from dille.rules.evaluators.structural.scoring_metrics import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
     SKLEARN_CLASSIFICATION_SCORING_CONFIG,
     no_invalid_scoring_metric,
 )
-from dille.rules.evaluators.structural.validation import uses_distinct_validation_data
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
+from dille.rules.evaluators.structural.use_validation_data import uses_distinct_validation_data
 
 logger = logging.getLogger(__name__)
 

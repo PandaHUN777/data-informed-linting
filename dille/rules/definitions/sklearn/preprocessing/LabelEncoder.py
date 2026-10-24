@@ -2,7 +2,7 @@
 
 from dille.rules.decorators import multi_rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import (
+from dille.rules.evaluators.data_.data import (
     data_is_categorical,
     more_than_one_label,
     no_high_cardinality,

@@ -4,7 +4,7 @@ from astroid import nodes
 
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import (
+from dille.rules.evaluators.data_.data import (
     more_than_one_label,
     no_class_imbalance,
     no_high_pairwise_spearman_correlation,
@@ -14,7 +14,7 @@ from dille.rules.evaluators.data import (
     require_consistent_sample_size,
     require_shape,
 )
-from dille.rules.evaluators.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
+from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
 
 CONSTRUCTOR = "sklearn.linear_model.LogisticRegression"
 FIT = f"{CONSTRUCTOR}.fit"

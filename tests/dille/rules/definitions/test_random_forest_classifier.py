@@ -1,29 +1,87 @@
-"""Class which test ChainIndexingPandasChecker."""
+from unittest.mock import patch
 
-import astroid.nodes as nodes
-
+from dille.tracing.property_resolver import PropertyResolver
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.regex_message_test import (
-    RegexMessageTest,
-    assert_adds_messages,
-    assert_adds_messages_from,
-    assert_not_adds_messages_from,
-    assert_not_adds_messages_with_pattern,
-)
+from tests.util.regex_message_test import (RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern,
+                                           assert_adds_messages,
+                                           assert_adds_messages_from,
+                                           assert_not_adds_messages_from,
+                                           assert_not_adds_messages_with_pattern,)
 
+MAX_SAMPLES_RULE_ID = "RFC-0104"
+UNCONSTRAINED_TREES_RULE_ID = "RFC-0106"
+DISPROPORTIONATE_FEATURE_COUNT_RULE_ID = "RFC-0107"
 IMBALANCE_RULE_ID = "RFC-0102"
-
 NONLEAKY_RULE_ID = "RFC-0202-3"
 TRAIN_TEST_RULE_ID = "RFC-0203-3"
 
 
-class TestSklearnRandomForest(DilleCheckerTestCase):
-    """Class which test ChainIndexingPandasChecker."""
-
+class TestRandomForestClassifier(DilleCheckerTestCase):
     RUN_SAFE = False
-    TARGET_RULES = [IMBALANCE_RULE_ID, NONLEAKY_RULE_ID, TRAIN_TEST_RULE_ID]
+    TARGET_RULES = [
+        MAX_SAMPLES_RULE_ID,
+        UNCONSTRAINED_TREES_RULE_ID,
+        DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
+        IMBALANCE_RULE_ID, NONLEAKY_RULE_ID, TRAIN_TEST_RULE_ID
+    ]
+
+    def test_reports_max_samples_at_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=0.8")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_allows_max_samples_below_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, MAX_SAMPLES_RULE_ID)
+
+    def test_allows_unconstrained_trees_for_small_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, UNCONSTRAINED_TREES_RULE_ID)
+
+    def test_reports_unconstrained_trees_for_large_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        original_get_property = PropertyResolver.get_property
+
+        def get_property(*args, **kwargs):
+            if kwargs.get("property") == "row_count":
+                return 100_000
+            return original_get_property(*args, **kwargs)
+
+        with patch.object(PropertyResolver, "get_property", get_property):
+            ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(UNCONSTRAINED_TREES_RULE_ID, fit.value))
+
+    def test_allows_disproportionate_feature_count_for_narrow_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, DISPROPORTIONATE_FEATURE_COUNT_RULE_ID)
+
+    def test_reports_disproportionate_feature_count_for_wide_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        original_get_property = PropertyResolver.get_property
+
+        def get_property(*args, **kwargs):
+            if kwargs.get("property") == "column_count":
+                return 500
+            return original_get_property(*args, **kwargs)
+
+        with patch.object(PropertyResolver, "get_property", get_property):
+            ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DISPROPORTIONATE_FEATURE_COUNT_RULE_ID, fit.value))
 
     def test_non_violate_rf_class_imbalance(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

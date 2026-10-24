@@ -2,8 +2,8 @@
 
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.data import require_shape, require_within_integer_range
-from dille.rules.evaluators.hyperparameters import has_expected_parameters
+from dille.rules.evaluators.data_.data import require_shape, require_within_integer_range
+from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters
 
 ENDPOINT = "pandas.to_numeric"
 

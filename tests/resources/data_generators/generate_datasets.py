@@ -82,3 +82,12 @@ def generate_spearman_correlated_dataframe(output_path: Path, write_to_file: boo
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df
+
+
+@is_data_generator("numeric_dataset_with_missing_values")
+def generate_dataframe_with_missing_values(output_path: Path, write_to_file: bool = True) -> pd.DataFrame:
+    df = generate_dataframe(output_path, write_to_file=False)
+    df.loc[0, "x1"] = np.nan
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df

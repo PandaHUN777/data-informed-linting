@@ -13,7 +13,7 @@ CV_EVALUATORS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_ENDPOINTS]
 MISSING_CV_ID = "RFC-0201"
 
 
-class TestSklearnCrossValidation(DilleCheckerTestCase):
+class TestMissingCrossValidation(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [MISSING_CV_ID]
 
