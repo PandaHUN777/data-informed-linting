@@ -10,7 +10,7 @@ from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 ILLEGAL_TRANNSFORMATION_ID = "TTS-0201"
 
 
-class TestSklearnTrainTestSplit(DilleCheckerTestCase):
+class TestIllegalTransformations(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [ILLEGAL_TRANNSFORMATION_ID]
 

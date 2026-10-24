@@ -12,7 +12,7 @@ class TestSklearnTrainTestSplit(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [ILLEGAL_TRANNSFORMATION_ID]
 
-    def test_all_illegal_stateful_transformation_endpoints_are_reported(self) -> None:
+    def test_report_illegal_stateful_transformation(self) -> None:
         transformation_endpoint = next(iter(ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS))
         transformer_type, method = transformation_endpoint.rsplit(".", maxsplit=1)
         source = dedent(f"""
