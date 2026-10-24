@@ -30,6 +30,9 @@ class DilleCheckerTestCase(CheckerTestCase):
     TARGET_RULES: list[str] = list()
 
     RUN_SAFE = True
+    # TODO: Make test rules the default for all evaluator tests.
+    # TODO: Implement a manner to inject specific rules into the
+    # checker rather than loading them from a directory.
     ADD_TEST_RULES = False
 
     def setup_method(self):
