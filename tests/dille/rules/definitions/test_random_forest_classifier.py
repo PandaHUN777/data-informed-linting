@@ -26,7 +26,8 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         MAX_SAMPLES_RULE_ID,
         UNCONSTRAINED_TREES_RULE_ID,
         DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
-        IMBALANCE_RULE_ID, NONLEAKY_RULE_ID, TRAIN_TEST_RULE_ID
+        IMBALANCE_RULE_ID, NONLEAKY_RULE_ID,
+        TRAIN_TEST_RULE_ID, HUGE_FOREST,
     ]
 
     def test_reports_max_samples_at_threshold(self) -> None:

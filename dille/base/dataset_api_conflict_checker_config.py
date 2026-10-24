@@ -37,8 +37,8 @@ class DatasetApiConflictCheckerConfig:
     global_precomputed_input_file_path: Path | None = None
     local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.pickle"
 
-    rule_definition_package: str = "dille.rules.definitions"
-    guarantee_definition_package: str = "dille.guarantees.definitions"
+    rule_definition_packages: tuple[str, ...] = ("dille.rules.definitions",)
+    guarantee_definition_packages: tuple[str, ...] = ("dille.guarantees.definitions",)
 
     # Rule and guarantee selection. Empty include lists load all matching entries.
     rule_include_prefixes: list[str] = field(default_factory=list)
@@ -62,8 +62,12 @@ class DatasetApiConflictCheckerConfig:
             raise DilleException(f"{self.precompute_loader_type=} is not supported. Pick from {valid_precompute_types}")
         if self.precompute_writer_type not in valid_precompute_types:
             raise DilleException(f"{self.precompute_writer_type=} is not supported. Pick from {valid_precompute_types}")
-        if not _module_exists(self.rule_definition_package):
-            raise ValueError(f"Packabge '{self.rule_definition_package}' does not exist.")
+        for package in self.rule_definition_packages:
+            if not _module_exists(package):
+                raise ValueError(f"Package for rules '{package}' does not exist.")
+        for package in self.guarantee_definition_packages:
+            if not _module_exists(package):
+                raise ValueError(f"Package for guarantees '{package}' does not exist.")
 
         logger.info(self)
 

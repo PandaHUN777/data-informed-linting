@@ -24,7 +24,7 @@ class RuleRegistry:
             raise ValueError(f"Duplicate rule ID: {rule_obj.id}")
         self._rules[rule_obj.id] = rule_obj
 
-    def discover_many_packages(self, packages: list[ModuleType | str]):
+    def discover_many_packages(self, packages: list[ModuleType] | list[str]):
         for package in packages:
             self._discover_package(package)
         logger.info(f"Loaded {len(self._rules)} rules from {len(packages)} packages: {packages}.")

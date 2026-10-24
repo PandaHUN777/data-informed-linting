@@ -24,7 +24,7 @@ class GuaranteeRegistry:
             raise ValueError(f"Duplicate guarantee ID: {guarantee.id}")
         self._guarantees[guarantee.id] = guarantee
 
-    def discover_many_packages(self, packages: list[ModuleType | str]) -> None:
+    def discover_many_packages(self, packages: list[ModuleType] | list[str]) -> None:
         for package in packages:
             self._discover_package(package)
         logger.info(f"Loaded {len(self._guarantees)} guarantees from {len(packages)} packages: {packages}.")

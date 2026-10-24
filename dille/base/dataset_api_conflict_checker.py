@@ -63,7 +63,7 @@ class DatasetApiConflictChecker(BaseChecker):
         state.node_kwarg_resolver = NodeKwargResolver(state)
 
         state.guarantee_registry = GuaranteeRegistry()
-        state.guarantee_registry.discover_package(state.config.guarantee_definition_package)
+        state.guarantee_registry.discover_many_packages(state.config.guarantee_definition_packages)
         state.guarantee_registry.prune(
             include_prefixes=state.config.guarantee_include_prefixes,
             include_tags=state.config.guarantee_include_tags,
@@ -74,7 +74,7 @@ class DatasetApiConflictChecker(BaseChecker):
         state.property_resolver = PropertyResolver(state)
 
         state.rule_registry = RuleRegistry()
-        state.rule_registry.discover_package(state.config.rule_definition_package)
+        state.rule_registry.discover_many_packages(state.config.rule_definition_packages)
         state.rule_registry.prune(
             include_prefixes=state.config.rule_include_prefixes,
             include_tags=state.config.rule_include_tags,

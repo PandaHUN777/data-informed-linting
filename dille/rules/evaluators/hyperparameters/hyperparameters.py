@@ -71,7 +71,10 @@ def has_expected_parameters(
     kwargs = context.state.node_kwarg_resolver.get(call_node)
     for key, expected in expected_parameters.items():
         if isinstance(expected, list):
-            got = kwargs.get_const(key)
+            try:
+                got = kwargs.get_const(key)
+            except NotImplementedError:
+                return False
             is_expected = got in expected
             if not is_expected:
                 return False
@@ -95,10 +98,8 @@ def is_constant(context: RuleEvaluationContext, target_parameter: str) -> bool:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         const = kwargs.get_const(target_parameter)
     except Exception as ex:
-        # We silently fail here, as the range of inputs we can get here is endless.
-        # We'll just assume that anything that cannot be resolved is not constant.
         logger.error(("Tried and failed to resolve constant", context, ex))
-        return True
+        return False
     return const is not None
 
 
@@ -158,7 +159,15 @@ def property_less_than_constructor_hyperparameter(
 
 def hyperparameter_pair_is_increasing(context: RuleEvaluationContext, parameter: str) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    value = kwargs.get_const(parameter)
+    try:
+        value = kwargs.get_const(parameter)
+    except NotImplementedError:
+        value_node = kwargs.get(parameter)
+        if not isinstance(value_node, nodes.Tuple | nodes.List):
+            return False
+        if not all(isinstance(element, nodes.Const) for element in value_node.elts):
+            return False
+        value = tuple(element.value for element in value_node.elts)
     if not isinstance(value, Sequence) or len(value) != 2:
         return False
     return value[0] < value[1]
