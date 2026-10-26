@@ -1,21 +1,25 @@
 import logging
 from dataclasses import dataclass, replace
 from functools import cache
+import os
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Iterable
 
 import astroid
 import astroid.nodes as nodes
 from pylint.testutils.output_line import MessageTest
 
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.util.json_directory_reader import DirectoryReader
 from tests.resources.resource_management import DEFAULT_PRECOMPUTED_DIRECTORY, load_data_based_script
 from tests.util.capture_log_handler import CaptureLogHandler
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 _SOURCE_METHODS = {"load_data_based_script", "load_data_based_script_as_ast"}
-_INDIVIDUAL_RULES_PATHS = [Path("tests/dille/rules/evaluators"), Path("tests/dille/rules/definitions")]
+
+_INDIVIDUAL_RULES_PATHS = [
+    Path("tests/dille/rules/evaluators").absolute().resolve(),
+    Path("tests/dille/rules/definitions").absolute().resolve()
+]
 
 
 logger = logging.getLogger(__name__)
@@ -47,10 +51,9 @@ class DilleBulkCheckerTestCase:
         """Discover all dataset-backed rule tests once for every bulk test class."""
         collected_args = set()
         for individual_rules_path in _INDIVIDUAL_RULES_PATHS:
-            reader = DirectoryReader(individual_rules_path)
-            for file_path in reader.load():
-                with open(file_path, "r") as py_path:
-                    py_code = py_path.read()
+            for file_path in _iterate_all_files(individual_rules_path):
+                with open(file_path, "r", encoding='utf-8') as py_file:
+                    py_code = py_file.read()
                 tree = astroid.parse(py_code)
                 for call in tree.nodes_of_class(nodes.Call):
                     if not hasattr(call.func, "name") or call.func.name not in _SOURCE_METHODS:
@@ -134,3 +137,13 @@ class DilleBulkCheckerTestCase:
             linter_test_case.checker.close()
         result = BulkTestResult(logs=tracer.messages, flags=flags)
         return result
+
+
+def _iterate_all_files(path: Path) -> Iterable[Path]:
+    for base, _, files in os.walk(path):
+        base_path = Path(base)
+        for file in files:
+            if not file.endswith('.py'):
+                continue
+            file_path = base_path.joinpath(file)
+            yield file_path
