@@ -2,6 +2,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeAlias
 
+from dille.definitions.definition import Definition
+
 if TYPE_CHECKING:
     from dille.guarantees.calculator import GuaranteeCalculationContext
 
@@ -11,12 +13,9 @@ GuaranteePrecondition: TypeAlias = Callable[["GuaranteeCalculationContext"], boo
 
 
 @dataclass(frozen=True, kw_only=True)
-class Guarantee:
-    id: str
+class Guarantee(Definition):
     name: str
-    api_endpoint: str
     applies_to: Sequence[str]
-    tags: set[str]
     calculator: GuaranteeMethod
     applies_not_to: Sequence[str] | None = None
     precondition: GuaranteePrecondition | None = None

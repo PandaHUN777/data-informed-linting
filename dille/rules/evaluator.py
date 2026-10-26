@@ -76,9 +76,7 @@ class RuleEvaluator:
         logger.info(f"Evaluating contract for '{func_id}'")
         failed_rules = [rule for rule in rules if self._evaluate_basic_rule(call_node, rule) == RuleEvalState.Failed]
         if len(failed_rules) > 0:
-            str_rules = ", ".join(
-                f"{rule.name} ({rule.id}{"; depricated" if rule.is_depricated else ""})" for rule in failed_rules
-            )
+            str_rules = ", ".join(f"{rule.name} ({rule.id})" for rule in failed_rules)
             logger.info(f'Call to "{func_id}" violated {len(failed_rules)} rules: {str_rules}')
         return failed_rules
 

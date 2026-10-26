@@ -74,7 +74,7 @@ def test_calculator_runs_only_the_unique_applicable_guarantee():
         precondition=lambda _: True,
     )
     registry = GuaranteeRegistry()
-    registry.add_many_guarantees([rejected, selected])
+    registry.add_many([rejected, selected])
 
     call = astroid.extract_node("transform(values)")
     assert isinstance(call, nodes.Call)

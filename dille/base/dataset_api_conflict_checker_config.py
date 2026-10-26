@@ -8,16 +8,13 @@ from dille.exceptions.dille_exception import DilleException
 
 logger = logging.getLogger(__name__)
 
-_APP_ROOT = Path(__file__).parent.parent
+_APP_ROOT = Path(__file__).absolute().resolve().parent.parent
 _PROJECT_ROOT = _APP_ROOT.parent
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=True)
 class DatasetApiConflictCheckerConfig:
     data_backend: Literal["precomputed", "complete_dataset", "sampled_dataset"] = "complete_dataset"
-
-    # random state that _can_ be used for random processes in this tool's subsystems.
-    random_state: int | None = None
 
     # Sampling-based backend configs.
     sample_size: int = 400
@@ -41,12 +38,12 @@ class DatasetApiConflictCheckerConfig:
     guarantee_definition_packages: tuple[str, ...] = ("dille.guarantees.definitions",)
 
     # Rule and guarantee selection. Empty include lists load all matching entries.
-    rule_include_prefixes: list[str] = field(default_factory=list)
-    rule_include_tags: list[str] = field(default_factory=list)
-    rule_exclude_tags: list[str] = field(default_factory=lambda: ["not implemented"])
-    guarantee_include_prefixes: list[str] = field(default_factory=list)
-    guarantee_include_tags: list[str] = field(default_factory=list)
-    guarantee_exclude_tags: list[str] = field(default_factory=lambda: ["not implemented"])
+    rule_include_prefixes: tuple[str, ...] = field(default_factory=tuple)
+    rule_include_tags: tuple[str, ...] = field(default_factory=tuple)
+    rule_exclude_tags: tuple[str, ...] = field(default_factory=lambda: ("not implemented",))
+    guarantee_include_prefixes: tuple[str, ...] = field(default_factory=tuple)
+    guarantee_include_tags: tuple[str, ...] = field(default_factory=tuple)
+    guarantee_exclude_tags: tuple[str, ...] = field(default_factory=lambda: ("not implemented",))
 
     def __post_init__(self):
         if self.data_backend not in {"precomputed", "complete_dataset", "sampled_dataset"}:
@@ -87,23 +84,8 @@ class DatasetApiConflictCheckerConfig:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_
 
-    def __hash__(self) -> int:
-        values = tuple((field_name, _hashable_value(getattr(self, field_name))) for field_name in self.__dataclass_fields__)
-        result = hash(values)
-        return result
-
 
 def _module_exists(module_name: str) -> bool:
     spec = importlib.util.find_spec(module_name)
     exists = spec is not None
     return exists
-
-
-def _hashable_value(value: Any) -> Any:
-    if isinstance(value, dict):
-        result = tuple(sorted((key, _hashable_value(item)) for key, item in value.items()))
-        return result
-    if isinstance(value, (list, tuple, set, frozenset)):
-        result = tuple(_hashable_value(item) for item in value)
-        return result
-    return value

@@ -1,13 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Optional
 
+from dille.definitions.definition import Definition
 
-@dataclass
-class Rule:
-    id: str
+
+@dataclass(kw_only=True, frozen=True)
+class Rule(Definition):
     name: str
-    api_endpoint: str
     evaluator: Callable[..., bool]
-    tags: set[str] = field(default_factory=set)
-    is_depricated: bool = False
     description: Optional[str] = None

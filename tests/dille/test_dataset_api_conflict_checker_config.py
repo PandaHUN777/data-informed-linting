@@ -39,27 +39,27 @@ def test_rapid_csv_backend_is_not_supported():
 
 def test_registry_filters_are_configurable_lists():
     config = DatasetApiConflictCheckerConfig(
-        rule_include_prefixes=["RFC-0102"],
-        rule_include_tags=["data"],
-        rule_exclude_tags=["not implemented", "deprecated"],
-        guarantee_include_prefixes=["PRC-0001"],
-        guarantee_exclude_tags=["not implemented", "deprecated"],
+        rule_include_prefixes=("RFC-0102",),
+        rule_include_tags=("data",),
+        rule_exclude_tags=("not implemented", "deprecated"),
+        guarantee_include_prefixes=("PRC-0001",),
+        guarantee_exclude_tags=("not implemented", "deprecated"),
     )
 
     checker = DatasetApiConflictChecker(UnittestLinter(), config=config)
 
     assert [rule.id for rule in checker._state.rule_registry.all()] == ["RFC-0102"]
     assert [guarantee.id for guarantee in checker._state.guarantee_registry.all()] == ["PRC-0001"]
-    assert config.to_dict()["rule_include_prefixes"] == ["RFC-0102"]
-    assert config.to_dict()["guarantee_exclude_tags"] == ["not implemented", "deprecated"]
+    assert config.to_dict()["rule_include_prefixes"] == ("RFC-0102",)
+    assert config.to_dict()["guarantee_exclude_tags"] == ("not implemented", "deprecated")
 
 
 def test_default_filters_exclude_unimplemented_entries():
     config = DatasetApiConflictCheckerConfig()
 
-    assert config.rule_include_prefixes == []
-    assert config.rule_include_tags == []
-    assert config.rule_exclude_tags == ["not implemented"]
-    assert config.guarantee_include_prefixes == []
-    assert config.guarantee_include_tags == []
-    assert config.guarantee_exclude_tags == ["not implemented"]
+    assert config.rule_include_prefixes == tuple()
+    assert config.rule_include_tags == tuple()
+    assert config.rule_exclude_tags == ("not implemented",)
+    assert config.guarantee_include_prefixes == tuple()
+    assert config.guarantee_include_tags == tuple()
+    assert config.guarantee_exclude_tags == ("not implemented",)

@@ -32,7 +32,7 @@ class TestRuleLoader:
         assert len(duplicate) == 0, f"Found {len(duplicate)} duplicate IDs"
 
     def test_rule_evaluator_endpoints(self):
-        for id_, rule in self._registry._rules.items():
+        for id_, rule in self._registry._registry.items():
             # Input parameter
             sig = inspect.signature(rule.evaluator)
             params = list(sig.parameters.values())
