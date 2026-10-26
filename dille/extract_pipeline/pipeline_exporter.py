@@ -5,13 +5,13 @@ from typing import Optional
 
 import astroid.nodes as nodes
 
-from dille.astroid.astroid_command_helper import AstroidVisitor
-from dille.astroid.types import AstroidName
+from dille.astroid_tools.astroid_command_helper import AstroidVisitor
+from dille.astroid_tools.types import AstroidName
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions import DilleException
 from dille.exceptions.safe import safe
 from dille.extract_pipeline.formatters.factory import get_formatter_from_string
-from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
+from dille.extract_pipeline.pipeline_extracter_v2 import PipelineCallNode, PipelineExtracterv2, PipelineNode
 from dille.util.dicts.safe_dict import SafeDict
 
 _PIPELINE_METHODS = {"fit", "predict", "transform", "fit_predict", "fit_transform"}
@@ -26,16 +26,17 @@ class PipelineExporter(AstroidVisitor):
     def __init__(self, checker: DatasetApiConflictChecker, export_format: str = "puml") -> None:
         super().__init__()
         self._checker = checker
-        self._extracter = PipelineExtracter(checker._data_tracer, use_cache=True, raise_on_exception=False)
+        self._extracter = PipelineExtracterv2(checker._state)
         # TODO: We should add some logic that allows you to pass export_format-
         # specific settings from the config file to the formatter.
         self._formatter = get_formatter_from_string(export_format)
+        self._all_pipelines = list()
 
     def export(self, output_path: Path):
         self._output_path = output_path
         self._set_module()
         self.visit(self._module)
-        pipeline_nodes = self._extracter.get_all_pipeline_nodes()
+        pipeline_nodes = self.nodes_to_list()
         sorted_pipelines = _sort_pipeline_by_call_order(pipeline_nodes)
         formatted_pipelines = self._formatter.export(sorted_pipelines)
         self._write_to_file(formatted_pipelines)
@@ -46,17 +47,43 @@ class PipelineExporter(AstroidVisitor):
         name = node.func.attrname
         if name not in _PIPELINE_METHODS:
             return
-        if isinstance(node.parent, nodes.Assign):
-            for target in node.parent.targets:
-                self._extracter.extract_for(target)
-        elif isinstance(node.parent, nodes.AnnAssign):
-            self._extracter.extract_for(node.parent.target)
-        elif isinstance(node.parent, nodes.Expr):
-            self._extracter.extract_for(node.parent)
+        sub_pipeline = self._extracter.extract(node)
+        # if isinstance(node.parent, nodes.Assign):
+        #     for target in node.parent.targets:
+        #         sub_pipeline = self._extracter.extract(target)
+        # elif isinstance(node.parent, nodes.AnnAssign):
+        #     sub_pipeline = self._extracter.extract(node.parent.target)
+        # elif isinstance(node.parent, nodes.Expr):
+        #     sub_pipeline = self._extracter.extract(node.parent)
+        # else:
+        #     return
+        self._all_pipelines.append(sub_pipeline)
+
+    def nodes_to_list(self) -> list[PipelineNode]:
+        frontier = dict()
+        frontier_ids = set()
+        for pl in self._all_pipelines:
+            for node in pl:
+                id_ = id(node.ast_node)
+                frontier_ids.add(id_)
+                frontier[id_] = node
+        passed = dict()
+        while len(frontier) > 0:
+            current_id: PipelineNode = frontier_ids.pop()
+            current = frontier[current_id]
+            del frontier[current_id]
+            if id(current.ast_node) not in passed:
+                for parent in current.parents:
+                    id_ = id(parent.ast_node)
+                    frontier_ids.add(id_)
+                    frontier[id_] = parent
+                passed[id(current.ast_node)] = current
+        passed = list(passed.values())
+        return passed
 
     def _set_module(self):
         # Finds
-        trace_data = self._checker._data_tracer._data
+        trace_data = self._checker._state.data_tracer._data
         if len(trace_data) == 0:
             raise DilleException("Cannot export pipeline if there is no pipeline...")
         some_key = next(iter(trace_data))
@@ -116,7 +143,10 @@ def _extract_call_order_dependencies(pipeline: dict[str, PipelineNode]) -> dict[
     for key_a, value_a, key_b, value_b in possible_matches:
         self_a = value_a.kwargs.get("self")
         self_b = value_b.kwargs.get("self")
-        assert isinstance(self_a, AstroidName) and isinstance(self_b, AstroidName)
+        if self_a is None or self_b is None:
+            raise RuntimeError("Pipeline call is missing its `self` argument.")
+        if not isinstance(self_a, AstroidName) or not isinstance(self_b, AstroidName):
+            raise TypeError("Expected AstroidName for self_a and self_b, " f"received {type(self_a)} and {type(self_b)}.")
         # NOTE: I'm making the assumption here that no variable is reused at any given point.
         if self_a.name == self_b.name:
             dependencies[key_b].add(key_a)

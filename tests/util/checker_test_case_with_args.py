@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import astroid
 import astroid.nodes as nodes
 from pylint.testutils import CheckerTestCase
@@ -6,6 +8,8 @@ from pylint.testutils.unittest_linter import UnittestLinter
 import dille.exceptions.safe as safe
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+
+TEST_RULE_PACKAGE = "tests.resources.rules"
 
 
 class DilleCheckerTestCase(CheckerTestCase):
@@ -21,16 +25,29 @@ class DilleCheckerTestCase(CheckerTestCase):
         # The default setting loads the depricated rules; if we don't do this,
         # a bunch of tests will fail... To-be removed when the depricated rules
         # are gone.
-        "config": DatasetApiConflictCheckerConfig(load_depricated_guarantees=True, load_depricated_rules=True)
+        "config": DatasetApiConflictCheckerConfig()
     }
+    TARGET_RULES: list[str] = list()
 
     RUN_SAFE = True
+    # TODO: Make test rules the default for all evaluator tests.
+    # TODO: Implement a manner to inject specific rules into the
+    # checker rather than loading them from a directory.
+    ADD_TEST_RULES = False
 
     def setup_method(self):
         safe.set_global_run_safe(run_safe=self.RUN_SAFE)
         # This is mostly copied from `pylint.testutils.CheckerTestCase.setup_method`
         self.linter = UnittestLinter()
-        self.checker: DatasetApiConflictChecker = self.CHECKER_CLASS(self.linter, *self.CHECKER_ARGS, **self.CHECKER_KWARGS)
+        checker_kwargs = self.CHECKER_KWARGS.copy()
+        if self.TARGET_RULES:
+            config = checker_kwargs.get("config") or DatasetApiConflictCheckerConfig()
+            checker_kwargs["config"] = replace(config, rule_include_prefixes=self.TARGET_RULES)
+        if self.ADD_TEST_RULES:
+            config = checker_kwargs.get("config") or DatasetApiConflictCheckerConfig()
+            new_rules = (*config.rule_definition_packages, TEST_RULE_PACKAGE)
+            checker_kwargs["config"] = replace(config, rule_definition_packages=new_rules)
+        self.checker: DatasetApiConflictChecker = self.CHECKER_CLASS(self.linter, *self.CHECKER_ARGS, **checker_kwargs)
         for key, value in self.CONFIG.items():
             setattr(self.checker.linter.config, key, value)
         self.checker.open()

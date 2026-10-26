@@ -1,14 +1,14 @@
 """Class which test ChainIndexingPandasChecker."""
 
 import astroid
-import pylint.testutils
 import pytest
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.tracing.call_tracer import CallTracer, NoSuchCallException
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 
-class TestCallTracer(pylint.testutils.CheckerTestCase):
+class TestCallTracer(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
     CHECKER_CLASS = DatasetApiConflictChecker
@@ -30,7 +30,7 @@ class TestCallTracer(pylint.testutils.CheckerTestCase):
     def test_assign_new_object(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 
-        tracer = CallTracer(data_tracer=self.checker._data_tracer)
+        tracer = CallTracer(state=self.checker._state)
         tracer.add_trace(self.body[1])
         call = self.body[2].value
         trace = tracer.get_trace(call)
@@ -40,7 +40,7 @@ class TestCallTracer(pylint.testutils.CheckerTestCase):
     def test_assign_new_call(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 
-        tracer = CallTracer(data_tracer=self.checker._data_tracer)
+        tracer = CallTracer(state=self.checker._state)
         con_call = self.body[1]
         tracer.add_trace(con_call)
         fit_call = self.body[2].value
@@ -51,7 +51,7 @@ class TestCallTracer(pylint.testutils.CheckerTestCase):
     def test_assign_new_call2(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 
-        tracer = CallTracer(data_tracer=self.checker._data_tracer)
+        tracer = CallTracer(state=self.checker._state)
         con_call = self.body[1]
         tracer.add_trace(con_call)
         fit_call = self.body[2].value
@@ -62,7 +62,7 @@ class TestCallTracer(pylint.testutils.CheckerTestCase):
         assert len(trace) == 3
 
     def test_get_last_call_of_type(self):
-        tracer = CallTracer(data_tracer=self.checker._data_tracer)
+        tracer = CallTracer(state=self.checker._state)
         con_call = self.body[1]
         tracer.add_trace(con_call)
         fit_call = self.body[2].value
@@ -80,7 +80,7 @@ class TestCallTracer(pylint.testutils.CheckerTestCase):
         assert call == con_call.value
 
     def test_get_constructor_of(self):
-        tracer = CallTracer(data_tracer=self.checker._data_tracer)
+        tracer = CallTracer(state=self.checker._state)
         con_call = self.body[1]
         tracer.add_trace(con_call)
         fit_call = self.body[2].value

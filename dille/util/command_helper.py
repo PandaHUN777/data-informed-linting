@@ -50,7 +50,8 @@ class CommandHelper[TCommand, TReturn]:
 
     def get_resolver_method(self, command: TCommand) -> Callable:
         command_key, command_exists = self._command_exists(command)
-        assert command_exists, command_key
+        if not command_exists:
+            raise KeyError(command_key)
         method = self._get_command_resolver_method_from_key(command_key)
         return method
 
@@ -77,7 +78,10 @@ class CommandHelper[TCommand, TReturn]:
             command_suffix = self._resolve_to_suffix(command)
         else:
             command_suffix = command
-        assert isinstance(command_suffix, str), type(command_suffix)
+        if command_suffix is None:
+            raise TypeError("command_suffix cannot be None.")
+        if not isinstance(command_suffix, str):
+            raise TypeError(f"Expected str for command_suffix, received {type(command_suffix)}")
         command_key = f"{self._command_prefix}{command_suffix}"
         exists = command_key in self._methods
         return command_key, exists
@@ -93,6 +97,7 @@ class CommandHelper[TCommand, TReturn]:
         """
         Resolves the key to a method name.
         """
-        assert self._command_suffix_resolver is not None
+        if self._command_suffix_resolver is None:
+            raise TypeError("self._command_suffix_resolver cannot be None.")
         command_suffix = self._command_suffix_resolver(command)
         return command_suffix

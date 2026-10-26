@@ -1,0 +1,555 @@
+"""
+This module implements the rule suite for sklearn's RandomForestClassifier.
+The evaluation logic for rules that are RFC-specific are implemented here directly,
+otherwise, they simply defer evaluation to modules that implement common logic (e.g.,
+checking class imbalance).
+"""
+
+import logging
+from typing import Callable
+
+import numpy
+from astroid import nodes
+
+from dille.rules.decorators import multi_rule, rule
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data_.data import (
+    no_class_imbalance,
+    no_high_pairwise_spearman_correlation,
+    no_high_uniqueness,
+    no_missing_data,
+    no_unequal_cardinalities_by_entropy,
+)
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
+    SetToAnything,
+    has_expected_parameters,
+    hyperparameter_must_be_between,
+    hyperparameter_must_be_greater_than,
+    hyperparameter_must_be_less_than,
+    is_constant,
+)
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
+from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
+from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
+from dille.rules.evaluators.structural.evaluation_metrics import (
+    SKLEARN_CLASSIFICATION_METRIC_CONFIG,
+    no_invalid_evaluation_metrics,
+)
+from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
+from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_CLASSIFICATION_SCORING_CONFIG, no_invalid_scoring_metric
+from dille.rules.evaluators.structural.use_validation_data import uses_distinct_validation_data
+
+logger = logging.getLogger(__name__)
+
+
+# ── Constructor rules ────────────────────────────────────────────────────────────
+
+CONSTR_ENDPOINT = "sklearn.ensemble.RandomForestClassifier"
+PREDICTOR_CONSTRUCTORS = {CONSTR_ENDPOINT}
+
+
+@rule(rule_id="RFC-0001", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_n_estimators_hyperparameter(context: RuleEvaluationContext) -> bool:
+    return hyperparameter_must_be_greater_than(context, parameter="n_estimators", threshold=0, inclusive=False)
+
+
+@rule(rule_id="RFC-0002", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_criterion_hyperparameter(context: RuleEvaluationContext) -> bool:
+    expected = {"criterion": ["gini", "entropy", "log_loss"]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    return is_in_set
+
+
+@rule(rule_id="RFC-0003", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_max_depth_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "max_depth"
+    expected = {param: [None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
+
+
+@rule(rule_id="RFC-0004", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_min_samples_split_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "min_samples_split"
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    arg = kwargs.get_const(param)
+    if isinstance(arg, float):
+        return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
+    else:
+        return hyperparameter_must_be_greater_than(context, param, threshold=0, inclusive=True)
+
+
+@rule(rule_id="RFC-0005", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_min_weight_fraction_leaf_hyperparameter(context: RuleEvaluationContext) -> bool:
+    return hyperparameter_must_be_between(context, parameter="min_weight_fraction_leaf", bounds=(0.0, 1.0), inclusive=True)
+
+
+@rule(rule_id="RFC-0006", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_max_features_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "max_features"
+    expected = {param: ["sqrt", "log2", None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
+
+
+@rule(rule_id="RFC-0007", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_max_leaf_nodes_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "max_leaf_nodes"
+    expected = {param: [None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=False)
+
+
+@rule(rule_id="RFC-0008", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_min_impurity_decrease_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "min_impurity_decrease"
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
+
+
+@rule(rule_id="RFC-0009", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_n_jobs_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "n_jobs"
+    expected = {param: [None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=-1, inclusive=True)
+
+
+@rule(rule_id="RFC-0010", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_class_weight_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "class_weight"
+    expected = {param: ["balanced", "balanced_subsample", None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    return not is_constant(context, target_parameter=param)
+
+
+@rule(rule_id="RFC-0011", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_ccp_alpha_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "ccp_alpha"
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
+
+
+@rule(rule_id="RFC-0012", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_max_samples_hyperparameter(context: RuleEvaluationContext) -> bool:
+    param = "max_samples"
+    expected = {param: [None]}
+    is_in_set = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    if is_in_set:
+        return is_in_set
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    arg = kwargs.get_const(param)
+    if isinstance(arg, float):
+        return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
+    return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
+
+
+@rule(rule_id="RFC-0013", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_random_state_hyperparameter(context: RuleEvaluationContext) -> bool:
+    expected: dict = {"random_state": SetToAnything}
+    uses_random_state = has_expected_parameters(context.call_node, context, expected_parameters=expected)
+    return uses_random_state
+
+
+@rule(rule_id="RFC-0015", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_max_samples_without_bootstrap(context: RuleEvaluationContext) -> bool:
+    """
+    The max_samples hyperparameter can only be set when bootstrap is true.
+    """
+    expected_bootstrap = {"bootstrap": [False], "max_samples": SetToAnything}
+    max_samples_without_bootstrap = has_expected_parameters(context.call_node, context, expected_parameters=expected_bootstrap)
+    return not max_samples_without_bootstrap
+
+
+@rule(rule_id="RFC-0016", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter"])
+def invalid_oob_score_without_bootstrap(context: RuleEvaluationContext) -> bool:
+    """
+    The oob_score hyperparameter can only be set to true when bootstrap is true.
+    """
+    expected_bootstrap = {"bootstrap": [False], "oob_score": [True]}
+    oob_score_without_bootstrap = has_expected_parameters(context.call_node, context, expected_parameters=expected_bootstrap)
+    return not oob_score_without_bootstrap
+
+
+@rule(rule_id="RFC-0017", api_endpoint=CONSTR_ENDPOINT, tags=["hyperparameter", "jss-h2"])
+def no_huge_forest(context: RuleEvaluationContext) -> bool:
+    """
+    The total number of trained subtrees should not be high as more
+    trees yield diminishing returns, converging asymptotically. Most
+    information is learned in the first 100 trees, with very limited
+    information gain after, e.g., 1000. (see P. Probst. 2019. Hyperparameters
+    and turning strategies for random forest.)
+    """
+    return hyperparameter_must_be_less_than(context, parameter="n_estimators", threshold=1000, inclusive=False)
+
+
+# ── Fit rules ────────────────────────────────────────────────────────────
+
+FIT_ENDPOINT = f"{CONSTR_ENDPOINT}.fit"
+PREDICTOR_PARAMETER = "X"
+LABEL_PARAMETER = "y"
+
+
+@rule(rule_id="RFC-0101", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d7"])
+def no_high_unique_features(context: RuleEvaluationContext) -> bool:
+    """
+    If the number of unique elements in the labels is
+    larger than 50%, this can cause very high memory usage.
+    (see scikit-learn (#16399, #26335))
+    )
+    """
+    low_enough = no_high_uniqueness(
+        context, data_parameter=LABEL_PARAMETER, minimum_rows_threshold=20, uniqueness_threshold=0.5
+    )
+    return low_enough
+
+
+@rule(rule_id="RFC-0109", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d6"])
+def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
+    """
+    The feature importance metric is known to be biased towards features with a high cardinality.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)
+    """
+
+    # You can define many heuristics to determine cardinality inequality,
+    # as there is no one rule for this. Our solution relies on Shannon
+    # entropy, as that's easy to compute and easier to tune compared to
+    # other heuristics.
+
+    low_enough = no_unequal_cardinalities_by_entropy(
+        context=context,
+        data_parameter=PREDICTOR_PARAMETER,
+        # At most 70% of the information is stored in a small subset of features.
+        equality_threshold=0.7,
+    )
+
+    # low_enough = no_unequal_cardinalities_by_random_chance(
+    #     context=context,
+    #     data_parameter=PREDICTOR_PARAMETER,
+    #     # 50% as this means it becomes more likely to pick an irrelevant but high-cardinality feature
+    #     threshold_problematic_chance=0.5,
+    #     # The probability (5%) that a uninformative decision point is picked over an informative one.
+    #     p_random_split_beats_signal=0.05
+    # )
+
+    return low_enough
+
+
+@rule(rule_id="RFC-0102", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d1"])
+def no_class_imbalance_on_fit(context: RuleEvaluationContext) -> bool:
+    """
+    'The predicted variable must have balanced classes as
+    class imbalance has a negative impact on prediction performance
+    on the minority class. Class imbalance can be managed by assigning
+    weights to the data points or by resampling. (see Weiss et al.
+    2010. Mining with Rare Cases, Cieslak et al. 2008. Learning Decision
+    Trees for Unbalanced Data, and Chen et al. 2004. Using random
+    forest to learn imbalanced data.)'
+    """
+    balanced_enough = no_class_imbalance(context, data_parameter=LABEL_PARAMETER, max_p_value=0.05, max_imbalance=1.65)
+    return balanced_enough
+
+
+@rule(rule_id="RFC-0103", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter"])
+def no_large_max_features(context: RuleEvaluationContext) -> bool:
+    """
+    'The number of features that are randomly sampled should not be high
+    in comparison to the total number of features in the dataset used to
+    train the model, as this causes correlation between subtrees.
+    (see T. Breiman. 2001. Random Forests)'
+    """
+    # Test the prerequisite that bootstrap is enabled.
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
+    if constructor is None or not isinstance(constructor, nodes.Call):
+        raise RuntimeError("Could not find constructor.")
+    expected_bootstrap = {"bootstrap": [True]}
+    uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
+    if not uses_bootstrap:
+        return True
+
+    # Rule parameters
+    minimum_number_of_features = 4
+    max_fraction_of_features = 0.5
+    wide_data_threshold = 500
+
+    # Evaluate the rule
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    max_features = hyperparams.get_const("max_features")
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    input_data = kwargs.get(PREDICTOR_PARAMETER)
+    if not isinstance(input_data, nodes.NodeNG):
+        raise TypeError("input_data must be astroid.nodes.NodeNG")
+    column_count = context.state.property_resolver.get_property(node=input_data, property="column_count")
+    max_features = __map_max_features_to_number(max_features, column_count)
+    if max_features <= minimum_number_of_features:
+        # This range captures where sqrt(max_features) >= 0.5 * max_features.
+        # I don't have real evidence why we should do this, but it solves a lot of false flags
+        # with narrow data frames and default hyperparameters.
+        return True
+    reasonably_small = max_features < max_fraction_of_features * column_count
+    # If the data is wide, you risk losing information when you limit the number of random features,
+    # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
+    # avoid correlation.
+    no_wide_data = column_count < wide_data_threshold
+    return reasonably_small and no_wide_data
+
+
+def __map_max_features_to_number(max_features: str | int | float | None, column_count: int) -> int:
+    """Helper method to parse the max_features hyperparameter to a number."""
+    MAPPING1: dict[str | None, Callable[..., float | int]] = {
+        "sqrt": lambda x: numpy.sqrt(x),
+        "log2": lambda x: numpy.log2(x),
+        None: lambda _: column_count,
+    }
+    MAPPING2: dict[type, Callable[..., float | int]] = {int: lambda x: x, float: lambda x: x * column_count}
+    if max_features in MAPPING1:
+        f = MAPPING1[max_features]
+        max_features = f(column_count)
+    elif type(max_features) in MAPPING2:
+        f = MAPPING2[type(max_features)]
+        max_features = f(max_features)
+    else:
+        raise TypeError("Received unexpected max_features", max_features)
+    max_features = int(numpy.ceil(max_features))
+    return max_features
+
+
+@rule(rule_id="RFC-0104", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-h1"])
+def no_large_max_samples(context: RuleEvaluationContext) -> bool:
+    """
+    'You should reduce the max_samples hyperparameter.
+    The sample size for bootstraps should not be high in comparison
+    with the total dataset size used to train the model. This causes
+    correlation between subtrees, increasing your model\'s bias.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    # Test the prerequisite that bootstrap is enabled.
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
+    if constructor is None or not isinstance(constructor, nodes.Call):
+        raise RuntimeError("Could not find constructor.")
+    expected_bootstrap = {"bootstrap": [True]}
+    uses_bootstrap = has_expected_parameters(constructor, context, expected_parameters=expected_bootstrap)
+    if not uses_bootstrap:
+        return True
+
+    # Rule parameters
+    max_fraction_of_rows = 0.8
+
+    # Evaluate the rule
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    max_samples = hyperparams.get_const("max_samples")
+    if max_samples is None:
+        max_samples = 1.0  # i.e., the maximum ratio.
+    elif isinstance(max_samples, int):
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+        labels = kwargs.get(LABEL_PARAMETER)
+        if not isinstance(labels, nodes.NodeNG):
+            raise TypeError("labels must be astroid.nodes.NodeNG")
+        row_count = context.state.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
+        if not isinstance(row_count, float | int):
+            raise TypeError("row_count must be a float or integer.")
+        row_count = int(row_count)
+        max_samples = max_samples / row_count
+    reasonably_small = max_samples < max_fraction_of_rows
+    return reasonably_small
+
+
+@rule(rule_id="RFC-0105", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d5"])
+def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
+    """
+    'Random forests have been shown to be biased towards features
+    with missing data when these features are otherwise uninformative.
+    It is therefore recommended to actively handle missing data through,
+    e.g., imputation. (see C. Strobl et al. 2007. Unbiased split
+    selection for classification trees based on the Gini Index.)'
+    """
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
+    if constructor is None or not isinstance(constructor, nodes.Call):
+        raise RuntimeError("Could not find constructor.")
+    expected = {"criterion": ["gini"]}
+    uses_gini = has_expected_parameters(constructor, context, expected_parameters=expected)
+    if not uses_gini:
+        return True
+    has_no_missing_data = no_missing_data(context=context, data_parameter=PREDICTOR_PARAMETER)
+    return has_no_missing_data
+
+
+@rule(rule_id="RFC-0106", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d3"])
+def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
+    """
+    The subtrees used in random forest models grow very large when you
+    train them you train them on large datasets, making them performance
+    inefficient and likely to overfit. It is recommended to manage this
+    size tuning the following hyperparameters: max_leaf_nodes, max_depth,
+    and min_samples_leaf. (see scikit-learn (#8594, #8721))
+    """
+    # Check prerequisites.
+    constructor = context.state.call_tracer.get_constructor_of(context.call_node)
+    if constructor is None or not isinstance(constructor, nodes.Call):
+        raise RuntimeError("Could not find constructor.")
+    target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
+    all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
+    trees_are_constrained = any(
+        has_expected_parameters(constructor, context, expected_parameters=expected) for expected in all_expected
+    )
+    if trees_are_constrained:
+        return True
+
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    labels = kwargs.get(PREDICTOR_PARAMETER)
+    if not isinstance(labels, nodes.NodeNG):
+        raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
+    row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
+    minimum_row_count = 100_000
+    if row_count < minimum_row_count:
+        return True
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    is_managed = any(not hyperparams.is_default_kwarg(p) for p in target_params)
+    return is_managed
+
+
+@rule(rule_id="RFC-0107", api_endpoint=FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d4"])
+def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
+    """
+    Datasets with a high number of features generally benefit from an increased
+    number of randomly selected features that are used to train subtrees.
+    (see P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.)
+    """
+    min_column_count = 500
+    min_prop_ratio = 0.5
+    max_prop_ratio = 0.7
+
+    kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    labels = kwargs.get(PREDICTOR_PARAMETER)
+    if not isinstance(labels, nodes.NodeNG):
+        raise TypeError("labels must be astroid.nodes.NodeNG")
+    column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
+    if column_count < min_column_count:
+        return True
+    hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    max_features = hyperparams.get_const("max_features")
+    max_features = __map_max_features_to_number(max_features, column_count)
+    mf_ratio = max_features / column_count
+    high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
+    return high_enough
+
+
+@rule(rule_id="RFC-0108", api_endpoint=FIT_ENDPOINT, tags=["data", "jss-d2"])
+def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
+    """
+    The importance metric is known to be unreliable when features are correlated with
+    each other. (see Nicodemus et al. 2010. The behaviour of random forest permutation-based
+    variable importance measures under predictor correlation.)
+    """
+    # TODO: Add this rule to RandomForestClassifier.feature_importances_
+    # TODO: Add thsi rule to sklearn.inspection.permutation_importance
+    low_enough = no_high_pairwise_spearman_correlation(
+        data_parameter=PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8
+    )
+    return low_enough
+
+
+@rule(rule_id="RFC-0201", api_endpoint=FIT_ENDPOINT, tags=["structural"])
+def use_cross_validation(context: RuleEvaluationContext) -> bool:
+    """
+    Random forests can overfit when they are trained without cross-validation.
+    (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
+    """
+    return estimator_uses_cross_validation(context)
+
+
+@multi_rule(
+    rule_id="RFC-0202",
+    tags=["structural", "jss-s5"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
+)
+def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
+    """
+    The train and test pipelines should be implemented identically.
+    Every preprocessing step should be fitted using the training data,
+    after which that fitted model is applied to the test data
+    (see demircioglu_measuring_2021, maleki_generalizability_2023,
+    kapoor_leakage_2023).
+    """
+    is_equal = no_unequal_data_preprocessing_between_pipelines(context)
+    return is_equal
+
+
+@multi_rule(
+    rule_id="RFC-0203",
+    tags=["structural", "jss-s2"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
+)
+def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
+    """
+    Training your model without a separate validation set might cause your model to
+    overfit. Consequently, having a separate validation set is highly recommended.
+    Additionally, using non-random samples to train and validate your model might make your
+    model susceptible to, for example, concept drift within your dataset due to, e.g.,
+    grouping effects. Randomly splitting your data without overlap can mitigate this risk.
+    (see efron_prediction_2020).
+    """
+    is_random = use_random_train_and_test_data(
+        context, train_data_parameter=PREDICTOR_PARAMETER, test_data_parameter=PREDICTOR_PARAMETER
+    )
+    return is_random
+
+
+@multi_rule(
+    rule_id="RFC-0206",
+    tags=["structural", "jss-s4"],
+    api="sklearn.metrics",
+    endpoints=ALL_EVALUATION_METRIC_FUNCTIONS,
+)
+def no_invalid_classification_metrics(context: RuleEvaluationContext) -> bool:
+    """Metrics applied to RandomForestClassifier predictions must suit classification."""
+    return no_invalid_evaluation_metrics(
+        context, config=SKLEARN_CLASSIFICATION_METRIC_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
+    )
+
+
+@multi_rule(
+    rule_id="RFC-0208",
+    tags=["structural", "jss-s4"],
+    api="sklearn.model_selection",
+    endpoints=[
+        "cross_val_score",
+        "cross_validate",
+        "GridSearchCV",
+        "RandomizedSearchCV",
+        "learning_curve",
+        "permutation_test_score",
+        "validation_curve",
+    ],
+)
+def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
+    """RandomForestClassifier model selection must use classification-compatible scoring."""
+    return no_invalid_scoring_metric(
+        context, config=SKLEARN_CLASSIFICATION_SCORING_CONFIG, predictor_constructors=PREDICTOR_CONSTRUCTORS
+    )
+
+
+@multi_rule(
+    rule_id="RFC-0207",
+    tags=["structural", "jss-s6"],
+    api=CONSTR_ENDPOINT,
+    endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
+)
+def no_missing_validation(context: RuleEvaluationContext) -> bool:
+    """RandomForestClassifier must be evaluated on data distinct from its training data."""
+    return uses_distinct_validation_data(
+        context,
+        fit_endpoints=tuple(f"{constructor}.fit" for constructor in PREDICTOR_CONSTRUCTORS),
+        training_data_parameter="X",
+        validation_data_parameter="X",
+    )

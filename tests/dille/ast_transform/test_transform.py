@@ -8,16 +8,16 @@ from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictChe
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.dille_output_definition_ids import get_pattern_for_definition
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 
-IMBALANCE_RULE_ID = get_pattern_for_definition("Target Classes Must Be Balanced")
+IMBALANCE_RULE_ID = "RFC-0102"
 
 
 class TestAstTransform(DilleCheckerTestCase):
     """Class which tests AST transform."""
 
-    CHECKER_KWARGS = {"config": DatasetApiConflictCheckerConfig(load_depricated_guarantees=True, load_depricated_rules=True)}
+    CHECKER_KWARGS = {"config": DatasetApiConflictCheckerConfig()}
+    TARGET_RULES = [IMBALANCE_RULE_ID]
 
     def setup_method(self):
         super().setup_method()

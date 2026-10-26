@@ -109,7 +109,8 @@ class BodyInjectionTransformer:
             processed.add(root_id)
             success = True
 
-        assert success
+        if not success:
+            raise RuntimeError("Failed to inject nodes into body.")
 
         # Bookkeeping, so we don't add nodes twice.
         for ele_id in processed:

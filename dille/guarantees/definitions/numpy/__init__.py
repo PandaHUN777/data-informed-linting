@@ -1,0 +1,1 @@
+"""Guarantees for NumPy APIs."""

@@ -13,7 +13,10 @@ def import_method(dotted_path: str) -> Callable:
     is a Callable object.
     """
     method = import_object(dotted_path)
-    assert isinstance(method, Callable), type(method)
+    if method is None:
+        raise TypeError("Imported object cannot be None.")
+    if not isinstance(method, Callable):
+        raise TypeError(f"Expected Callable for method, received {type(method)}")
     return method
 
 

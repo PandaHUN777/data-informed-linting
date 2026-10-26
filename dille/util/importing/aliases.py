@@ -127,6 +127,8 @@ def _load_alias_mapping(package_names: Sequence[str], inclusion_list: Sequence[s
     Loads the modules supported by Dille, extracts their aliases,
     and writes all of that to a JSON file.
     """
+    if len(package_names) == 0 and len(inclusion_list) == 0:
+        return dict()
     more_full_names = set()
     for full_name in inclusion_list:
         parts = full_name.split(".")

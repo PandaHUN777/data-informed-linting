@@ -1,87 +1,63 @@
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Optional, TypeVar
+from typing import Callable, Iterable, Optional, Sequence, Tuple
 
-import astroid.nodes as nodes
-
-from dille.rules.evaluator import RuleEvaluationContext
-
-T = TypeVar("T")
-RuleMethod = Callable[[RuleEvaluationContext, nodes.NodeNG, Optional[str]], T]
-
-# Specifies the name of the data (as a string) parameter that is targeted.
-TARGET_DF_KEY = "target"
-# Specifies the property name (as a string) used to extract column names.
-COLUMNS_KEY = "columns"
-# Specifies whether we only evaluate the rule for the first column;
-# this is disabled by default (specified as a boolean).
-EVAL_ONE_SHOT_KEY = "evaluate_one_shot"
-# Specifies whether we ignore the columns, and just evaluate the rule for the
-# whole dataset instead (specified as a boolean).
-IGNORE_COLUMNS_KEY = "ignore_columns"
+from dille.rules.rule import Rule
 
 
-def _evaluate_rule_for_columns(
-    context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any], df_name: nodes.NodeNG
-) -> bool:
-    """
-    Iterates through the columns of a dataframe and validates whether
-    they follow the set prerequisites, or if the first of them does if
-    `evaluate_one_shot=True`.
-    """
-    columns = context.property_resolver.get_properties(node=df_name, properties=COLUMNS_KEY)
-    if context.rule.safe_get_variable(EVAL_ONE_SHOT_KEY, False):
-        columns = [columns[0]]
+def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None):
+    """Stateless decorator used across any number of rule files."""
 
-    for column in columns:
-        if len(kwargs) == 0:
-            passed = rule_method(context, df_name, column)
-            new_kwargs = []
-        else:
-            passed, *new_kwargs = rule_method(context, df_name, column, **kwargs)
-        if not passed:
-            return False
-        for key, value in zip(kwargs.keys(), new_kwargs):
-            kwargs[key] = value
-    return True
-
-
-def _evaluate_rule_for_dataframe(context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any]) -> bool:
-    """
-    Iterates through all relevant referenced dataframes and validates
-    whether they follow the set prerequisite.
-    """
-    dataframes = context.rule.get_variable(TARGET_DF_KEY)
-    if not isinstance(dataframes, Sequence) or isinstance(dataframes, str):
-        dataframes = [dataframes]
-    # Collects all input variables to which the rule applies.
-    for df_names in dataframes:
-        df_names = context.kwargs.get(df_names)
-        # If the parameters is an *args, it's a sequence.
-        if not isinstance(df_names, Sequence):
-            df_names = [df_names]
-        for df_name in df_names:
-            if context.rule.safe_get_variable(IGNORE_COLUMNS_KEY, False):
-                passed = rule_method(context, df_name, None, **kwargs)
-            else:
-                passed = _evaluate_rule_for_columns(context, rule_method, kwargs, df_name)
-            if not passed:
-                return False
-    return True
-
-
-def dataframe_rule(*args, **kwargs) -> Callable[[RuleEvaluationContext], bool]:
-    """
-    Decorator for rules that apply to dataframes; i.e., on methods with parameters that
-    have multiple columns, all of which need to satisfy some (shared) constraint.
-    """
-    if len(args) == 1:
-        raise ValueError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {args[0]}.")
-
-    def decorator(rule_method: RuleMethod):
-        def wrapper(context: RuleEvaluationContext) -> bool:
-            passed = _evaluate_rule_for_dataframe(context, rule_method, kwargs)
-            return passed
-
-        return wrapper
+    def decorator(func: Callable[..., bool]):
+        rule_tags = set() if tags is None else set(tags)
+        new_rule = Rule(
+            id=rule_id,
+            name=func.__name__,
+            api_endpoint=api_endpoint,
+            evaluator=func,
+            tags=rule_tags,
+            # Extracting the description from the doc is a lot cleaner
+            # than grabbing it from a string parameter.
+            # TODO: We might want to remove parameter info etc. using regex.
+            description=func.__doc__,
+        )
+        _tattoo_evaluator_with_rules(func, new_rule)
+        return func
 
     return decorator
+
+
+def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None):
+    """Stateless decorator used across any number of rule files."""
+
+    def decorator(func: Callable[..., bool]):
+        rule_tags = set() if tags is None else set(tags)
+        new_rules = list()
+        for idx, endpoint in enumerate(endpoints, start=1):
+            rule_endpoint = ".".join((api, endpoint))
+            new_rule = Rule(
+                id=f"{rule_id}-{idx}",
+                name=func.__name__,
+                api_endpoint=rule_endpoint,
+                evaluator=func,
+                tags=rule_tags,
+                description=func.__doc__,
+            )
+            new_rules.append(new_rule)
+        _tattoo_evaluator_with_rules(func, new_rules)
+        return func
+
+    return decorator
+
+
+_RULE_ATTR = "__dille_rule_meta"
+
+
+def get_rules_from_object(func) -> Tuple[Rule, ...] | None:
+    guarantees = getattr(func, _RULE_ATTR, None)
+    return guarantees
+
+
+def _tattoo_evaluator_with_rules(func, rule: Rule | Iterable[Rule]):
+    if isinstance(rule, Rule):
+        rule = (rule,)
+    rule = tuple(rule)
+    setattr(func, _RULE_ATTR, rule)

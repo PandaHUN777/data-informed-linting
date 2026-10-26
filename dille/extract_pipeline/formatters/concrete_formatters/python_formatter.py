@@ -3,7 +3,6 @@ from typing import Mapping
 import astor
 from astroid import nodes
 
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
 from dille.extract_pipeline.formatters.base_formatter import BaseFormatter
 from dille.extract_pipeline.pipeline_extracter import PipelineNode
 
@@ -13,13 +12,14 @@ class PythonFormatter(BaseFormatter):
 
     def export(self, pipelines: Mapping[str, PipelineNode]) -> str:
         # TODO: implement `PythonFormatter.export`
-        raise DilleNotImplementedError()
+        raise NotImplementedError("PythonFormatter.export")
         pycode = list()
 
         for value in pipelines.values():
             module = current = value.ast_node
             while not isinstance(module, nodes.Module):
-                assert current is not None
+                if current is None:
+                    raise TypeError("current cannot be None.")
                 tmp = module
                 module = current.parent
                 current = tmp

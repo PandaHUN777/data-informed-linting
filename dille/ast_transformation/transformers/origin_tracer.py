@@ -39,5 +39,6 @@ class IdentityTracer(AstroidTransformer):
 
     @transformation_priority(PriorityLevel.LEVEL_0)
     def __assert_has_identity(self, node: nodes.Call) -> nodes.Call:
-        assert has_identity(node)
+        if not has_identity(node):
+            raise ValueError("Node must have an identity.")
         return node

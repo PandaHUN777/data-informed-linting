@@ -40,10 +40,10 @@ def _load_config_from_file_with_default(config_path: str | None) -> Mapping[str,
     if config_path is None:
         config_path = os.getenv(_CONFIG_PATH_ENV_KEY, _DEFAULT_CONFIG_PATH)
 
-    config_path = Path(config_path).absolute()
+    config_path_ = Path(config_path).absolute()
     _logger.info(f"{config_path=}")
 
-    loaded_config = _load_config_from_file(config_path)
+    loaded_config = _load_config_from_file(config_path_)
     return loaded_config
 
 

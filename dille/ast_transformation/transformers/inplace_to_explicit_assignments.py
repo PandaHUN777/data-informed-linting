@@ -56,7 +56,8 @@ class InplaceToExplicitAssignment(AstroidTransformer):
             return node
 
         # Create the assignment
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None.")
         assignment = build_assign(parent=node.parent)
 
         # Create a new call node without the inplace keyword

@@ -1,0 +1,58 @@
+from textwrap import dedent
+
+from tests.util.ast_node_finder import find_node, string_match
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
+
+ODD_RULE_ID = "KNC-0007"
+EVEN_RULE_ID = "TEST-HP-0001"
+
+
+class TestOddAndPairedHyperparameters(DilleCheckerTestCase):
+    RUN_SAFE = False
+    ADD_TEST_RULES = True
+    TARGET_RULES = [ODD_RULE_ID, EVEN_RULE_ID]
+
+    def test_allows_odd_value_for_odd_evaluator(self) -> None:
+        source = dedent("""
+            import sklearn.neighbors
+
+            model = sklearn.neighbors.KNeighborsClassifier(n_neighbors=5)
+            """)
+        self.walk_script(source)
+
+        assert_not_adds_messages_with_pattern(self, ODD_RULE_ID)
+
+    def test_reports_even_value_for_odd_evaluator(self) -> None:
+        source = dedent("""
+            import sklearn.neighbors
+
+            model = sklearn.neighbors.KNeighborsClassifier(n_neighbors=4)
+            """)
+        ast = self.walk_script(source)
+
+        assert_adds_messages(
+            self, RegexMessageTest.from_node(ODD_RULE_ID, find_node(ast.body, string_match("n_neighbors")).value)
+        )
+
+    def test_allows_even_value_for_even_evaluator(self) -> None:
+        source = dedent("""
+            import sklearn.neighbors
+
+            model = sklearn.neighbors.KNeighborsClassifier(n_neighbors=4)
+            """)
+        self.walk_script(source)
+
+        assert_not_adds_messages_with_pattern(self, EVEN_RULE_ID)
+
+    def test_reports_odd_value_for_even_evaluator(self) -> None:
+        source = dedent("""
+            import sklearn.neighbors
+
+            model = sklearn.neighbors.KNeighborsClassifier(n_neighbors=5)
+            """)
+        ast = self.walk_script(source)
+
+        assert_adds_messages(
+            self, RegexMessageTest.from_node(EVEN_RULE_ID, find_node(ast.body, string_match("n_neighbors")).value)
+        )

@@ -2,13 +2,13 @@ from typing import Generator, Tuple
 
 import astroid.nodes as nodes
 
-from dille.astroid.types import AstroidName
-from dille.exceptions import DilleNotImplementedError
+from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
 def columns_after_subscript(context: GuaranteeCalculationContext) -> list[str]:
-    slice_node = context.kwargs.get(keyword="slice")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    slice_node = kwargs.get(keyword="slice")
     columns = __columns_after_subscript(slice_node, context)
     columns = list(columns)
     return columns
@@ -20,18 +20,19 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
         yield slice_node.value
     elif isinstance(slice_node, nodes.List):
         for ele in slice_node.elts:
-            assert isinstance(ele, nodes.NodeNG), type(ele)
+            if not isinstance(ele, nodes.NodeNG):
+                raise TypeError(f"Expected an AST node in the subscript list, got {type(ele).__name__}")
             col = __columns_after_subscript(ele, context)
             yield from col
     elif isinstance(slice_node, AstroidName):
-        value = context.data_tracer.resolve_to_assigned_value_node(slice_node)
+        value = context.state.data_tracer.resolve_to_assigned_value_node(slice_node)
         if isinstance(value, nodes.Const | nodes.List):
             yield from __columns_after_subscript(value, context)
         else:
-            columns = context.property_resolver.get_properties(node=slice_node, properties="columns")
+            columns = context.state.property_resolver.get_properties(node=slice_node, properties="columns")
             yield from columns
     else:
-        raise DilleNotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
+        raise NotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
 
 
 def column_count_after_subscript(context: GuaranteeCalculationContext) -> int:
@@ -42,7 +43,8 @@ def column_count_after_subscript(context: GuaranteeCalculationContext) -> int:
 
 def shape_after_subscript(context: GuaranteeCalculationContext) -> Tuple[int, int]:
     n_cols = column_count_after_subscript(context)
-    df = context.kwargs.get(keyword="self")
-    shape = context.property_resolver.get_properties(node=df, properties="shape")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    df = kwargs.get(keyword="self")
+    shape = context.state.property_resolver.get_properties(node=df, properties="shape")
     new_shape = (shape[0], n_cols)
     return new_shape

@@ -28,7 +28,8 @@ class DatasetCalculator:
         return calcs
 
     def calculate_properties(self, context: GuaranteeCalculationContext) -> Any:
-        assert context.property_name in self._calculator_methods, context.property_name
+        if context.property_name not in self._calculator_methods:
+            raise KeyError(f"No shadow property calculator is registered for '{context.property_name}'")
         logger.debug(f'Attempting to calculate property "{context.property_name}" with shadow')
         # Grab the property from the stored file.
         prop_calculator = self._get_property_calculator(context)
@@ -44,7 +45,7 @@ class DatasetCalculator:
         if key in self._csv_calculators:
             return self._csv_calculators[key]
         # We build one
-        prop_calculator = get_csv_loader_from_config(context.config)
+        prop_calculator = get_csv_loader_from_config(context.state.config)
         prop_calculator.load_dataframe(context)
         self._csv_calculators[key] = prop_calculator
         logger.info(f"Loaded new dataset calculator {type(prop_calculator)}")
@@ -72,7 +73,6 @@ def reset_property_calculator():
 
 def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> Any:
     """Endpoint that can be specified in contracts to invoke this rule."""
-    # NOTE: DON'T RENAME THIS METHOD. WE USE IT IN GUARANTEES; SPECIFIED AS A STRING...
     calculator = load_property_calculator()
     prop = calculator.calculate_properties(context)
     return prop
@@ -91,7 +91,8 @@ def _load_property_calculators(package_name: str) -> dict[str, PropertyCalculato
             is_generator = getattr(calc_func, IS_PROP_CALCULATOR_FLAG, False)
             if not is_generator:
                 continue
-            assert calc_name not in property_calculators, calc_name
+            if calc_name in property_calculators:
+                raise ValueError(f"Duplicate shadow property calculator: {calc_name}")
             property_calculators[calc_name] = calc_func
     logger.info(f"Loaded {len(property_calculators)} property calculators")
     return property_calculators

@@ -53,7 +53,8 @@ class ChildInjectionTransformer:
                             break
                     if success:
                         break
-            assert success
+            if not success:
+                raise RuntimeError("Failed to inject nodes into body.")
             new_node.parent = node
 
         # Clean up

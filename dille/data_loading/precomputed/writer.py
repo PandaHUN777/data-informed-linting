@@ -61,11 +61,12 @@ class PrecomputeWriter:
         return precomputed
 
     def _write_to_global(self, precomputed: dict):
-        assert self._global_precompute_path is not None, type(self._global_precompute_path)
+        if self._global_precompute_path is None:
+            raise TypeError("self._global_precompute_path cannot be None.")
         logger.info(f"Writing global precomputed properties to {self._global_precompute_path}")
         os.makedirs(self._global_precompute_path.parent, exist_ok=True)
         if self._global_precompute_path is None:
-            raise ValueError("_global_precompute_path cannot be None when writing to global")
+            raise TypeError("_global_precompute_path cannot be None when writing to global")
         self._writer.write(self._global_precompute_path, precomputed)
 
     def _write_to_local(self, precomputed: dict):

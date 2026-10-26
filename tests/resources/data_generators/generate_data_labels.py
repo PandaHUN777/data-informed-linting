@@ -45,3 +45,11 @@ def generate_imbalanced_binary_data_labels(output_path: Path, write_to_file: boo
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df
+
+
+@is_data_generator("unique_labels")
+def generate_unique_data_labels(output_path: Path, write_to_file: bool = True):
+    df = pd.DataFrame({"y": np.arange(defaults.SAMPLE_SIZE)})
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df

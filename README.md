@@ -1,9 +1,10 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.12.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.12.0)
-[![Project size](https://img.shields.io/badge/Project_size-10672_LOC,_7432_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(71.6_±_19.0)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.13.0-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.13.0)
+[![Project size](https://img.shields.io/badge/Project_size-14876_LOC,_10654_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(69.0_±_21.2)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Code coverage](https://img.shields.io/badge/Coverage-71%25-yellow)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
 
 
 Dille is a static analysis prototype for machine learning and statistical software that detects semantic faults by leveraging data characteristics. It operates as a plugin for [Pylint](https://pylint.pycqa.org/).
@@ -59,6 +60,20 @@ If you prefer to integrate `dille` into your existing Pylint workflow, you can l
 pylint --load-plugins=dille your_script.py
 ```
 
+Rule and guarantee sets can be selected independently in `pyproject.toml`. Empty
+include lists leave all entries eligible; excluded tags default to
+`["not implemented"]`.
+
+```toml
+[tool.dille]
+rule_include_prefixes = ["RFC-0102"]
+rule_include_tags = ["data"]
+rule_exclude_tags = ["not implemented"]
+guarantee_include_prefixes = []
+guarantee_include_tags = []
+guarantee_exclude_tags = ["not implemented"]
+```
+
 
 ## Development
 
@@ -87,7 +102,7 @@ This project uses [uv](https://docs.astral.sh/uv/) for dependency management.
 ### Tests etc. are not working in vscode
 
 When, e.g., the tests fail to load in the vscode "Testing" panel, this might be because vscode uses the global Python installation rather than the virtual environment.
-In this case, run `Ctrl+Shift+P` (to open the vscode's command panel), and type `Python: Select Interpreter`, where you should select the Python interpreter in the `.venv` folder.
+This project uses the repository's `.venv` for both `uv` and VS Code. Run `uv sync --dev` to create/update it, then run `Ctrl+Shift+P` (to open the VS Code command panel), select `Python: Select Interpreter`, and choose the Python interpreter in the repository's `.venv` folder. Do not select a separate environment under `/home/vscode`.
 
 ## License
 

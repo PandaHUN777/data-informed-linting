@@ -4,6 +4,9 @@ import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 
 from dille.ast_transformation.node_identity import get_identity, has_identity
+from dille.astroid_tools.call_name_resolver import CallNameResolver
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
+from dille.base.checker_state import CheckerState
 
 # from dille.ast_transformation.old.transform import MLCodeTransformer
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
@@ -11,14 +14,13 @@ from dille.data_loading.precomputed.writer import PrecomputeWriter
 from dille.exceptions.safe import safe
 from dille.guarantees.calculator import GuaranteeCalculator
 from dille.guarantees.calculators.shadow import reset_property_calculator
-from dille.guarantees.loading import GuaranteeLoader
+from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.rules.evaluator import RuleEvaluator
-from dille.rules.loading import RuleLoader
 from dille.rules.rule import Rule
+from dille.rules.rule_registry import RuleRegistry
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
-from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
 from dille.util.pylint_id_counter import PylintIDCounter
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -28,11 +30,6 @@ from dille.util.pylint_id_counter import PylintIDCounter
 logger = logging.getLogger(__name__)
 
 RULE_ID_FORMAT = "dille-{id}-{name}"
-
-
-# TODO: dil-experimentation implements a series of `ast.NodeTransformer`s, we should consider integrating this
-# with dille, such that it preprocesses the tree in the visit_module method, maps new nodes onto old nodes,
-# analyzes the new AST, and reports any issues on that with respect to the old node.
 
 
 class DatasetApiConflictChecker(BaseChecker):
@@ -51,42 +48,47 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
-        self._config = config if config else DatasetApiConflictCheckerConfig()
-        self._data_tracer = DataTracer()
-        self._call_tracer = CallTracer(self._data_tracer)
+        self._state = CheckerState()
+        state = self._state
+
+        state.config = config if config else DatasetApiConflictCheckerConfig()
+
+        state.data_tracer = DataTracer()
+        state.call_tracer = CallTracer(state)
 
         # TODO: Add something like this back when the Code Transformer is fixed.
         # self._tree_transformer = MLCodeTransformer()
 
-        guarantee_reader = JsonDirectoryReader(
-            self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        guarantees = GuaranteeLoader(
-            guarantee_reader, load_depricated=self._config.load_depricated_guarantees
-        ).load_per_api_endpoint()
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
+        state.call_name_resolver = CallNameResolver(state)
+        state.node_kwarg_resolver = NodeKwargResolver(state)
 
-        self._property_resolver = PropertyResolver(
-            data_tracer=self._data_tracer,
-            call_tracer=self._call_tracer,
-            guarantee_calculator=self._guarantee_evaluator,
-            config=self._config,
+        state.guarantee_registry = GuaranteeRegistry()
+        state.guarantee_registry.discover_many_packages(state.config.guarantee_definition_packages)
+        state.guarantee_registry.prune(
+            include_prefixes=state.config.guarantee_include_prefixes,
+            include_tags=state.config.guarantee_include_tags,
+            exclude_tags=state.config.guarantee_exclude_tags,
         )
+        state.guarantee_calculator = GuaranteeCalculator(state)
 
-        # TODO: Build the directory reader somewhere else and make it configurable.
-        rule_reader = JsonDirectoryReader(
-            self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        self._rules = RuleLoader(rule_reader, load_depricated=self._config.load_depricated_rules).load_per_api_endpoint()
-        self._rule_evaluator = RuleEvaluator(
-            self._data_tracer,
-            self._call_tracer,
-            self._property_resolver,
-            self._rules,
-            self._check_rule_is_enabled,
-        )
+        state.property_resolver = PropertyResolver(state)
 
+        state.rule_registry = RuleRegistry()
+        state.rule_registry.discover_many_packages(state.config.rule_definition_packages)
+        state.rule_registry.prune(
+            include_prefixes=state.config.rule_include_prefixes,
+            include_tags=state.config.rule_include_tags,
+            exclude_tags=state.config.rule_exclude_tags,
+        )
         self._register_rules()
+        self._rule_evaluator = RuleEvaluator(state)
+
+        # We set the aliases based on the rules and guarantees we load.
+        alias_endpoint_sources = list()
+        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.rule_registry.all())
+        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.guarantee_registry.all())
+        state.call_name_resolver.set_aliases(alias_endpoint_sources)
+
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
         # # This means we have to set those properly upfront and cannot update them afterwards.
         super().__init__(linter)
@@ -103,21 +105,6 @@ class DatasetApiConflictChecker(BaseChecker):
         # group their error codes somehow for clarity.
         pass
 
-    def _check_rule_is_enabled(self, rule: Rule) -> bool:
-        """
-        Verification step used to verify whether the rule that
-        could be enforced, should be enforced, or whether it's
-        disabled in the linter.
-        """
-        # NOTE: This is done here because PyLint linters don't
-        # provide a reasonable interface that would suit doing
-        # this check anywhere else without passing the linter
-        # along.
-        msgs_key = rule_to_msg_key(rule)
-        msgs_id = self._rule_id_to_msgs_id_mapping[msgs_key]
-        is_enabled = self.linter.is_message_enabled(msgs_id)
-        return is_enabled
-
     def _register_rules(self):
         counter = PylintIDCounter(id_type="W", id_number=5200)
         msgs = dict()
@@ -125,29 +112,30 @@ class DatasetApiConflictChecker(BaseChecker):
         # actually enforcing anything; it's the first one, making its
         # ID deterministic.
         msgs[counter.get_next()] = ("Dille stub", "dille-stub", "Dille stub: ...")
-        for _, method_rules in self._rules.items():
-            for rule in method_rules:
-                key = counter.get_next()
-                msgs[key] = (
-                    # Entry name
-                    rule.rule_name,
-                    # Entry ID (we use this to reference the entry)
-                    rule_to_msg_key(rule),
-                    # Entry message
-                    f"{rule.api}.{rule.endpoint}: {rule.description}",
-                )
+        rules = self._state.rule_registry.all()
+        for rule in rules:
+            key = counter.get_next()
+            rule_name = rule.name.replace("_", " ").title()
+            msgs[key] = (
+                # Entry name
+                rule_name,
+                # Entry ID (we use this to reference the entry)
+                rule.id,
+                # Entry message
+                f"{rule.api_endpoint}: {rule.description if rule.description else rule_name}",
+            )
         self.msgs = msgs
         self._rule_id_to_msgs_id_mapping = {rule[1]: msg_id for msg_id, rule in msgs.items()}
 
     @safe
     def close(self):
         super().close()
-        if self._config.create_precomputed_files_on_close:
+        if self._state.config.create_precomputed_files_on_close:
             logger.info("Writing precomputed properties to file(s)")
             writer = PrecomputeWriter(
-                self._config.precompute_writer_type,
-                self._config.global_precomputed_output_file_path,
-                self._config.local_precomputed_properties_file_name_format,
+                self._state.config.precompute_writer_type,
+                self._state.config.global_precomputed_output_file_path,
+                self._state.config.local_precomputed_properties_file_name_format,
             )
             writer.write()
         reset_property_calculator()
@@ -165,36 +153,29 @@ class DatasetApiConflictChecker(BaseChecker):
 
     @safe
     def _add_data_trace(self, node: nodes.NodeNG):
-        self._data_tracer.add_trace(node)
+        self._state.data_tracer.add_trace(node)
 
     @safe
     def _add_call_trace(self, node: nodes.Call | nodes.AnnAssign | nodes.Assign):
-        self._call_tracer.add_trace(node)
+        self._state.call_tracer.add_trace(node)
 
+    @safe
     def _evaluate_rules(self, node: nodes.Call):
         failed_rules = self._rule_evaluator.evaluate_rules_for_call(node)
         for rule in failed_rules:
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
-        encoded_name = rule_to_msg_key(failed_rule)
         if has_identity(node):
             # Grabs the pre-AST-transformed node details.
             origin = get_identity(node)
             self.add_message(
-                encoded_name,
+                failed_rule.id,
                 line=origin.lineno,
                 end_lineno=origin.end_lineno,
                 col_offset=origin.col_offset,
                 end_col_offset=origin.end_col_offset,
             )
         else:
-            logger.error("Reporting failed contract without traced identity")
-            self.add_message(encoded_name, node=node)
-
-
-def rule_to_msg_key(rule: Rule) -> str:
-    """Helper method that transforms a rule into our pylint ID format."""
-    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
-    encoded_name = encoded_name.lower().replace(" ", "-")
-    return encoded_name
+            logger.warning("Reporting failed contract without traced identity")
+            self.add_message(failed_rule.id, node=node)

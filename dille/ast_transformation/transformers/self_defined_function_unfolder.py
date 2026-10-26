@@ -45,7 +45,8 @@ class SelfDefinedFunctionUnfolder(BodyInjectionTransformer, AstroidTransformer):
         """Stores self-defined functions for later inlining."""
         self.__self_defined_functions[node.name] = node
         # We replace FuncDef with EmptyNode in the module's body.
-        assert node.parent is not None
+        if node.parent is None:
+            raise TypeError("node.parent cannot be None.")
         empty_node = build_empty_node(node.parent)
         return empty_node
 
@@ -70,7 +71,8 @@ class SelfDefinedFunctionUnfolder(BodyInjectionTransformer, AstroidTransformer):
             mapping_to_new_assignments, node_with_body, sdf_template
         )
 
-        assert isinstance(node.parent, AssignmentLike)
+        if not isinstance(node.parent, AssignmentLike):
+            raise TypeError(f"Expected AssignmentLike for node.parent, received {type(node.parent)}")
         call_replacement = build_name(parent=node.parent, value=return_variable_name)
         node.parent.value = call_replacement
 
@@ -219,9 +221,11 @@ class SelfDefinedFunctionUnfolder(BodyInjectionTransformer, AstroidTransformer):
             # Updates names if relevant.
             if isinstance(current, nodes.Name | nodes.AssignName) and current.name in mapping_to_new_assignments:
                 new_name_node = mapping_to_new_assignments[current.name].targets
-                assert len(new_name_node) == 1
+                if len(new_name_node) != 1:
+                    raise ValueError(f"Expected exactly one item, received {len(new_name_node)}.")
                 new_name_node = new_name_node[0]
-                assert isinstance(new_name_node, nodes.AssignName)
+                if not isinstance(new_name_node, nodes.AssignName):
+                    raise TypeError(f"Expected nodes.AssignName for new_name_node, received {type(new_name_node)}")
                 # We can simply change the name as we copied the funcdef.
                 current.name = new_name_node.name
 
