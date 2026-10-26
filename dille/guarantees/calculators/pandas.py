@@ -8,7 +8,6 @@ from pandas.api.types import is_numeric_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.util.stats import safe_is_nan
 
 
 def no_hasna_when_input_is_valid(context: GuaranteeCalculationContext) -> bool:
@@ -124,11 +123,19 @@ def get_dummies_columns(context: GuaranteeCalculationContext) -> Sequence[str]:
         col_prefix = col if prefix is None else (prefix if isinstance(prefix, str) else prefix[i])
         unique_vals = context.state.property_resolver.get_properties(node=input_data, properties="unique", column_name=col)
         if not dummy_na:
-            unique_vals = (ele for ele in unique_vals if not safe_is_nan(ele))
+            unique_vals = (ele for ele in unique_vals if not _safe_is_nan(ele))
 
         new_cols = [f"{col_prefix}{prefix_sep}{ele}" for ele in unique_vals]
         new_columns.extend(new_cols)
     return new_columns
+
+
+def _safe_is_nan(ele: Any) -> bool:
+    try:
+        isnan = numpy.isnan(ele)
+        return isnan
+    except Exception:
+        return False
 
 
 def get_dummies_shape(context: GuaranteeCalculationContext) -> Tuple[int, int]:

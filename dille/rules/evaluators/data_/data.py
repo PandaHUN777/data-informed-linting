@@ -1,7 +1,7 @@
 import math
 from collections.abc import Sequence
 from numbers import Number
-from typing import Any
+from typing import Any, Tuple
 
 import astroid.nodes as nodes
 import numpy
@@ -11,7 +11,6 @@ from scipy import stats
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.util.stats import aggregate_t_test
 
 
 def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_parameter, equality_threshold: float) -> bool:
@@ -410,10 +409,35 @@ def mean_and_variance_are_similar(
         fit_mean, fit_std, fit_shape = context.state.property_resolver.get_properties(
             node=fitted_data, properties=["mean", "std", "shape"], column_name=column
         )
-        _, p_value = aggregate_t_test(mean, std, shape[0], fit_mean, fit_std, fit_shape[0])
+        _, p_value = _aggregate_t_test(mean, std, shape[0], fit_mean, fit_std, fit_shape[0])
         if float(p_value) < min_p_value:
             return False
     return True
+
+
+def _aggregate_t_test(mean1: Number, std1: Number, n1: Number, mean2: Number, std2: Number, n2: Number) -> Tuple[Number, Number]:
+    """
+    Performs a t-test using precomputed aggregate
+    statistics and returns the results.
+    """
+
+    se1 = std1**2 / n1
+    se2 = std2**2 / n2
+    se = se1 + se2
+    if se != 0:
+        t_stat = (mean1 - mean2) / numpy.sqrt(se)
+    else:
+        t_stat = 0
+
+    df_num = se**2
+    df_den = (se1**2) / (n1 - 1) + (se2**2) / (n2 - 1)
+    if df_den != 0:
+        df = df_num / df_den
+        p_value = 2 * stats.t.sf(abs(t_stat), df)
+    else:
+        p_value = 1
+
+    return t_stat, p_value
 
 
 def no_unseen_classes(
