@@ -1,6 +1,8 @@
 from textwrap import dedent
 from unittest.mock import patch
 
+import astroid.nodes as nodes
+
 from dille.tracing.property_resolver import PropertyResolver
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
