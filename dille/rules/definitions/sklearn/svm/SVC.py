@@ -13,7 +13,10 @@ from dille.rules.evaluators.data_.data import (
     no_unequal_ranges,
     no_unequal_scales,
 )
-from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
+    has_expected_parameters,
+    no_constructor_hyperparameter_incompatibility,
+)
 
 CONSTRUCTOR = "sklearn.svm.SVC"
 FIT = f"{CONSTRUCTOR}.fit"

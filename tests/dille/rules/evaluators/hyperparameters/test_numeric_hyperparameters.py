@@ -2,11 +2,7 @@ from textwrap import dedent
 
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.regex_message_test import (
-    RegexMessageTest,
-    assert_adds_messages,
-    assert_not_adds_messages_with_pattern,
-)
+from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 LESS_THAN_RULE_ID = "RFC-0017"
 GREATER_THAN_RULE_ID = "RFC-0001"
@@ -130,9 +126,7 @@ class TestNumericHyperparameters(DilleCheckerTestCase):
 
         assert_adds_messages(
             self,
-            RegexMessageTest.from_node(
-                FEATURE_RANGE_RULE_ID, find_node(ast.body, string_match("MinMaxScaler")).value
-            ),
+            RegexMessageTest.from_node(FEATURE_RANGE_RULE_ID, find_node(ast.body, string_match("MinMaxScaler")).value),
         )
 
     def test_allows_increasing_parameter_pair(self) -> None:

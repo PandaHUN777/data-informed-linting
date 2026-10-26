@@ -9,10 +9,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.types import AstroidName
 from dille.extract_pipeline.pipeline_extracter import build_pipeline_trace
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.sklearn_endpoint_sets import (
-    CLASSIFICATION_METRIC_FUNCTIONS,
-    REGRESSION_METRIC_FUNCTIONS,
-)
+from dille.rules.evaluators.sklearn_endpoint_sets import CLASSIFICATION_METRIC_FUNCTIONS, REGRESSION_METRIC_FUNCTIONS
 
 logger = logging.getLogger(__name__)
 

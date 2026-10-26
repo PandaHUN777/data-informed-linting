@@ -1,6 +1,6 @@
+from dille.definitions.definition_registry import DefinitionRegistry
 from dille.guarantees.decorators import get_guarantees_from_object
 from dille.guarantees.guarantee import Guarantee
-from dille.definitions.definition_registry import DefinitionRegistry
 
 
 class GuaranteeRegistry(DefinitionRegistry[Guarantee]):

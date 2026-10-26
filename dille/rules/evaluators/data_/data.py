@@ -415,7 +415,9 @@ def mean_and_variance_are_similar(
     return True
 
 
-def _aggregate_t_test(mean1: Number, std1: Number, n1: Number, mean2: Number, std2: Number, n2: Number) -> Tuple[Number, Number]:
+def _aggregate_t_test(
+    mean1: Number, std1: Number, n1: Number, mean2: Number, std2: Number, n2: Number
+) -> Tuple[Number, Number]:
     """
     Performs a t-test using precomputed aggregate
     statistics and returns the results.

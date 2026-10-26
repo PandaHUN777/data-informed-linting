@@ -28,6 +28,7 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     hyperparameter_must_be_less_than,
     is_constant,
 )
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
 from dille.rules.evaluators.structural.cross_validation import use_cross_validation as estimator_uses_cross_validation
 from dille.rules.evaluators.structural.equivalent_preprocessing import no_unequal_data_preprocessing_between_pipelines
 from dille.rules.evaluators.structural.evaluation_metrics import (
@@ -35,11 +36,7 @@ from dille.rules.evaluators.structural.evaluation_metrics import (
     no_invalid_evaluation_metrics,
 )
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
-from dille.rules.evaluators.structural.scoring_metrics import (
-    SKLEARN_CLASSIFICATION_SCORING_CONFIG,
-    no_invalid_scoring_metric,
-)
-from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
+from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_CLASSIFICATION_SCORING_CONFIG, no_invalid_scoring_metric
 from dille.rules.evaluators.structural.use_validation_data import uses_distinct_validation_data
 
 logger = logging.getLogger(__name__)

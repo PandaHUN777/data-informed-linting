@@ -1,7 +1,7 @@
 import logging
+import os
 from dataclasses import dataclass, replace
 from functools import cache
-import os
 from pathlib import Path
 from typing import ClassVar, Iterable
 
@@ -18,7 +18,7 @@ _SOURCE_METHODS = {"load_data_based_script", "load_data_based_script_as_ast"}
 
 _INDIVIDUAL_RULES_PATHS = [
     Path("tests/dille/rules/evaluators").absolute().resolve(),
-    Path("tests/dille/rules/definitions").absolute().resolve()
+    Path("tests/dille/rules/definitions").absolute().resolve(),
 ]
 
 
@@ -52,7 +52,7 @@ class DilleBulkCheckerTestCase:
         collected_args = set()
         for individual_rules_path in _INDIVIDUAL_RULES_PATHS:
             for file_path in _iterate_all_files(individual_rules_path):
-                with open(file_path, "r", encoding='utf-8') as py_file:
+                with open(file_path, "r", encoding="utf-8") as py_file:
                     py_code = py_file.read()
                 tree = astroid.parse(py_code)
                 for call in tree.nodes_of_class(nodes.Call):
@@ -143,7 +143,7 @@ def _iterate_all_files(path: Path) -> Iterable[Path]:
     for base, _, files in os.walk(path):
         base_path = Path(base)
         for file in files:
-            if not file.endswith('.py'):
+            if not file.endswith(".py"):
                 continue
             file_path = base_path.joinpath(file)
             yield file_path

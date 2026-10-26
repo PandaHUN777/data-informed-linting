@@ -1,6 +1,6 @@
+from dille.definitions.definition_registry import DefinitionRegistry
 from dille.rules.decorators import get_rules_from_object
 from dille.rules.rule import Rule
-from dille.definitions.definition_registry import DefinitionRegistry
 
 
 class RuleRegistry(DefinitionRegistry[Rule]):

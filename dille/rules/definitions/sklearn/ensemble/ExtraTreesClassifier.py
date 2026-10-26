@@ -12,7 +12,10 @@ from dille.rules.evaluators.data_.data import (
     no_multi_output_support,
     no_multiclass_support,
 )
-from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
+    has_expected_parameters,
+    no_constructor_hyperparameter_incompatibility,
+)
 
 CONSTRUCTOR = "sklearn.ensemble.ExtraTreesClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

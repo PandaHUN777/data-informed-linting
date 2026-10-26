@@ -14,7 +14,10 @@ from dille.rules.evaluators.data_.data import (
     require_consistent_sample_size,
     require_shape,
 )
-from dille.rules.evaluators.hyperparameters.hyperparameters import has_expected_parameters, no_constructor_hyperparameter_incompatibility
+from dille.rules.evaluators.hyperparameters.hyperparameters import (
+    has_expected_parameters,
+    no_constructor_hyperparameter_incompatibility,
+)
 
 CONSTRUCTOR = "sklearn.linear_model.LogisticRegression"
 FIT = f"{CONSTRUCTOR}.fit"

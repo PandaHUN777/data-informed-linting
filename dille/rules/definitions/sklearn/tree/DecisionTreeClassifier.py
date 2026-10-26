@@ -2,6 +2,7 @@
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data_.column_order import preserve_column_order
 from dille.rules.evaluators.data_.data import (
     column_property_greater_than,
     more_than_one_label,
@@ -15,7 +16,6 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     hyperparameter_must_be_less_than,
     parameter_must_be_specified,
 )
-from dille.rules.evaluators.data_.column_order import preserve_column_order
 
 CONSTRUCTOR = "sklearn.tree.DecisionTreeClassifier"
 FIT = f"{CONSTRUCTOR}.fit"

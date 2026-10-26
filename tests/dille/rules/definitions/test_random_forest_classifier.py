@@ -1,15 +1,17 @@
-from unittest.mock import patch
 from textwrap import dedent
+from unittest.mock import patch
 
 from dille.tracing.property_resolver import PropertyResolver
 from tests.resources.resource_management import load_data_based_script
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.regex_message_test import (RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern,
-                                           assert_adds_messages,
-                                           assert_adds_messages_from,
-                                           assert_not_adds_messages_from,
-                                           assert_not_adds_messages_with_pattern,)
+from tests.util.regex_message_test import (
+    RegexMessageTest,
+    assert_adds_messages,
+    assert_adds_messages_from,
+    assert_not_adds_messages_from,
+    assert_not_adds_messages_with_pattern,
+)
 
 MAX_SAMPLES_RULE_ID = "RFC-0104"
 UNCONSTRAINED_TREES_RULE_ID = "RFC-0106"
@@ -26,8 +28,10 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         MAX_SAMPLES_RULE_ID,
         UNCONSTRAINED_TREES_RULE_ID,
         DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
-        IMBALANCE_RULE_ID, NONLEAKY_RULE_ID,
-        TRAIN_TEST_RULE_ID, HUGE_FOREST,
+        IMBALANCE_RULE_ID,
+        NONLEAKY_RULE_ID,
+        TRAIN_TEST_RULE_ID,
+        HUGE_FOREST,
     ]
 
     def test_reports_max_samples_at_threshold(self) -> None:

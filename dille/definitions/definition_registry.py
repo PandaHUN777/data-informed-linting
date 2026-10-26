@@ -1,11 +1,10 @@
-from abc import ABC, abstractmethod
 import importlib
 import inspect
 import logging
 import pkgutil
+from abc import ABC, abstractmethod
 from types import ModuleType
-from typing import Iterable, Optional, Collection, Any
-
+from typing import Any, Collection, Iterable, Optional
 
 from dille.definitions.definition import Definition
 
@@ -14,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 class DefinitionRegistry[TDefinition: Definition](ABC):
     _definition_name: str = "definition"
-    
+
     def __init__(self, default_package: ModuleType | str):
         self._default_package = default_package
         self._registry: dict[Any, TDefinition] = dict()
@@ -55,14 +54,10 @@ class DefinitionRegistry[TDefinition: Definition](ABC):
                 self.add_many(definitions)
 
     @abstractmethod
-    def _get_definitions_from_object(self, obj) -> tuple[TDefinition, ...] | None:
-        ...
+    def _get_definitions_from_object(self, obj) -> tuple[TDefinition, ...] | None: ...
 
     def for_endpoint(self, api_endpoint: str) -> list[TDefinition]:
-        endpoints = [
-            definition for definition in self._registry.values()
-            if definition.api_endpoint == api_endpoint
-        ]
+        endpoints = [definition for definition in self._registry.values() if definition.api_endpoint == api_endpoint]
         return endpoints
 
     def prune(self, include_prefixes=None, include_tags=None, exclude_tags=None) -> None:

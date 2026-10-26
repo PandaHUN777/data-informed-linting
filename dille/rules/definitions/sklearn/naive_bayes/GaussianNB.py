@@ -2,6 +2,7 @@
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data_.column_order import preserve_column_order
 from dille.rules.evaluators.data_.data import (
     column_property_greater_than,
     column_property_less_than,
@@ -17,7 +18,6 @@ from dille.rules.evaluators.data_.data import (
     no_unseen_classes,
     require_consistent_sample_size,
 )
-from dille.rules.evaluators.data_.column_order import preserve_column_order
 
 CONSTRUCTOR = "sklearn.naive_bayes.GaussianNB"
 FIT = f"{CONSTRUCTOR}.fit"

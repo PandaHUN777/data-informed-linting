@@ -2,9 +2,9 @@
 
 from dille.rules.decorators import multi_rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
 from dille.rules.evaluators.structural.evaluation_metrics import SKLEARN_REGRESSION_METRIC_CONFIG, no_invalid_evaluation_metrics
 from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_REGRESSION_SCORING_CONFIG, no_invalid_scoring_metric
-from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS
 
 CONSTRUCTOR = "sklearn.tree.DecisionTreeRegressor"
 PREDICTOR_CONSTRUCTORS = {CONSTRUCTOR}

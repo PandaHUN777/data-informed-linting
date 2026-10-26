@@ -2,6 +2,7 @@
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data_.column_order import preserve_column_order
 from dille.rules.evaluators.data_.data import (
     column_property_less_than,
     is_numeric_data,
@@ -11,7 +12,6 @@ from dille.rules.evaluators.data_.data import (
     require_shape,
 )
 from dille.rules.evaluators.hyperparameters.hyperparameters import hyperparameter_pair_is_increasing
-from dille.rules.evaluators.data_.column_order import preserve_column_order
 
 CONSTRUCTOR = "sklearn.preprocessing.MinMaxScaler"
 FIT_METHODS = [f"{CONSTRUCTOR}.fit", f"{CONSTRUCTOR}.fit_transform"]

@@ -39,6 +39,7 @@ DTR_INVALID_METRICS = "DTR-0201"
 RFC_INVALID_SCORE = "RFC-0208"
 DTR_INVALID_SCORE = "DTR-0202"
 
+
 # TODO: Split this test module into two: one for scoring metrics and one for evaluation metrics.
 class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
     RUN_SAFE = False

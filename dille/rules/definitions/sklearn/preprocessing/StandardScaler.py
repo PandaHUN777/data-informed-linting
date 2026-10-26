@@ -2,6 +2,7 @@
 
 from dille.rules.decorators import multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.data_.column_order import preserve_column_order
 from dille.rules.evaluators.data_.data import (
     input_must_be_matrix,
     is_normally_distributed,
@@ -9,7 +10,6 @@ from dille.rules.evaluators.data_.data import (
     mean_and_variance_are_similar,
     no_missing_data,
 )
-from dille.rules.evaluators.data_.column_order import preserve_column_order
 
 CONSTRUCTOR = "sklearn.preprocessing.StandardScaler"
 FIT_METHODS = [f"{CONSTRUCTOR}.fit", f"{CONSTRUCTOR}.fit_transform"]
