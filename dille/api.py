@@ -1,3 +1,4 @@
+import functools
 import logging
 import os
 import tempfile
@@ -25,9 +26,11 @@ def _raise_as_dille_exception(func):
     from this library detectable by type.
     """
 
+    @functools.wraps(func)
     def wrapper(*args, **kwargs):
         try:
-            func(*args, **kwargs)
+            func_result = func(*args, **kwargs)
+            return func_result
         except Exception as ex:
             func_name = func.__name__
             raise DilleException(f"Call to `{func_name}` raised an exception.") from ex
