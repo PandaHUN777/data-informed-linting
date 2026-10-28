@@ -33,8 +33,8 @@ def shadow_property(
     if is_numerical and rule_type != CalculatorType.Series:
         raise DilleException(f"You cannot set {is_numerical=} when {rule_type=}")
 
-    def decorator(property_calculator: _InnerPropertyCalculator):
-        def wrapper(context: GuaranteeCalculationContext, data: _Data) -> Any:
+    def _shadow_property_decorator(property_calculator: _InnerPropertyCalculator):
+        def _shadow_property_wrapper(context: GuaranteeCalculationContext, data: _Data) -> Any:
             if rule_type == CalculatorType.DataFrame:
                 if context.target_column is not None:
                     raise DilleException(f"When {rule_type=}, target column cannot be set")
@@ -56,10 +56,10 @@ def shadow_property(
             prop = property_calculator(data, **kwargs)
             return prop
 
-        calculator = wrapper
+        calculator = _shadow_property_wrapper
         setattr(calculator, IS_PROP_CALCULATOR_FLAG, True)
         name = f"{property_calculator.__module__}.{property_calculator.__qualname__}"
         setattr(calculator, PROP_CALCULATOR_NAME, name)
         return calculator
 
-    return decorator
+    return _shadow_property_decorator

@@ -31,11 +31,11 @@ def only_when_file_exists(func):
     stale files).
     """
 
-    def wrapper(*args, **kwargs):
+    def _only_when_file_exists_wrapper(*args, **kwargs):
         if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
             logger.info("Skipping test because the testing target file does not exist.")
             return
         _purge_all_siblings(SCRIPT_PATH)
         return func(*args, **kwargs)
 
-    return wrapper
+    return _only_when_file_exists_wrapper
