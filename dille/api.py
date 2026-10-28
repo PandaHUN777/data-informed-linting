@@ -78,6 +78,7 @@ def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: 
     my_checker = my_checkers[0]
     output_path = Path(path).with_suffix(f".export.{export_format}")
     export_pipeline(my_checker, output_path, export_format=export_format)
+    return str(output_path)
 
 
 def _assert_paths_exist(paths: List[str]):
