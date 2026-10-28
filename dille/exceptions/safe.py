@@ -44,7 +44,7 @@ def get_shared_log_file() -> TextIO:
     return handle  # type: ignore
 
 
-def safe[TReturn](func: Callable[..., TReturn]):
+def safe[**TParams, TReturn](func: Callable[TParams, TReturn]):
     """
     A decorator that wraps a method in a try-except block. Logs the exception.
     NOTE: Using this is an antipattern, so you really shouldn't; however, it
@@ -55,7 +55,7 @@ def safe[TReturn](func: Callable[..., TReturn]):
     set_run_safe(func_tag, True)
 
     @wraps(func)
-    def __safe_call(*args, **kwargs) -> TReturn | None:
+    def __safe_call(*args: TParams.args, **kwargs: TParams.kwargs) -> TReturn | None:
         try:
             return func(*args, **kwargs)
         except Exception as ex:
