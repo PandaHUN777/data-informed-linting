@@ -67,8 +67,8 @@ class CrossValidationFinder:
         module: nodes.Module,
         canonical_fit_receiver: AstroidName,
     ) -> bool:
-        relevant_calls = self._get_relevant_calls(module)
-        for call, endpoint in relevant_calls:
+        for call in module.nodes_of_class(nodes.Call):
+            endpoint = self._context.state.call_name_resolver.resolve(call)
             if endpoint not in self._cross_validation_endpoints:
                 continue
             estimator = self._estimator_argument(call)
@@ -81,8 +81,8 @@ class CrossValidationFinder:
         module: nodes.Module,
         canonical_fit_receiver: nodes.NodeNG,
     ) -> bool:
-        relevant_calls = self._get_relevant_calls(module)
-        for call, endpoint in relevant_calls:
+        for call in module.nodes_of_class(nodes.Call):
+            endpoint = self._context.state.call_name_resolver.resolve(call)
             if endpoint not in self._grid_search_endpoints:
                 continue
             if not self._grid_search_is_fitted(call, module):
@@ -101,7 +101,7 @@ class CrossValidationFinder:
         if inferred_function is None:
             return None
         if not hasattr(inferred_function, "qname"):
-            raise TypeError("expected object with `qname` attribute, received", type(inferred_function))
+            raise AttributeError("Expected object with `qname` attribute, received", type(inferred_function))
         qname = inferred_function.qname()  # type: ignore
         if qname is None or not qname.startswith("sklearn.model_selection."):
             return None
@@ -115,8 +115,8 @@ class CrossValidationFinder:
         module: nodes.Module,
     ) -> bool:
         search_target = _assigned_search_target(search_call)
-        relevant_calls = self._get_relevant_calls(module)
-        for call, endpoint in relevant_calls:
+        for call in module.nodes_of_class(nodes.Call):
+            endpoint = self._context.state.call_name_resolver.resolve(call)
             if not endpoint.endswith(".fit"):
                 continue
             fit_function = call.func
@@ -195,16 +195,6 @@ class CrossValidationFinder:
             estimator = kwargs.get("estimator")
             return estimator
         return None  # No statically explicit estimator argument is available.
-
-    def _get_relevant_calls(self, module: nodes.Module) -> tuple[tuple[nodes.Call, str], ...]:
-        """Cache sklearn validation-related calls and their resolved endpoints per module."""
-        relevant_calls = tuple(
-            (call, endpoint)
-            for call in module.nodes_of_class(nodes.Call)
-            if (endpoint := self._get_endpoint(call)) is not None
-            and (endpoint in self._known_endpoints or endpoint.endswith((".fit", ".split")))
-        )
-        return relevant_calls
 
 
 def _assigned_search_target(search_call: nodes.Call) -> nodes.AssignName | None:
