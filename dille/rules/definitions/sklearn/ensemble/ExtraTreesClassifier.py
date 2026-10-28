@@ -17,8 +17,8 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     no_constructor_hyperparameter_incompatibility,
 )
 
-CONSTRUCTOR = "sklearn.ensemble.ExtraTreesClassifier"
-FIT = f"{CONSTRUCTOR}.fit"
+_CONSTRUCTOR = "sklearn.ensemble.ExtraTreesClassifier"
+_FIT = f"{_CONSTRUCTOR}.fit"
 
 
 def _constructor_value(context: RuleEvaluationContext, parameter: str):
@@ -26,7 +26,7 @@ def _constructor_value(context: RuleEvaluationContext, parameter: str):
     return kwargs.get_const(parameter)
 
 
-@rule(rule_id="ETC-0001", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="ETC-0001", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def valid_constructor_hyperparameters(context: RuleEvaluationContext) -> bool:
     """Criterion, max_features, and class_weight must use supported values."""
     return no_constructor_hyperparameter_incompatibility(
@@ -39,7 +39,7 @@ def valid_constructor_hyperparameters(context: RuleEvaluationContext) -> bool:
     )
 
 
-@rule(rule_id="ETC-0002", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="ETC-0002", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def max_samples_requires_bootstrap(context: RuleEvaluationContext) -> bool:
     """Setting max_samples requires bootstrap=True."""
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -50,7 +50,7 @@ def max_samples_requires_bootstrap(context: RuleEvaluationContext) -> bool:
     return has_expected_parameters(constructor, context, {"bootstrap": [True]})
 
 
-@rule(rule_id="ETC-0003", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="ETC-0003", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def balanced_subsample_requires_bootstrap(context: RuleEvaluationContext) -> bool:
     """class_weight='balanced_subsample' requires bootstrap=True."""
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -61,7 +61,7 @@ def balanced_subsample_requires_bootstrap(context: RuleEvaluationContext) -> boo
     return has_expected_parameters(constructor, context, {"bootstrap": [True]})
 
 
-@rule(rule_id="ETC-0101", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0101", api_endpoint=_FIT, tags=["deprecated", "data"])
 def monotonic_constraints_require_binary_targets(context: RuleEvaluationContext) -> bool:
     """Monotonic constraints support binary targets only."""
     if _constructor_value(context, "monotonic_cst") is None:
@@ -69,7 +69,7 @@ def monotonic_constraints_require_binary_targets(context: RuleEvaluationContext)
     return no_multiclass_support(context, "y")
 
 
-@rule(rule_id="ETC-0102", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0102", api_endpoint=_FIT, tags=["deprecated", "data"])
 def monotonic_constraints_require_single_output(context: RuleEvaluationContext) -> bool:
     """Monotonic constraints do not support multi-output classification."""
     if _constructor_value(context, "monotonic_cst") is None:
@@ -77,13 +77,13 @@ def monotonic_constraints_require_single_output(context: RuleEvaluationContext) 
     return no_multi_output_support(context, "y")
 
 
-@rule(rule_id="ETC-0103", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0103", api_endpoint=_FIT, tags=["deprecated", "data"])
 def target_has_multiple_classes(context: RuleEvaluationContext) -> bool:
     """Classification requires at least two distinct target classes."""
     return more_than_one_label(context, "y")
 
 
-@rule(rule_id="ETC-0104", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0104", api_endpoint=_FIT, tags=["deprecated", "data"])
 def balanced_target(context: RuleEvaluationContext) -> bool:
     """Target classes should be balanced unless balanced_subsample is configured."""
     if _constructor_value(context, "class_weight") == "balanced_subsample":
@@ -91,7 +91,7 @@ def balanced_target(context: RuleEvaluationContext) -> bool:
     return no_class_imbalance(context, data_parameter="y", max_p_value=0.05, max_imbalance=1.65)
 
 
-@rule(rule_id="ETC-0105", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0105", api_endpoint=_FIT, tags=["deprecated", "data"])
 def monotonic_constraints_require_complete_data(context: RuleEvaluationContext) -> bool:
     """Monotonic constraints do not support missing feature values."""
     if _constructor_value(context, "monotonic_cst") is None:
@@ -99,7 +99,7 @@ def monotonic_constraints_require_complete_data(context: RuleEvaluationContext) 
     return no_missing_data(data_parameter="X", context=context)
 
 
-@rule(rule_id="ETC-0106", api_endpoint=FIT, tags=["deprecated", "data", "hyperparameter"])
+@rule(rule_id="ETC-0106", api_endpoint=_FIT, tags=["deprecated", "data", "hyperparameter"])
 def enough_trees_for_high_dimensional_data(context: RuleEvaluationContext) -> bool:
     """Datasets with more than 100 features should use more than 100 trees."""
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
@@ -111,7 +111,7 @@ def enough_trees_for_high_dimensional_data(context: RuleEvaluationContext) -> bo
     return columns <= 100 or n_estimators > 100
 
 
-@rule(rule_id="ETC-0107", api_endpoint=FIT, tags=["deprecated", "data", "hyperparameter"])
+@rule(rule_id="ETC-0107", api_endpoint=_FIT, tags=["deprecated", "data", "hyperparameter"])
 def constrain_trees_for_large_datasets(context: RuleEvaluationContext) -> bool:
     """Large datasets should use min_samples_split greater than two."""
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
@@ -125,7 +125,7 @@ def constrain_trees_for_large_datasets(context: RuleEvaluationContext) -> bool:
     return isinstance(min_samples_split, int) and min_samples_split > 2
 
 
-@rule(rule_id="ETC-0108", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="ETC-0108", api_endpoint=_FIT, tags=["deprecated", "data"])
 def features_have_nontrivial_variance(context: RuleEvaluationContext) -> bool:
     """Features with near-zero variance provide little split information."""
     return column_property_greater_than(data_parameter="X", context=context, property_name="variance", threshold=1e-8)

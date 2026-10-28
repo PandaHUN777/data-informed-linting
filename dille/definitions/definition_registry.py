@@ -1,5 +1,4 @@
 import importlib
-import inspect
 import logging
 import pkgutil
 from abc import ABC, abstractmethod
@@ -48,7 +47,11 @@ class DefinitionRegistry[TDefinition: Definition](ABC):
                 self._collect_from_module(importlib.import_module(module_name))
 
     def _collect_from_module(self, module: ModuleType) -> None:
-        for _, obj in inspect.getmembers(module, inspect.isfunction):
+        module_name = module.__name__
+        for _, obj in module.__dict__.items():
+            obj_module = getattr(obj, "__module__", None)
+            if obj_module != module_name:
+                continue
             definitions = self._get_definitions_from_object(obj)
             if definitions is not None:
                 self.add_many(definitions)

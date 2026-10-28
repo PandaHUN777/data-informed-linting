@@ -5,7 +5,7 @@ from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.pandas import no_hasna_when_input_is_valid
 from dille.guarantees.decorators import guarantee
 
-ENDPOINT = "pandas.to_numeric"
+_ENDPOINT = "pandas.to_numeric"
 
 
 def _errors_is(context: GuaranteeCalculationContext, expected: str) -> bool:
@@ -16,7 +16,7 @@ def _errors_is(context: GuaranteeCalculationContext, expected: str) -> bool:
 
 @guarantee(
     guarantee_id="PN-0006",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "raise"),
 )
@@ -26,7 +26,7 @@ def to_numeric_raise_hasna(context: GuaranteeCalculationContext) -> bool:
 
 @guarantee(
     guarantee_id="PN-0007",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "ignore"),
 )
@@ -36,7 +36,7 @@ def to_numeric_ignore_hasna(context: GuaranteeCalculationContext) -> Any:
 
 @guarantee(
     guarantee_id="PN-0008",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("hasna",),
     precondition=lambda context: _errors_is(context, "coerce"),
 )
@@ -46,7 +46,7 @@ def to_numeric_coerce_hasna(context: GuaranteeCalculationContext) -> bool:
 
 @guarantee(
     guarantee_id="PN-0009",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("*",),
     applies_not_to=("hasna",),
 )

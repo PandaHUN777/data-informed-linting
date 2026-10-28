@@ -19,15 +19,15 @@ from dille.rules.evaluators.data_.data import (
     require_consistent_sample_size,
 )
 
-CONSTRUCTOR = "sklearn.naive_bayes.GaussianNB"
-FIT = f"{CONSTRUCTOR}.fit"
-PARTIAL_FIT = f"{CONSTRUCTOR}.partial_fit"
-FIT_METHODS = [FIT, PARTIAL_FIT, f"{CONSTRUCTOR}.fit_transform"]
+_CONSTRUCTOR = "sklearn.naive_bayes.GaussianNB"
+_FIT = f"{_CONSTRUCTOR}.fit"
+_PARTIAL_FIT = f"{_CONSTRUCTOR}.partial_fit"
+_FIT_METHODS = [_FIT, _PARTIAL_FIT, f"{_CONSTRUCTOR}.fit_transform"]
 
 
 @multi_rule(
     rule_id="GNB-0101",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -38,7 +38,7 @@ def no_missing_target_values(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0102",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -49,7 +49,7 @@ def target_has_multiple_classes(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0103",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -60,7 +60,7 @@ def balanced_target(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0104",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -71,7 +71,7 @@ def features_are_two_dimensional(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0105",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -82,7 +82,7 @@ def no_missing_feature_values(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0106",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -93,7 +93,7 @@ def consistent_sample_size(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0107",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -104,7 +104,7 @@ def features_have_nontrivial_variance(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0108",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -115,7 +115,7 @@ def features_have_low_skew(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0109",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -126,7 +126,7 @@ def features_are_numeric(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0110",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -137,7 +137,7 @@ def features_approximately_normal(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0111",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -148,7 +148,7 @@ def limit_feature_z_scores(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0112",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -159,7 +159,7 @@ def limit_feature_iqr_outliers(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0113",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -170,7 +170,7 @@ def features_have_low_kurtosis(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0114",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["fit", "partial_fit"],
     tags=["deprecated", "data"],
 )
@@ -181,18 +181,18 @@ def features_have_low_correlation(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0201",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["predict", "score"],
     tags=["deprecated", "structural"],
 )
 def preserve_fitted_feature_order(context: RuleEvaluationContext) -> bool:
     """Prediction features must use the same column order as training data."""
-    return preserve_column_order(context, target="X", other_methods=FIT_METHODS, other_target="X")
+    return preserve_column_order(context, target="X", other_methods=_FIT_METHODS, other_target="X")
 
 
 @multi_rule(
     rule_id="GNB-0202",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["predict", "score"],
     tags=["deprecated", "data"],
 )
@@ -203,18 +203,18 @@ def limit_prediction_z_scores(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="GNB-0203",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["predict", "score"],
     tags=["deprecated", "structural", "data"],
 )
 def fitted_and_prediction_distributions_are_similar(context: RuleEvaluationContext) -> bool:
     """Prediction data should remain statistically similar to the fitted data."""
-    return mean_and_variance_are_similar(context, target="X", other_methods=FIT_METHODS, other_target="X", min_p_value=0.05)
+    return mean_and_variance_are_similar(context, target="X", other_methods=_FIT_METHODS, other_target="X", min_p_value=0.05)
 
 
 @multi_rule(
     rule_id="GNB-0204",
-    api=CONSTRUCTOR,
+    api=_CONSTRUCTOR,
     endpoints=["predict", "score"],
     tags=["deprecated", "data"],
 )
@@ -223,7 +223,7 @@ def prediction_features_have_nontrivial_variance(context: RuleEvaluationContext)
     return column_property_greater_than(data_parameter="X", context=context, property_name="variance", threshold=1e-8)
 
 
-@rule(rule_id="GNB-0205", api_endpoint=f"{CONSTRUCTOR}.score", tags=["deprecated", "data", "structural"])
+@rule(rule_id="GNB-0205", api_endpoint=f"{_CONSTRUCTOR}.score", tags=["deprecated", "data", "structural"])
 def no_unseen_prediction_classes(context: RuleEvaluationContext) -> bool:
     """Scoring labels must come from the classes observed during fitting."""
-    return no_unseen_classes(context, target="y", other_methods=FIT_METHODS, other_target="y")
+    return no_unseen_classes(context, target="y", other_methods=_FIT_METHODS, other_target="y")

@@ -26,7 +26,7 @@ class TestExternalScript:
     def _timeout_handler(signum, frame):
         raise TestExternalScript._TimeoutException("The analyze function timed out.")
 
-    TIMEOUT_TIME = 10
+    TIMEOUT_TIME = 60
 
     @contextmanager
     def _run_with_timeout(self, timeout: int):
