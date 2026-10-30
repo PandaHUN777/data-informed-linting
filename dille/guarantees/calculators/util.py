@@ -16,6 +16,8 @@ def get_target_from_previous_or_self(
         if previous_target is None:
             raise ValueError("previous_target is required when from_previous is provided")
         previous = from_previous
+        if not isinstance(context.node, nodes.Call):
+            raise TypeError('Expected nodes.Call, received', type(context.node))
         target_call = context.state.call_tracer.get_last_call_of_type(context.node, previous)
         if not isinstance(target_call, nodes.Call):
             raise TypeError("Expected nodes.Call, received", type(target_call))

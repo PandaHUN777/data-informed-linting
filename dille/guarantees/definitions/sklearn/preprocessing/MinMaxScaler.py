@@ -35,7 +35,7 @@ def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
     api_endpoint=f"{_ENDPOINT}.transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
-def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> Number:
+def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X", previous_target="X", from_previous=_TRANSFORM_PREVIOUS)
 
 
@@ -53,7 +53,7 @@ def minmax_scaler_transform_l2_norm(context: GuaranteeCalculationContext) -> Num
     api_endpoint=f"{_ENDPOINT}.fit_transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
-def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> Number:
+def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X")
 
 
@@ -85,7 +85,7 @@ def _point_is_minmax_transform(
     target: str,
     previous_target: str | None = None,
     from_previous: tuple[str, ...] | None = None,
-) -> Number:
+) -> float:
     fit_data = get_target_from_previous_or_self(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
@@ -102,9 +102,10 @@ def _point_is_minmax_transform(
         )
         scaled = (transformed_value - fit_min) / delta
     else:
-        scaled = 0
+        scaled = 0.0
     minimum, maximum = _feature_range(context)
-    return minimum + scaled * (maximum - minimum)
+    scaled_point = minimum + scaled * (maximum - minimum)
+    return scaled_point
 
 
 def _l2_minmax_transform(
