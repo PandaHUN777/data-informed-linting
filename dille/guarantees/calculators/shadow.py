@@ -7,7 +7,7 @@ from typing import Any
 from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator
 from dille.data_loading.data_loader import get_csv_loader_from_config
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import IS_PROP_CALCULATOR_FLAG, PropertyCalculator
+from dille.guarantees.calculators.shadow_properties.annotations import is_property_calculator, PropertyCalculator
 from dille.util.serialization.object_proxy import ObjectProxy
 from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from, is_supported_pandas_object
 from dille.util.typing import is_standard_object
@@ -88,7 +88,7 @@ def _load_property_calculators(package_name: str) -> dict[str, PropertyCalculato
         module_name = f"{package_name}.{module_info.name}"
         module = importlib.import_module(module_name)
         for calc_name, calc_func in inspect.getmembers(module, inspect.isfunction):
-            is_generator = getattr(calc_func, IS_PROP_CALCULATOR_FLAG, False)
+            is_generator = is_property_calculator(calc_func)
             if not is_generator:
                 continue
             if calc_name in property_calculators:

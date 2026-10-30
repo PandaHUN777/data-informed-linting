@@ -1,105 +1,109 @@
 from pandas import DataFrame, Series
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import CalculatorType, shadow_property
+from dille.guarantees.calculators.shadow_properties.annotations import shadow_property
 from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from
 
 
-@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame, with_context=True)
-def columns(data: DataFrame | Series, context: GuaranteeCalculationContext):
+@shadow_property(input_type="either")
+def columns(dataset: DataFrame, context: GuaranteeCalculationContext):
     if context.target_column is not None:
         cols = [context.target_column]
     else:
         # Please don't make this a `PandasObjectProxy`, it will mess up
         # the internals of `dille` as that assumes we can just use it
         # as an iterator.
-        cols = list(data.columns)
+        cols = list(dataset.columns)
     return cols
 
 
-@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
-def shape(data: DataFrame | Series):
-    return data.shape
+@shadow_property(input_type="either")
+def shape(dataset: DataFrame, series: Series | None = None):
+    if series is None:
+        return dataset.shape
+    else:
+        return series.shape
 
 
-@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
-def row_count(data: DataFrame | Series):
-    # TODO: This is currently based on the sample, which is always lower than the actual amount.
-    return data.shape[0]
+@shadow_property(input_type="either")
+def row_count(dataset: DataFrame):
+    # TODO: If we are using sampling, this is based on the sample,
+    # which is always lower than the actual amount.
+    return dataset.shape[0]
 
 
-@shadow_property(rule_type=CalculatorType.SeriesOrDataFrame)
-def column_count(data: DataFrame | Series):
-    return data.shape[1]
-
-
-@shadow_property()
-def dtype(data: Series):
-    return data.dtype.name
-
-
-@shadow_property()
-def nunique(data: Series):
-    return data.nunique()
+@shadow_property(input_type="either")
+def column_count(dataset: DataFrame):
+    return dataset.shape[1]
 
 
 @shadow_property()
-def unique(data: Series):
-    return data.unique()
+def dtype(series: Series):
+    return series.dtype.name
 
 
 @shadow_property()
-def hasna(data: Series):
-    return data.hasnans
+def nunique(series: Series):
+    return series.nunique()
+
+
+@shadow_property()
+def unique(series: Series):
+    return series.unique()
+
+
+@shadow_property()
+def hasna(series: Series):
+    return series.hasnans
 
 
 @shadow_property(is_numerical=True)
-def value_counts(data: Series):
-    prop = data.value_counts()
+def value_counts(series: Series):
+    prop = series.value_counts()
     prop = build_pandas_object_proxy_from(prop)
     return prop
 
 
 @shadow_property(is_numerical=True)
-def mean(data: Series):
-    return data.mean()
+def mean(series: Series):
+    return series.mean()
 
 
 @shadow_property(is_numerical=True)
-def median(data: Series):
-    return data.median()
+def median(series: Series):
+    return series.median()
 
 
 @shadow_property(is_numerical=True)
-def q25(data: Series):
-    return data.quantile(0.25)
+def q25(series: Series):
+    return series.quantile(0.25)
 
 
 @shadow_property(is_numerical=True)
-def q75(data: Series):
-    return data.quantile(0.75)
+def q75(series: Series):
+    return series.quantile(0.75)
 
 
 @shadow_property(is_numerical=True)
-def std(data: Series):
-    return data.std()
+def std(series: Series):
+    return series.std()
 
 
 @shadow_property(is_numerical=True)
-def variance(data: Series):
-    return data.var()
+def variance(series: Series):
+    return series.var()
 
 
 @shadow_property(is_numerical=True)
-def sum(data: Series):
-    return data.sum()
+def sum(series: Series):
+    return series.sum()
 
 
 @shadow_property(is_numerical=True)
-def min(data: Series):
-    return data.min()
+def min(series: Series):
+    return series.min()
 
 
 @shadow_property(is_numerical=True)
-def max(data: Series):
-    return data.max()
+def max(series: Series):
+    return series.max()
