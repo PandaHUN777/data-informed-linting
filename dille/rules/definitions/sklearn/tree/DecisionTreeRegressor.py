@@ -6,7 +6,6 @@ from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_F
 from dille.rules.evaluators.structural.evaluation_metrics import SKLEARN_REGRESSION_METRIC_CONFIG, no_invalid_evaluation_metrics
 from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_REGRESSION_SCORING_CONFIG, no_invalid_scoring_metric
 
-
 _CONSTRUCTOR = "sklearn.tree.DecisionTreeRegressor"
 _PREDICTOR_CONSTRUCTORS = {_CONSTRUCTOR}
 _MODEL_SELECTION_ENDPOINTS = [

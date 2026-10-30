@@ -89,7 +89,7 @@ def max_mad_score(series: Series):
     return max_mad
 
 
-@shadow_property(input_type='either', is_numerical=True)
+@shadow_property(input_type="either", is_numerical=True)
 def vif(series: Series, dataset: DataFrame):
     # TODO: How is this supposed to work?
     X = dataset.copy()

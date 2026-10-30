@@ -1,5 +1,5 @@
-from typing import TYPE_CHECKING, Any, Tuple
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, Any, Tuple
 
 if TYPE_CHECKING:
     from pandas import DataFrame
@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import get_property_calculator_name, PropertyCalculator
+from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, get_property_calculator_name
 
 
 class BasePandasReadCSVPropertyCalculator(ABC):
@@ -60,7 +60,7 @@ class BasePandasReadCSVPropertyCalculator(ABC):
             context.property_name,
             context.output_idx,
             context.target_column,
-            get_property_calculator_name(calculator)
+            get_property_calculator_name(calculator),
         )
         return key
 

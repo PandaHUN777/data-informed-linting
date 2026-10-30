@@ -1,6 +1,8 @@
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS as _ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
+from dille.rules.evaluators.sklearn_endpoint_sets import (
+    ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS as _ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS,
+)
 from dille.rules.evaluators.structural.illegal_stateful_transformations import (
     has_illegal_stateful_transformation_before_splitting,
 )

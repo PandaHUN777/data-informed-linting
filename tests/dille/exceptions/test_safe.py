@@ -1,5 +1,3 @@
-import pytest
-
 from dille.exceptions import DilleException
 from dille.exceptions.safe import create_shared_log_file, get_shared_log_file, safe, set_global_run_safe
 
@@ -25,7 +23,7 @@ def test_unsafe():
 def test_unsafe_with_args():
     set_global_run_safe(False)
     try:
-        __generally_angry_method_with_args('test')
+        __generally_angry_method_with_args("test")
         assert False, "This should throw an exception"
     except DilleException:
         pass
@@ -35,7 +33,7 @@ def test_unsafe_with_class():
     set_global_run_safe(False)
     try:
         obj = _GenerallyAngryClass()
-        obj.generally_angry_method_with_args('test')
+        obj.generally_angry_method_with_args("test")
         assert False, "This should throw an exception"
     except DilleException:
         pass

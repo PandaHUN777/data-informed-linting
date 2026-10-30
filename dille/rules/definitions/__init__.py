@@ -3,7 +3,6 @@
 from dille.rules.definitions.pandas.fillna import *
 from dille.rules.definitions.pandas.get_dummies import *
 from dille.rules.definitions.pandas.to_numeric import *
-
 from dille.rules.definitions.sklearn.ensemble.ExtraTreesClassifier import *
 from dille.rules.definitions.sklearn.ensemble.RandomForestClassifier import *
 from dille.rules.definitions.sklearn.linear_model.LogisticRegression import *

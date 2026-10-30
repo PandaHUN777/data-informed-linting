@@ -3,7 +3,7 @@ import logging
 import tempfile
 import traceback
 from functools import wraps
-from typing import Callable, TextIO, overload, Any, Concatenate
+from typing import Any, Callable, Concatenate, TextIO, overload
 
 logger = logging.getLogger(__name__)
 
@@ -46,16 +46,14 @@ def get_shared_log_file() -> TextIO:
 
 @overload
 def safe[TObject, **TParams, TReturn](
-    func: Callable[Concatenate[TObject, TParams], TReturn]
+    func: Callable[Concatenate[TObject, TParams], TReturn],
 ) -> Callable[Concatenate[TObject, TParams], TReturn | None]:
     """Overload method for `safe` used to decorate class methods."""
     ...
 
 
 @overload
-def safe[**TParams, TReturn](
-    func: Callable[TParams, TReturn]
-) -> Callable[TParams, TReturn | None]:
+def safe[**TParams, TReturn](func: Callable[TParams, TReturn]) -> Callable[TParams, TReturn | None]:
     """Overload method for `safe` used to decorate standalone methods."""
     ...
 

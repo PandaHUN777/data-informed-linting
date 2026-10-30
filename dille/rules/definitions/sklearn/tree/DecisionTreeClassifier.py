@@ -17,7 +17,6 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     parameter_must_be_specified,
 )
 
-
 _CONSTRUCTOR = "sklearn.tree.DecisionTreeClassifier"
 _FIT = f"{_CONSTRUCTOR}.fit"
 

@@ -16,7 +16,9 @@ def dataframe_rule(*decorator_args, **decorator_kwargs):
     if len(decorator_args) == 1:
         raise RuntimeError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {decorator_args[0]}.")
 
-    def _dataframe_rule_decorator(rule_method: Callable[Concatenate[nodes.NodeNG, str, P], bool | Tuple[bool, Tuple[Any, ...]]]):
+    def _dataframe_rule_decorator(
+        rule_method: Callable[Concatenate[nodes.NodeNG, str, P], bool | Tuple[bool, Tuple[Any, ...]]],
+    ):
         @functools.wraps(rule_method)
         def _dataframe_rule_wrapper(data_parameter: str | list[str], **rule_kwargs) -> bool:
             passed = _evaluate_rule_for_dataframe(rule_method, data_parameter, rule_kwargs, decorator_kwargs)
