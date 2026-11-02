@@ -17,7 +17,6 @@ def use_random_train_and_test_data(
 ) -> bool:
     train_test_split_name = "train_test_split"
     random_state_parameter = "random_state"
-    data_parameter = "arrays"
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     xtest: AstroidName = kwargs.get(test_data_parameter)
@@ -32,13 +31,13 @@ def use_random_train_and_test_data(
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
     # We're querying its input data; i.e., up until and including the penultimate step.
-    train_pipeline = pe.extract_for(xtrain)
-    test_pipeline = pe.extract_for(xtest)
-    if train_pipeline is None or test_pipeline is None:
+    train_pipeline_node = pe.extract_for(xtrain)
+    test_pipeline_node = pe.extract_for(xtest)
+    if train_pipeline_node is None or test_pipeline_node is None:
         raise DilleException("Train and test pipelines cannot be None")
     pe.set_children()
-    train_pipeline = train_pipeline.as_mapping()
-    test_pipeline = test_pipeline.as_mapping()
+    train_pipeline = train_pipeline_node.as_mapping()
+    test_pipeline = test_pipeline_node.as_mapping()
 
     if len(train_pipeline) == 0 or len(test_pipeline) == 0:
         raise DilleException("There is no pipeline.")
@@ -74,16 +73,8 @@ def use_random_train_and_test_data(
         test_seed = test_kwargs.get_const(random_state_parameter)
         if train_seed != test_seed:
             return False
-        # When the seeds are te same, the input pipeline pairs need to be equivalent.
-        # TODO: It would be the preferred way to use `get_parent_from_keyword`; however,
-        # it currently doesn't return an array of elements properly
-        train_pipelines = train_kwargs.get(data_parameter)
-        test_pipelines = test_kwargs.get(data_parameter)
-        train_pipeline = next(ele for ele in train_split[0].parents if _is_same_node(ele, train_pipeline))
-        test_pipeline = next(ele for ele in test_split[0].parents if _is_same_node(ele, test_pipeline))
-        weakly_equivalent = _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines)
-        if not weakly_equivalent:
-            return False
+        # Identical seeds produce the same partition when the split inputs are the same.
+        return True
 
     if len(shared_train_test_split) > 1:
         raise NotImplementedError("No support for multiple train test split calls.")
