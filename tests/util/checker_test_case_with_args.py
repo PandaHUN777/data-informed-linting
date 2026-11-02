@@ -29,6 +29,8 @@ class DilleCheckerTestCase(CheckerTestCase):
     }
     TARGET_RULES: list[str] = list()
 
+    # TODO: Most subclasses overwrite this setting, so it should
+    # probably be False by default.
     RUN_SAFE = True
     # TODO: Make test rules the default for all evaluator tests.
     # TODO: Implement a manner to inject specific rules into the
