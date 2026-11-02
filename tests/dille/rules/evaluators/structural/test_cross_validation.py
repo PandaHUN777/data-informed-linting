@@ -7,15 +7,15 @@ from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
-CV_SPLITTERS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_SPLITTER_ENDPOINTS]
-CV_EVALUATORS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_ENDPOINTS]
+_CV_SPLITTERS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_SPLITTER_ENDPOINTS]
+_CV_EVALUATORS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_ENDPOINTS]
 
-MISSING_CV_ID = "RFC-0201"
+_MISSING_CV_ID = "RFC-0201"
 
 
 class TestMissingCrossValidation(DilleCheckerTestCase):
     RUN_SAFE = False
-    TARGET_RULES = [MISSING_CV_ID]
+    TARGET_RULES = [_MISSING_CV_ID]
 
     def test_fit_without_cross_validation_is_reported(self) -> None:
         source = dedent("""
@@ -27,11 +27,11 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         ast = self.walk_script(source)
         fit_call = find_node(ast.body, string_match("model.fit"))
 
-        expected = RegexMessageTest.from_node(MISSING_CV_ID, fit_call.value)
+        expected = RegexMessageTest.from_node(_MISSING_CV_ID, fit_call.value)
         assert_adds_messages(self, expected)
 
     def test_cross_validation_evaluator_for_same_estimator_is_allowed(self) -> None:
-        evaluator_calls = "\n".join(f"sklearn.model_selection.{name}(model, X, y)" for name in CV_EVALUATORS)
+        evaluator_calls = "\n".join(f"sklearn.model_selection.{name}(model, X, y)" for name in _CV_EVALUATORS)
         source = dedent("""
             import sklearn.ensemble
             import sklearn.model_selection
@@ -42,12 +42,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         source += "model.fit(X, y)"
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_CV_ID)
+        assert_not_adds_messages_with_pattern(self, _MISSING_CV_ID)
 
     def test_supported_splitters_passed_to_cross_validation_are_allowed(self) -> None:
         evaluator_calls = "\n".join(
             f"sklearn.model_selection.cross_val_score(model, X, y, cv=sklearn.model_selection.{splitter}())"
-            for splitter in CV_SPLITTERS
+            for splitter in _CV_SPLITTERS
         )
         source = dedent("""
             import sklearn.ensemble
@@ -59,7 +59,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         source += "model.fit(X, y)"
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_CV_ID)
+        assert_not_adds_messages_with_pattern(self, _MISSING_CV_ID)
 
     def test_manual_kfold_iteration_with_fit_in_loop_is_allowed(self) -> None:
         source = dedent("""
@@ -73,7 +73,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_CV_ID)
+        assert_not_adds_messages_with_pattern(self, _MISSING_CV_ID)
 
     def test_manual_kfold_iteration_over_named_iterator_is_allowed(self) -> None:
         source = dedent("""
@@ -88,7 +88,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_CV_ID)
+        assert_not_adds_messages_with_pattern(self, _MISSING_CV_ID)
 
     def test_unconsumed_manual_kfold_splits_do_not_count_as_cross_validation(self) -> None:
         source = dedent("""
@@ -103,7 +103,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         ast = self.walk_script(source)
         fit_call = find_node(ast.body, string_match("model.fit"))
 
-        expected = RegexMessageTest.from_node(MISSING_CV_ID, fit_call.value)
+        expected = RegexMessageTest.from_node(_MISSING_CV_ID, fit_call.value)
         assert_adds_messages(self, expected)
 
     def test_grid_search_with_splitter_for_same_estimator_is_allowed(self) -> None:
@@ -131,7 +131,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_CV_ID)
+        assert_not_adds_messages_with_pattern(self, _MISSING_CV_ID)
 
     def test_unfitted_grid_search_does_not_count_as_cross_validation(self) -> None:
         source = dedent("""
@@ -145,7 +145,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         ast = self.walk_script(source)
         fit_call = find_node(ast.body, string_match("model.fit"))
 
-        expected = RegexMessageTest.from_node(MISSING_CV_ID, fit_call.value)
+        expected = RegexMessageTest.from_node(_MISSING_CV_ID, fit_call.value)
         assert_adds_messages(self, expected)
 
     def test_unused_splitter_does_not_count_as_cross_validation(self) -> None:
@@ -160,7 +160,7 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         ast = self.walk_script(source)
         fit_call = find_node(ast.body, string_match("model.fit"))
 
-        expected = RegexMessageTest.from_node(MISSING_CV_ID, fit_call.value)
+        expected = RegexMessageTest.from_node(_MISSING_CV_ID, fit_call.value)
         assert_adds_messages(self, expected)
 
     def test_cross_validation_for_another_estimator_does_not_count(self) -> None:
@@ -176,5 +176,5 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         ast = self.walk_script(source)
         fit_call: nodes.Expr = find_node(ast.body, string_match("model.fit"))
 
-        expected = RegexMessageTest.from_node(MISSING_CV_ID, fit_call.value)
+        expected = RegexMessageTest.from_node(_MISSING_CV_ID, fit_call.value)
         assert_adds_messages(self, expected)
