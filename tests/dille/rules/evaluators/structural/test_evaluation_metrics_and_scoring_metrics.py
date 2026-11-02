@@ -30,10 +30,14 @@ _MODEL_SELECTION_ENDPOINTS = dict(
 )
 
 _RFC_INVALID_METRICS = "RFC-0206"
+_RFC_INVALID_METRICS_PATTERN = f"{_RFC_INVALID_METRICS}-.*"
 _DTR_INVALID_METRICS = "DTR-0201"
+_DTR_INVALID_METRICS_PATTERN = f"{_DTR_INVALID_METRICS}-.*"
 
 _RFC_INVALID_SCORE = "RFC-0208"
+_RFC_INVALID_SCORE_PATTERN = f"{_RFC_INVALID_SCORE}-.*"
 _DTR_INVALID_SCORE = "DTR-0202"
+_DTR_INVALID_SCORE_PATTERN = f"{_DTR_INVALID_SCORE}-.*"
 
 
 # TODO: Split this test module into two: one for scoring metrics and one for evaluation metrics.
@@ -55,7 +59,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"{_RFC_INVALID_METRICS}-.*",
+                _RFC_INVALID_METRICS_PATTERN,
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in REGRESSION_METRIC_FUNCTIONS
@@ -90,7 +94,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"{_DTR_INVALID_METRICS}-.*",
+                _DTR_INVALID_METRICS_PATTERN,
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in CLASSIFICATION_METRIC_FUNCTIONS
@@ -133,7 +137,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(f"{_RFC_INVALID_SCORE}-.*", endpoint_node.value)
+                RegexMessageTest.from_node(_RFC_INVALID_SCORE_PATTERN, endpoint_node.value)
                 for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
@@ -176,7 +180,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(f"{_DTR_INVALID_SCORE}-.*", endpoint_node.value)
+                RegexMessageTest.from_node(_DTR_INVALID_SCORE_PATTERN, endpoint_node.value)
                 for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
