@@ -120,6 +120,12 @@ result = use_cross_validation(
 
 - Use `snake_case` for functions and variables, `CapWords` for classes, and
   `UPPER_SNAKE_CASE` for module-level constants.
+- For methods that implement decorators, name nested helper methods with a
+  double-underscore prefix and include both the decorator method's name and
+  the helper's purpose. For example, helpers inside a method named `safe`
+  should be named `__safe_wrapper` or `__safe_decorator`, rather than the
+  generic `wrapper` or `decorator`. This preserves semantic information in
+  stack traces.
 - Use four-space indentation and format Python with Black. The project
   configures Black with a 128-character line length.
 - Use concise triple-double-quoted docstrings for functions or modules where
