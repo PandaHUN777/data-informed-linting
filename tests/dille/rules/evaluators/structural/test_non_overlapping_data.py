@@ -102,9 +102,7 @@ class TestNonOverlappingData(DilleCheckerTestCase):
             "stratify": "train_size=0.8, random_state=42, stratify=y",
         }
 
-        for parameter_name, parameter_values in parameters.items():
-            if parameter_name == "random_state":
-                parameter_values = "train_size=0.8, random_state=42"
+        for parameter_values in parameters.values():
             source = _source(body=f"""
                     Xtrain, _, ytrain, _ = sklearn.model_selection.train_test_split(X, y, {parameter_values})
                     _, Xtest, _, ytest = sklearn.model_selection.train_test_split(X, y, {parameter_values})
@@ -130,17 +128,17 @@ class TestNonOverlappingData(DilleCheckerTestCase):
             ),
         }
 
-        for parameter_name, (train_parameter, test_parameter) in parameters.items():
+        for train_parameter, test_parameter in parameters.values():
             source = _source(body=f"""
-                    Xtrain, _, ytrain, _ = sklearn.model_selection.train_test_split(
-                        X, y, {train_parameter}
-                    )
-                    _, Xtest, _, ytest = sklearn.model_selection.train_test_split(
-                        X, y, {test_parameter}
-                    )
-                    model.fit(Xtrain, ytrain)
-                    predictions = model.predict(Xtest)
-                    """)
+                Xtrain, _, ytrain, _ = sklearn.model_selection.train_test_split(
+                    X, y, {train_parameter}
+                )
+                _, Xtest, _, ytest = sklearn.model_selection.train_test_split(
+                    X, y, {test_parameter}
+                )
+                model.fit(Xtrain, ytrain)
+                predictions = model.predict(Xtest)
+                """)
             ast = self.walk_script(source)
             predict_call = find_node(ast.body, string_match("model.predict"))
 
