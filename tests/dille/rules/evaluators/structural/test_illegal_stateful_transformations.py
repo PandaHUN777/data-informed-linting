@@ -147,6 +147,20 @@ class TestIllegalTransformations(DilleCheckerTestCase):
 
         assert_adds_messages(self, RegexMessageTest.from_node(ILLEGAL_TRANNSFORMATION_ID, split.value))
 
+    def test_transformation_on_single_column_before_split_is_reported(self) -> None:
+        source = dedent("""
+            import sklearn.model_selection
+            import sklearn.preprocessing
+
+            scaler = sklearn.preprocessing.StandardScaler()
+            X["x1"] = scaler.fit_transform(X["x1"])
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            """)
+        ast = self.walk_script(source)
+        split = find_node(ast.body, string_match("train_test_split"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(ILLEGAL_TRANNSFORMATION_ID, split.value))
+
     def test_transformation_on_unselected_feature_is_allowed(self) -> None:
         source = dedent("""
             import sklearn.model_selection
