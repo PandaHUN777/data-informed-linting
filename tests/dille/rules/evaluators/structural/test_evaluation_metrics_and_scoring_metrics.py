@@ -137,8 +137,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(_RFC_INVALID_SCORE_PATTERN, endpoint_node.value)
-                for endpoint_node in endpoint_nodes
+                RegexMessageTest.from_node(_RFC_INVALID_SCORE_PATTERN, endpoint_node.value) for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
 
@@ -180,8 +179,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(_DTR_INVALID_SCORE_PATTERN, endpoint_node.value)
-                for endpoint_node in endpoint_nodes
+                RegexMessageTest.from_node(_DTR_INVALID_SCORE_PATTERN, endpoint_node.value) for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
 

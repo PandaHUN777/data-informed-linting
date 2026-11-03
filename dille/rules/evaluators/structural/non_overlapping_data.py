@@ -4,8 +4,8 @@ from typing import List, Mapping
 
 from astroid import nodes
 
-from dille.astroid_tools.types import AstroidName
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
 from dille.rules.evaluator import RuleEvaluationContext

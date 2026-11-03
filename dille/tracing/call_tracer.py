@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Generator, Sequence, Collection
+from collections.abc import Collection, Generator, Sequence
 from typing import Optional, Tuple, TypeAlias
 
 import astroid
@@ -129,7 +129,9 @@ class CallTracer(AstroidCommandHelper[None]):
         kwargs = self._state.node_kwarg_resolver.get(constructor)
         return kwargs
 
-    def get_last_call_of_type(self, call_node: nodes.Call, method_name: str | Collection[str], *, inclusive: bool = False) -> nodes.Call | None:
+    def get_last_call_of_type(
+        self, call_node: nodes.Call, method_name: str | Collection[str], *, inclusive: bool = False
+    ) -> nodes.Call | None:
         """
         Returns the last call to any of the specified methods. If no such
         call exists, it raises an exception. This method generally assumeds

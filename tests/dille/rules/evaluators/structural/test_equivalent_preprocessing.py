@@ -84,10 +84,10 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                 dedent("""
                     tmp_Xtest_x1 = Xtest[['x1']]
                     Xtest = scaler.transform(tmp_Xtest_x1)
-                    """)
+                    """),
             ),
             (
-                'equal-named-columns',
+                "equal-named-columns",
                 dedent("""
                     scaler = sklearn.preprocessing.StandardScaler()
                     my_cols = ['x1']
@@ -97,10 +97,10 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                 dedent("""
                     tmp_Xtest_x1 = Xtest[my_cols]
                     Xtest = scaler.transform(tmp_Xtest_x1)
-                    """)
+                    """),
             ),
             (
-                'equivalent-named-columns',
+                "equivalent-named-columns",
                 dedent("""
                     scaler = sklearn.preprocessing.StandardScaler()
                     my_cols = ['x1']
@@ -111,16 +111,12 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                     my_other_cols = ['x1']
                     tmp_Xtest_x1 = Xtest[my_other_cols]
                     Xtest = scaler.transform(tmp_Xtest_x1)
-                    """)
-            )
+                    """),
+            ),
         ]
 
         for name, train_steps, test_steps in cases:
-            source = _pipeline_source(
-                train_steps=train_steps,
-                test_steps=test_steps,
-                name=name
-            )
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             self.walk_script(source)
 
             assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
@@ -164,25 +160,12 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
 
     def test_allows_equivalent_non_stateful_transformations(self) -> None:
         cases = [
-            (
-                'equivalent-without-parameters',
-                "Xtrain = numpy.log(Xtrain)",
-                "Xtest = numpy.log(Xtest)"
-            ),
-            (
-                "equivalent-with-parameters",
-                "Xtrain = numpy.power(Xtrain, x2=10)",
-                "Xtest = numpy.power(Xtest, x2=10)"
-
-            )
+            ("equivalent-without-parameters", "Xtrain = numpy.log(Xtrain)", "Xtest = numpy.log(Xtest)"),
+            ("equivalent-with-parameters", "Xtrain = numpy.power(Xtrain, x2=10)", "Xtest = numpy.power(Xtest, x2=10)"),
         ]
 
         for name, train_steps, test_steps in cases:
-            source = _pipeline_source(
-                train_steps=train_steps,
-                test_steps=test_steps,
-                name=name
-            )
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             self.walk_script(source)
 
             assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
@@ -200,8 +183,8 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
 
     def test_allows_same_selected_columns(self) -> None:
         source = _pipeline_source(
-            train_steps=f'Xtrain = Xtrain[["x1"]]',
-            test_steps=f'Xtest = Xtest[["x1"]]',
+            train_steps='Xtrain = Xtrain[["x1"]]',
+            test_steps='Xtest = Xtest[["x1"]]',
             columns='["x1", "x2", "x3"]',
         )
         self.walk_script(source)
@@ -220,7 +203,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                 train_steps=f"Xtrain = Xtrain[{train_columns}]",
                 test_steps=f"Xtest = Xtest[{test_columns}]",
                 columns='["x1", "x2", "x3"]',
-                name=name
+                name=name,
             )
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
@@ -278,7 +261,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                     second_2 = sklearn.preprocessing.StandardScaler()
                     Xtest = first.transform(Xtest)
                     second_2.fit(Xtest)
-                    Xtest = second_2.transform(Xtest) 
+                    Xtest = second_2.transform(Xtest)
                     """),
             ),
             (
@@ -287,7 +270,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                     first_2 = sklearn.impute.SimpleImputer(strategy='median')
                     first_2.fit(Xtest)
                     Xtest = first_2.transform(Xtest)
-                    Xtest = second.transform(Xtest) 
+                    Xtest = second.transform(Xtest)
                     """),
             ),
         ]
@@ -382,7 +365,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
         ]
 
         for name, test_steps in cases:
-            source = _pipeline_source(name =name, train_steps=train_steps, test_steps=test_steps)
+            source = _pipeline_source(name=name, train_steps=train_steps, test_steps=test_steps)
             expected_message = _expected_prediction_message(self, source)
 
             assert_adds_messages(self, expected_message)

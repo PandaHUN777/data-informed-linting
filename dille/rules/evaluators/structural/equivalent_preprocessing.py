@@ -1,21 +1,18 @@
-from typing import List, Tuple, Optional, overload, TypeAlias
 from dataclasses import dataclass, field
+from typing import Optional, TypeAlias, overload
 
 from astroid import nodes
 
-from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
-from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
-
 _DEFAULT_TRAIN_TRANSFORMATIONS = {"fit_transform", "transform"}
 _DEFAULT_TEST_TRANSFORMATIONS = {"transform"}
 _DEFAULT_PIPELINE_SPLIT_CALLS = {"sklearn.model_selection.train_test_split"}
-_DEFAULT_DATA_PARAMETERS = ['X', 'data', 'self', 'x', 'x1']
+_DEFAULT_DATA_PARAMETERS = ["X", "data", "self", "x", "x1"]
 
 
 Pipeline: TypeAlias = "list[PipelineCallNode | list[Pipeline]]"
@@ -31,7 +28,7 @@ class PipelineConsistencyEvaluatorConfig:
 
 class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
     def __init__(self, context: RuleEvaluationContext, config: PipelineConsistencyEvaluatorConfig) -> None:
-        super().__init__(command_prefix='_are_equivalent_', command_suffix_resolver=_get_command_suffix_from_pipeline_call_node)
+        super().__init__(command_prefix="_are_equivalent_", command_suffix_resolver=_get_command_suffix_from_pipeline_call_node)
         self._context = context
         self._config = config
         self._pipeline_extracter = PipelineExtracter(self._context.state)
@@ -52,9 +49,9 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         # TODO: These `keyword="X"` statements are quite a strong assumption about the methods we're working with,
         # which, supposedly, should be arbitrary methods; how can we assure their data input parameter is "X"?...
         xtest = kwargs.get_node(keyword="X")
-        last_fit = self._context.state.call_tracer.get_last_call_of_type(self._context.call_node, method_name='*.fit')
+        last_fit = self._context.state.call_tracer.get_last_call_of_type(self._context.call_node, method_name="*.fit")
         if not isinstance(last_fit, nodes.Call):
-            raise TypeError(f'Expected Call, received {type(last_fit)}')
+            raise TypeError(f"Expected Call, received {type(last_fit)}")
         fit_kwargs = self._context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
         xtrain = fit_kwargs.get_node(keyword="X")
         if not isinstance(xtrain, AstroidName) or not isinstance(xtest, AstroidName):
@@ -141,18 +138,18 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         are_equal = self.invoke_command(command=train_step, train_step=train_step, test_step=test_step)
         return are_equal
 
-    def _are_equivalent_subscripts(self, train_step: PipelineCallNode,  test_step: PipelineCallNode) -> bool:
-        train_slice = train_step.kwargs.get_node(keyword='slice')
+    def _are_equivalent_subscripts(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        train_slice = train_step.kwargs.get_node(keyword="slice")
         if isinstance(train_slice, AstroidName):
             train_slice = self._context.state.data_tracer.resolve_to_assigned_value_node(train_slice)
             if train_slice is None:
-                raise TypeError('Received unexpected None object')
+                raise TypeError("Received unexpected None object")
 
-        test_slice = test_step.kwargs.get_node(keyword='slice')
+        test_slice = test_step.kwargs.get_node(keyword="slice")
         if isinstance(test_slice, AstroidName):
             test_slice = self._context.state.data_tracer.resolve_to_assigned_value_node(test_slice)
             if test_slice is None:
-                raise TypeError('Received unexpected None object')
+                raise TypeError("Received unexpected None object")
 
         if train_slice is test_slice:
             return True
@@ -204,9 +201,11 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         if not (isinstance(test_step.ast_node, nodes.Call) and isinstance(train_step.ast_node, nodes.Call)):
             raise TypeError()  # TODO: this.
         train_fit_call = self._context.state.call_tracer.get_last_call_of_type(
-            train_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True)
+            train_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True
+        )
         test_fit_call = self._context.state.call_tracer.get_last_call_of_type(
-            test_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True)
+            test_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True
+        )
         if train_fit_call is not test_fit_call:
             return False
 
@@ -214,7 +213,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
 
     def _are_equivalent_non_stateful_calls(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
         if not (isinstance(train_step.ast_node, nodes.Call) and isinstance(test_step.ast_node, nodes.Call)):
-            raise TypeError(f'Expected Call, not {type(train_step.ast_node)} {type(test_step.ast_node)}')
+            raise TypeError(f"Expected Call, not {type(train_step.ast_node)} {type(test_step.ast_node)}")
 
         # If they're different methods, the pipelines diverged.
         train_func_name = self._context.state.call_name_resolver.resolve(train_step.ast_node)
@@ -256,14 +255,17 @@ def _get_command_suffix_from_pipeline_call_node(node: PipelineCallNode) -> str:
 
 @overload
 def no_unequal_data_preprocessing_between_pipelines(
-    context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] = None) -> bool: ...
+    context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] = None
+) -> bool: ...
 
 
 @overload
 def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext, config: Optional[dict] = None) -> bool: ...
 
 
-def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] | Optional[dict] = None) -> bool:
+def no_unequal_data_preprocessing_between_pipelines(
+    context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] | Optional[dict] = None
+) -> bool:
     if config is None:
         config = PipelineConsistencyEvaluatorConfig()
     elif isinstance(config, dict):

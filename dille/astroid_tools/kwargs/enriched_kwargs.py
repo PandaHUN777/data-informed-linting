@@ -1,5 +1,5 @@
 import logging
-from typing import Any, overload, Type
+from typing import Any, Type, overload
 
 import astroid.nodes as nodes
 

@@ -7,7 +7,7 @@ from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 _USE_VALIDATION_DATA_ID = "RFC-0207"
-_USE_VALIDATION_DATA_ID_PATTERN = f'{_USE_VALIDATION_DATA_ID}-.*'
+_USE_VALIDATION_DATA_ID_PATTERN = f"{_USE_VALIDATION_DATA_ID}-.*"
 
 
 class TestUseValidationData(DilleCheckerTestCase):

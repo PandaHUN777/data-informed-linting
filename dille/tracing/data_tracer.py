@@ -95,8 +95,10 @@ class DataTracer:
 
     def _get_sub_keys(self, trace_keys: list[DataTraceKey]) -> list[DataTraceKey]:
         sub_keys = [
-            sub_key for sub_key in self._data.keys() for key in trace_keys
-            if len(key) <= len(sub_key) and sub_key[:len(key)] == key and sub_key != key
+            sub_key
+            for sub_key in self._data.keys()
+            for key in trace_keys
+            if len(key) <= len(sub_key) and sub_key[: len(key)] == key and sub_key != key
         ]
         return sub_keys
 

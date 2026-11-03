@@ -13,8 +13,8 @@ from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
 from dille.exceptions.dille_exception import DilleException
-from dille.util.check_type import check_type
 from dille.tracing.data_tracer import DataTraceKey
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,7 @@ class BrokenPipelineNode(PipelineNode):
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(ast_node=nodes.SYNTHETIC_ROOT, is_root_node=False, parents=list(), children=None)
+
 
 class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
     def __init__(self, state: CheckerState, use_cache: bool = True, raise_on_exception: bool = True):
