@@ -34,19 +34,19 @@ class DataTrace:
             logger.warning(f"Could not find properties for node: {node_to_string(node)}")
         return properties
 
-    def _get_properties_at(self, node: nodes.NodeNG, timestamp: Optional[int] = None) -> nodes.NodeNG | None:
-        if isinstance(node, nodes.AssignName):
-            e = 1
-        else:
-            e = 0
+    def _get_properties_at(self, node: nodes.NodeNG, timestamp: int | None) -> nodes.NodeNG | None:
+        # NOTE: Please don't remove or mess around with this offset. I know
+        # you want to but don't. It will completely mess up canonical name resolution.
+        offset_by_one = isinstance(node, nodes.AssignName)
+        offset = offset = 1 if offset_by_one else 0
         if timestamp is None:
             timestamp = get_timestamp_from(node)
         last_t = None
-        for t in self._trace.keys():
+        for ts in self._trace.keys():
             # NOTE: This assumption (>) is highly dependent on the granularity of time.
-            if (t - e) >= timestamp:
+            if (ts - offset) >= timestamp:
                 break
-            last_t = t
+            last_t = ts
         if last_t is None:
             return None
         trace = self._trace[last_t]
