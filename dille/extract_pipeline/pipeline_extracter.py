@@ -145,18 +145,13 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         trace = self._state.data_tracer.get_singular_trace(node)
         timestamp = get_root_timestamp(node)
         last_prop_node = trace.get_properties_at(node, timestamp)
-        if last_prop_node is None:
-            raise TypeError("last_prop_node cannot be None.")
         if not isinstance(last_prop_node, nodes.AssignName):
-            raise TypeError(f"Expected nodes.AssignName for last_prop_node, received {type(last_prop_node)}")
+            raise TypeError(f"Expected AssignName, received {type(last_prop_node)}")
         source_node = self._state.data_tracer.resolve_to_assigned_value_node(last_prop_node)
-        if source_node is None:
-            raise TypeError("source_node cannot be None.")
         if not isinstance(source_node, nodes.NodeNG):
-            raise TypeError(f"Expected nodes.NodeNG for source_node, received {type(source_node)}")
+            raise TypeError(f"Expected NodeNG, received {type(source_node)}")
 
-        # We need to know what result we're requesting if
-        # the method assigns to a tuple.
+        # We need to know what result we're requesting if the method assigns to a tuple.
         node_idx = None
         if isinstance(last_prop_node.parent, nodes.Tuple | nodes.List):
             node_idx = last_prop_node.parent.elts.index(last_prop_node)
