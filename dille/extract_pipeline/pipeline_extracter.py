@@ -13,6 +13,8 @@ from dille.astroid_tools.node_to_string import node_to_string
 from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
 from dille.exceptions.dille_exception import DilleException
+from dille.util.check_type import check_type
+from dille.tracing.data_tracer import DataTraceKey
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +77,6 @@ class BrokenPipelineNode(PipelineNode):
     def __init__(self, reason: str) -> None:
         self.reason = reason
         super().__init__(ast_node=nodes.SYNTHETIC_ROOT, is_root_node=False, parents=list(), children=None)
-
 
 class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
     def __init__(self, state: CheckerState, use_cache: bool = True, raise_on_exception: bool = True):
@@ -142,27 +143,45 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         return pl
 
     def _extract_trace_for_name(self, node: AstroidName, **kwargs) -> PipelineNode:
-        trace = self._state.data_tracer.get_singular_trace(node)
-        timestamp = get_root_timestamp(node)
-        last_prop_node = trace.get_properties_at(node, timestamp)
-        if not isinstance(last_prop_node, nodes.AssignName):
-            raise TypeError(f"Expected AssignName, received {type(last_prop_node)}")
-        source_node = self._state.data_tracer.resolve_to_assigned_value_node(last_prop_node)
-        if not isinstance(source_node, nodes.NodeNG):
-            raise TypeError(f"Expected NodeNG, received {type(source_node)}")
+        # canonical_name = self._state.data_tracer.resolve_to_canonical_name_node(node)
+        trace_keys = self._state.data_tracer.get_key(node, include_sub_keys=True)
+        trace_keys = check_type(trace_keys, list[DataTraceKey])
+        pipeline_nodes = list()
+        for trace_key in trace_keys:
+            trace = self._state.data_tracer.get_trace_with_key(trace_key)
+            timestamp = get_root_timestamp(node)
+            last_prop_node = trace.get_properties_at(node, timestamp)
+            if last_prop_node is None and len(trace_key) > 1:
+                # This means that there's no trace for this object yet. This is possible when dealing
+                # with the key of a sub-object like a subscript or an attribute call (which is
+                # identifiable by the length of the key). We'll just ignore these cases, as we can fall
+                # back on the super-object's properties.
+                continue
+            last_prop_node = check_type(last_prop_node, (nodes.AssignName, nodes.Subscript))
+            source_node = self._state.data_tracer.resolve_to_assigned_value_node(last_prop_node)
+            source_node = check_type(source_node, nodes.NodeNG)
 
-        # We need to know what result we're requesting if the method assigns to a tuple.
-        node_idx = None
-        if isinstance(last_prop_node.parent, nodes.Tuple | nodes.List):
-            node_idx = last_prop_node.parent.elts.index(last_prop_node)
+            # We need to know what result we're requesting if the method assigns to a tuple.
+            node_idx = None
+            if isinstance(last_prop_node.parent, nodes.Tuple | nodes.List):
+                node_idx = last_prop_node.parent.elts.index(last_prop_node)
 
-        parents = self.extract_for(source_node, node_idx=node_idx)
-        if isinstance(parents, PipelineNode):
-            if isinstance(parents.ast_node, AstroidName):
-                # This is a name to name assignment; these are not relevant to visualize or extract.
-                return parents
-            parents = [parents]
-        pipeline = PipelineNode(ast_node=last_prop_node, is_root_node=False, parents=parents, children=None)
+            parents = self.extract_for(source_node, node_idx=node_idx)
+            if isinstance(parents, PipelineNode):
+                if isinstance(parents.ast_node, AstroidName):
+                    # This is a name to name assignment; these are not relevant to visualize or extract.
+                    return parents
+                parents = [parents]
+            new_node = PipelineNode(ast_node=last_prop_node, is_root_node=False, parents=parents, children=None)
+            pipeline_nodes.append(new_node)
+
+        if len(pipeline_nodes) == 1:
+            # If there's only one, there's no need to add a virtual node.
+            pipeline = pipeline_nodes[0]
+        else:
+            # NOTE: This is not a node that's literally implemented in the pipeline; this one indicates uncertainty of
+            # where the data can come from.
+            pipeline = PipelineNode(ast_node=node, is_root_node=False, parents=pipeline_nodes, children=None)
         return pipeline
 
     def _extract_trace_for_tuple(self, node: nodes.Tuple, node_idx: int | None = None, **kwargs) -> PipelineNode:

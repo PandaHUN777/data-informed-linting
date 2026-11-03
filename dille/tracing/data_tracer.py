@@ -7,9 +7,10 @@ import astroid.nodes as nodes
 from astroid.const import Context
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
-from dille.astroid_tools.types import AstroidName
+from dille.astroid_tools.types import AstroidName, NameLike
 from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_trace import DataTrace
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +157,7 @@ class DataTracer:
             trace = trace[0]
             return trace
 
-    def resolve_to_assigned_value_node(self, name: AstroidName) -> nodes.NodeNG | None:
+    def resolve_to_assigned_value_node(self, name: NameLike) -> nodes.NodeNG | None:
         """
         Retrieves the assigned value of the passed name node.
         If this node was previously assigned to by a name, it
@@ -249,12 +250,28 @@ class DataTracer:
         return exists
 
     @cache
-    def _resolve_name(self, name_node: AstroidName) -> nodes.Assign | nodes.AnnAssign:
+    def _resolve_name(self, name_node: NameLike) -> nodes.Assign | nodes.AnnAssign:
         """Helper method that resolves a name to its last assignment."""
         if isinstance(name_node, nodes.AssignName):
             # Assign names don't need resolving.
             source_node = name_node
+        elif isinstance(name_node, nodes.Subscript):
+            if name_node.ctx == Context.Store:
+                # If the subscript is being written to, it doesn't need to be resolved.
+                source_node = name_node
+            else:
+                trace_exists = self.trace_exists(name_node)
+                source_node = None
+                if trace_exists:
+                    trace = self.get_trace(name_node)
+                    trace = check_type(trace, DataTrace)
+                    source_node = trace.get_properties_at(name_node)
+                if source_node is None:
+                    # Fallback behavior when the subscript trace doesn't exist yet.
+                    source_node = self._resolve_name(name_node.value)
+                    return source_node
         else:
+            # TODO: Replace this else clause with an error, and actively check for nodes.Name.
             # We resolve the name.
             trace = self.get_trace(name_node)
             if not isinstance(trace, DataTrace):

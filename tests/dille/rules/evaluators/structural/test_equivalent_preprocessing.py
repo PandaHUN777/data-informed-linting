@@ -67,26 +67,63 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                 "Xtest = scaler.fit_transform(Xtest)",
             ),
         ]
-        for _, train_steps, test_steps in cases:
-            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps)
+        for name, train_steps, test_steps in cases:
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
 
     def test_allows_stateful_fit_transform_on_selected_columns(self) -> None:
-        source = _pipeline_source(
-            train_steps=dedent("""
-                scaler = sklearn.preprocessing.StandardScaler()
-                tmp_Xtrain_x1 = Xtrain[['x1']]
-                Xtrain = scaler.fit_transform(tmp_Xtrain_x1)
-                """),
-            test_steps=dedent("""
-                tmp_Xtest_x1 = Xtest[['x1']]
-                Xtest = scaler.transform(tmp_Xtest_x1)
-            """),
-        )
-        self.walk_script(source)
+        cases = [
+            (
+                "unnamed-columns",
+                dedent("""
+                    scaler = sklearn.preprocessing.StandardScaler()
+                    tmp_Xtrain_x1 = Xtrain[['x1']]
+                    Xtrain = scaler.fit_transform(tmp_Xtrain_x1)
+                    """),
+                dedent("""
+                    tmp_Xtest_x1 = Xtest[['x1']]
+                    Xtest = scaler.transform(tmp_Xtest_x1)
+                    """)
+            ),
+            (
+                'equal-named-columns',
+                dedent("""
+                    scaler = sklearn.preprocessing.StandardScaler()
+                    my_cols = ['x1']
+                    tmp_Xtrain_x1 = Xtrain[my_cols]
+                    Xtrain = scaler.fit_transform(tmp_Xtrain_x1)
+                    """),
+                dedent("""
+                    tmp_Xtest_x1 = Xtest[my_cols]
+                    Xtest = scaler.transform(tmp_Xtest_x1)
+                    """)
+            ),
+            (
+                'equivalent-named-columns',
+                dedent("""
+                    scaler = sklearn.preprocessing.StandardScaler()
+                    my_cols = ['x1']
+                    tmp_Xtrain_x1 = Xtrain[my_cols]
+                    Xtrain = scaler.fit_transform(tmp_Xtrain_x1)
+                    """),
+                dedent("""
+                    my_other_cols = ['x1']
+                    tmp_Xtest_x1 = Xtest[my_other_cols]
+                    Xtest = scaler.transform(tmp_Xtest_x1)
+                    """)
+            )
+        ]
 
-        assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
+        for name, train_steps, test_steps in cases:
+            source = _pipeline_source(
+                train_steps=train_steps,
+                test_steps=test_steps,
+                name=name
+            )
+            self.walk_script(source)
+
+            assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
 
     def test_reports_unequal_stateful_transformations_on_selected_columns(self) -> None:
         cases = [
@@ -120,27 +157,44 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                     """),
             ),
         ]
-        for _, train_steps, test_steps in cases:
-            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps)
+        for name, train_steps, test_steps in cases:
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
 
     def test_allows_equivalent_non_stateful_transformations(self) -> None:
-        source = _pipeline_source(
-            train_steps="Xtrain = numpy.log(Xtrain)",
-            test_steps="Xtest = numpy.log(Xtest)",
-        )
-        self.walk_script(source)
+        cases = [
+            (
+                'equivalent-without-parameters',
+                "Xtrain = numpy.log(Xtrain)",
+                "Xtest = numpy.log(Xtest)"
+            ),
+            (
+                "equivalent-with-parameters",
+                "Xtrain = numpy.power(Xtrain, x2=10)",
+                "Xtest = numpy.power(Xtest, x2=10)"
 
-        assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
+            )
+        ]
+
+        for name, train_steps, test_steps in cases:
+            source = _pipeline_source(
+                train_steps=train_steps,
+                test_steps=test_steps,
+                name=name
+            )
+            self.walk_script(source)
+
+            assert_not_adds_messages_with_pattern(self, _EQUIVALENT_PREPROCESSING_ID_PATTERN)
 
     def test_reports_unequal_non_stateful_transformations(self) -> None:
         cases = [
             ("missing-test-transformation", "Xtrain = numpy.log(Xtrain)", ""),
             ("missing-train-transformation", "", "Xtest = numpy.log(Xtest)"),
+            ("different-arguments", "Xtrain = numpy.power(Xtrain, x2=2)", "Xtest = numpy.power(Xtest, x2=10)"),
         ]
-        for case_id, train_steps, test_steps in cases:
-            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps)
+        for name, train_steps, test_steps in cases:
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
 
@@ -161,11 +215,12 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
             ("train-subset", "['x1']", "['x1', 'x2']"),
             ("test-subset", "['x1', 'x2']", "['x1']"),
         ]
-        for _, train_columns, test_columns in cases:
+        for name, train_columns, test_columns in cases:
             source = _pipeline_source(
                 train_steps=f"Xtrain = Xtrain[{train_columns}]",
                 test_steps=f"Xtest = Xtest[{test_columns}]",
                 columns='["x1", "x2", "x3"]',
+                name=name
             )
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
@@ -236,8 +291,8 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
                     """),
             ),
         ]
-        for _, test_steps in cases:
-            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps)
+        for name, test_steps in cases:
+            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)
             expected_message = _expected_prediction_message(self, source)
             assert_adds_messages(self, expected_message)
 
@@ -326,15 +381,17 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
             ),
         ]
 
-        for _, test_steps in cases:
-            source = _pipeline_source(train_steps=train_steps, test_steps=test_steps)
+        for name, test_steps in cases:
+            source = _pipeline_source(name =name, train_steps=train_steps, test_steps=test_steps)
             expected_message = _expected_prediction_message(self, source)
 
             assert_adds_messages(self, expected_message)
 
 
-def _pipeline_source(*, train_steps: str, test_steps: str, columns: str = '["x1", "x2"]') -> str:
+def _pipeline_source(*, train_steps: str, test_steps: str, columns: str = '["x1", "x2"]', name: str = "") -> str:
     source = dedent(f"""
+        # Test case: {name}
+
         import numpy
         import pandas
         import sklearn.ensemble
@@ -355,6 +412,7 @@ def _pipeline_source(*, train_steps: str, test_steps: str, columns: str = '["x1"
         __TEST_STEPS__
         predictions = model.predict(Xtest)
         """)
+    # NOTE: Don't replace these placeholders with f-strings. This will mess up the dedent operation.
     source = source.replace("__TRAIN_STEPS__", train_steps)
     source = source.replace("__TEST_STEPS__", test_steps)
     return source

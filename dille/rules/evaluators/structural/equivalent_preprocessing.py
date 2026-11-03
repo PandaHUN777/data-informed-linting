@@ -1,5 +1,5 @@
-import logging
-from typing import List, Mapping, Tuple
+from typing import List, Tuple, Optional, overload, TypeAlias
+from dataclasses import dataclass, field
 
 from astroid import nodes
 
@@ -11,229 +11,263 @@ from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, Pipeline
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.util.command_helper import CommandHelper
 
-logger = logging.getLogger(__name__)
+
+_DEFAULT_TRAIN_TRANSFORMATIONS = {"fit_transform", "transform"}
+_DEFAULT_TEST_TRANSFORMATIONS = {"transform"}
+_DEFAULT_PIPELINE_SPLIT_CALLS = {"sklearn.model_selection.train_test_split"}
+_DEFAULT_DATA_PARAMETERS = ['X', 'data', 'self', 'x', 'x1']
 
 
-class PipelineConsistencyEvaluator(CommandHelper[PipelineNode, bool]):
-    # NOTE: Please, in this class, keep everything in the order: train, test. Otherwise, it'll get confusing.
+Pipeline: TypeAlias = "list[PipelineCallNode | list[Pipeline]]"
 
-    _TRAIN_TRANSFORMATIONS = {"fit_transform", "transform"}
-    _TEST_TRANSFORMATIONS = {"transform"}
 
-    def __init__(self, context: RuleEvaluationContext) -> None:
-        super().__init__(command_prefix="_evaluate_pipeline_", command_suffix_resolver=self._pipeline_node_to_suffix)
+@dataclass(frozen=True)
+class PipelineConsistencyEvaluatorConfig:
+    train_transformations: set[str] = field(default_factory=lambda: _DEFAULT_TRAIN_TRANSFORMATIONS)
+    test_transformations: set[str] = field(default_factory=lambda: _DEFAULT_TEST_TRANSFORMATIONS)
+    pipeline_split_calls: set[str] = field(default_factory=lambda: _DEFAULT_PIPELINE_SPLIT_CALLS)
+    data_parameters: list[str] = field(default_factory=lambda: _DEFAULT_DATA_PARAMETERS)
 
+
+class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
+    def __init__(self, context: RuleEvaluationContext, config: PipelineConsistencyEvaluatorConfig) -> None:
+        super().__init__(command_prefix='_are_equivalent_', command_suffix_resolver=_get_command_suffix_from_pipeline_call_node)
         self._context = context
+        self._config = config
+        self._pipeline_extracter = PipelineExtracter(self._context.state)
 
-        self._train_pipeline: Mapping[str, PipelineNode]
-        self._test_pipeline: Mapping[str, PipelineNode]
+    def evaluate(self) -> bool:
+        xtrain, xtest = self._get_train_test_data()
+        pipelines: list[Pipeline] = list()
+        for data_node in [xtrain, xtest]:
+            data_leaf = self._extract_pipeline_node_for_data(data_node)
+            data_steps = self._get_pipeline_steps(data_leaf)
+            pipelines.append(data_steps)
+        train_steps, test_steps = pipelines
+        are_equivalent = self._are_equivalent_pipelines(train_steps, test_steps)
+        return are_equivalent
 
-        # Initial population; tuple = (train_node, test_node)
-        self._work_queue: List[Tuple[PipelineNode, PipelineNode]] = list()
+    def _get_train_test_data(self) -> tuple[AstroidName, AstroidName]:
+        kwargs = self._context.state.node_kwarg_resolver.get(self._context.call_node, set_defaults=False)
+        # TODO: These `keyword="X"` statements are quite a strong assumption about the methods we're working with,
+        # which, supposedly, should be arbitrary methods; how can we assure their data input parameter is "X"?...
+        xtest = kwargs.get_node(keyword="X")
+        last_fit = self._context.state.call_tracer.get_last_call_of_type(self._context.call_node, method_name='*.fit')
+        if not isinstance(last_fit, nodes.Call):
+            raise TypeError(f'Expected Call, received {type(last_fit)}')
+        fit_kwargs = self._context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
+        xtrain = fit_kwargs.get_node(keyword="X")
+        if not isinstance(xtrain, AstroidName) or not isinstance(xtest, AstroidName):
+            raise TypeError("Train and test data must be names.")
+        return xtrain, xtest
 
-    def _pipeline_node_to_suffix(self, node: PipelineNode) -> str:
-        clz = node.ast_node.__class__.__name__.lower()
-        return clz
+    def _extract_pipeline_node_for_data(self, data_node: AstroidName) -> PipelineNode:
+        pipeline = self._pipeline_extracter.extract_for(data_node)
+        # TODO: Identify whether the rest of this method is really necessary,
+        # or whether `pipelline` is already the node we're looking for; as it
+        # seems that pipeline_node is VERY frequently the same node.
+        pipeline_mapping = pipeline.as_mapping()
+        pipeline_node = pipeline_mapping.get(node_to_string(data_node))
+        if pipeline_node is None:
+            canonical_name = self._context.state.data_tracer.resolve_to_canonical_name_node(data_node)
+            pipeline_node = pipeline_mapping.get(node_to_string(canonical_name))
+        if not isinstance(pipeline_node, PipelineNode):
+            raise TypeError(f"Expected AstroidName, received {type(pipeline_node)} for node '{node_to_string(data_node)}'")
+        return pipeline_node
 
-    def evaluate(self):
-        """
-        Evaluates the structural consistency of the code's pipeline.
-        """
+    def _get_pipeline_steps(self, node: PipelineNode) -> Pipeline:
+        """Returns all data transformation nodes in the pipeline preceeding the specified node."""
+        steps: Pipeline = list()
+        current: PipelineNode | None = node
+        while current is not None:
+            if isinstance(current, PipelineCallNode):
+                # We check whether it's a Call object, because subscripts are also PipelineCallNode objects.
+                if isinstance(current.ast_node, nodes.Call):
+                    # If it's a split call, we've reached the end of the unshared preprocessing line.
+                    func_name = self._context.state.call_name_resolver.resolve(current.ast_node)
+                    if func_name in self._config.pipeline_split_calls:
+                        break
+                # If it's not a split call, we continue to add it to our list.
+                steps.append(current)
+                parent = None
+                # TODO: We're just kind of guessing with the most common parameter names here.
+                # This should really be API-specific.
+                for parameter in self._config.data_parameters:
+                    parent = current.get_parent_from_keyword(parameter)
+                    if parent is not None:
+                        break
+                current = parent
+            elif len(current.parents) == 0:
+                # We ran out of parents for some reason (probably a downstream bug/limitation).
+                current = None
+            elif len(current.parents) == 1:
+                # Regular case, where we continue with the node's parent.
+                current = current.parents[0]
+            else:
+                # When preprocessing steps are applied to specific columns of
+                # the dataset, their paths diverge.
+                sub_pipelines = [self._get_pipeline_steps(parent) for parent in current.parents]
+                # We generate empty pipelines when the only object in the pipeline was the train_test_split call.
+                sub_pipelines = [pipeline for pipeline in sub_pipelines if len(pipeline) > 0]
+                steps.append(sub_pipelines)
+                # We can break as any preceding step is contained in one of the sub_pipelines.
+                break
+        return steps
 
-        train_leaf, test_leaf = self._build_pipelines()
-        self._update_work_queue(train_leaf, test_leaf)
+    def _are_equivalent_pipelines(self, train_pipeline: Pipeline, test_pipeline: Pipeline) -> bool:
+        if len(train_pipeline) != len(test_pipeline):
+            # A different number of steps means that one step is
+            # applied to one but not the other.
+            return False
 
-        while len(self._work_queue) > 0:
-            is_correct = self._evaluate_pipeline_step()
-            if not is_correct:
+        for train_step, test_step in zip(train_pipeline, test_pipeline, strict=True):
+            train_is_sub_pipeline = isinstance(train_step, list)
+            test_is_sub_pipeline = isinstance(test_step, list)
+            if train_is_sub_pipeline and test_is_sub_pipeline:
+                are_equal = self._are_equivalent_pipelines(train_step, test_step)  # type: ignore
+            elif not train_is_sub_pipeline and not test_is_sub_pipeline:
+                are_equal = self._are_equivalent_steps(train_step, test_step)
+            else:
+                # If one is a sub pipeline and the other isn't, they're not the same.
+                are_equal = False
+            if not are_equal:
                 return False
 
         return True
 
-    def _build_pipelines(self):
+    def _are_equivalent_steps(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        if type(train_step.ast_node) is not type(test_step.ast_node):
+            return False
+        are_equal = self.invoke_command(command=train_step, train_step=train_step, test_step=test_step)
+        return are_equal
 
-        def __get_pipeline_leaf(node: AstroidName):
-            """Helper method to standardize extraction for train/test pipelines."""
-            try:
-                pipeline = pe.extract_for(node)
-            except Exception as ex:
-                raise DilleException(f"Failed constructing pipeline {node_to_string(node)}") from ex
-            pipeline = pipeline.as_mapping()
-            canonical_name = self._context.state.data_tracer.resolve_to_canonical_name_node(node)
-            canonical_name = node_to_string(canonical_name)
-            leaf = pipeline[canonical_name]
-            return pipeline, leaf
+    def _are_equivalent_subscripts(self, train_step: PipelineCallNode,  test_step: PipelineCallNode) -> bool:
+        train_slice = train_step.kwargs.get_node(keyword='slice')
+        if isinstance(train_slice, AstroidName):
+            train_slice = self._context.state.data_tracer.resolve_to_assigned_value_node(train_slice)
+            if train_slice is None:
+                raise TypeError('Received unexpected None object')
 
-        # Extracts the predict/fit calls.
-        kwargs = self._context.state.node_kwarg_resolver.get(self._context.call_node)
-        xtest: AstroidName = kwargs.get(keyword="X")
-        last_fit = self._context.state.call_tracer.get_last_call_of_type(
-            self._context.call_node, "sklearn.ensemble.RandomForestClassifier.fit"
-        )
-        if last_fit is None:
-            raise TypeError("last_fit cannot be None.")
-        fit_kwargs = self._context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
-        xtrain: AstroidName = fit_kwargs.get("X")
-        pe = PipelineExtracter(self._context.state)
+        test_slice = test_step.kwargs.get_node(keyword='slice')
+        if isinstance(test_slice, AstroidName):
+            test_slice = self._context.state.data_tracer.resolve_to_assigned_value_node(test_slice)
+            if test_slice is None:
+                raise TypeError('Received unexpected None object')
 
-        # We extract the train and test pipelines pipelines.
-        # Note that this pipeline does not include the random forest model and the fit call.
-        # We're querying its input data; i.e., up until and including the penultimate step.
-        train_pipeline, train_leaf = __get_pipeline_leaf(xtrain)
-        test_pipeline, test_leaf = __get_pipeline_leaf(xtest)
+        if train_slice is test_slice:
+            return True
+        if type(train_slice) is not type(test_slice):
+            return False
 
-        # We remove their intersect, as that's identical by definition.
-        shared_pipeline = {key for key in test_pipeline.keys() if key in train_pipeline}
-        self._train_pipeline = {key: value for key, value in train_pipeline.items() if key not in shared_pipeline}
-        self._test_pipeline = {key: value for key, value in test_pipeline.items() if key not in shared_pipeline}
+        if isinstance(train_slice, nodes.List):
+            # TODO: This is a VERY rough approximation of equivalence; for constant lists it kind of
+            # works, but for anything else (method calls etc.), it probably won't hold.
+            train_slice_str = train_slice.as_string()
+            test_slice_str = test_slice.as_string()
+            are_equal = test_slice_str == train_slice_str
+            return are_equal
 
-        return train_leaf, test_leaf
+        return False
 
-    def _update_work_queue(self, train_node: PipelineNode, test_node: PipelineNode):
-        """Adds entries to the work queue based on the type of AST node that is address."""
-        # We skip names because the pipeline represents both the data and control flow, where
-        # names are data flow elements, which we do not care about in this context, as
-        if isinstance(train_node.ast_node, AstroidName):
-            # and isinstance(test_leaf.node, AstroidName) # redundant check as we know they're the same type.
-            # parents are always the same length, as we tested that before.
-            for train_parent, test_parent in zip(train_node.parents, test_node.parents):
-                self._add_to_work_queue(train_parent, test_parent)
+    def _are_equivalent_calls(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        if not (isinstance(train_step.ast_node, nodes.Call) and isinstance(test_step.ast_node, nodes.Call)):
+            raise TypeError(f"Expected Call, received {type(train_step.ast_node)} and {type(test_step.ast_node)}")
+        train_name = self._context.state.call_name_resolver.resolve(train_step.ast_node)
+        test_name = self._context.state.call_name_resolver.resolve(test_step.ast_node)
+        if train_name is None or test_name is None:
+            raise TypeError(f"Expected str, received {type(train_name)} and {type(test_name)}")
+        train_is_stateful = any(train_name.endswith(trans) for trans in self._config.train_transformations)
+        test_is_stateful = any(test_name.endswith(trans) for trans in self._config.train_transformations)
+        if train_is_stateful != test_is_stateful:
+            return False
+        if train_is_stateful or test_is_stateful:
+            are_equal = self._are_equivalent_stateful_calls(train_step, test_step)
         else:
-            self._add_to_work_queue(train_node, test_node)
+            are_equal = self._are_equivalent_non_stateful_calls(train_step, test_step)
+        return are_equal
 
-    def _add_to_work_queue(self, train_node: PipelineNode, test_node: PipelineNode):
-        """
-        Adds the specified nodes to the work queue, if they are not identical.
-        Typically, this is exclusvely used by `_update_work_queue`.
-        """
-        train_id = node_to_string(train_node.ast_node)
-        test_id = node_to_string(test_node.ast_node)
-        if train_id == test_id:
-            # We skip these, as they are identical by definition.
-            # We do this using semantic IDs, as these are unique enough
-            # and faster than field-by-field comparison,
-            # while literal memory comparison is impossible as they're copied
-            # objects.
-            return
-        pair = (train_node, test_node)
-        self._work_queue.append(pair)
+    def _are_equivalent_stateful_calls(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        train_model = train_step.get_parent_from_keyword("self")
+        test_model = test_step.get_parent_from_keyword("self")
+        if train_model is None or test_model is None:
+            raise TypeError(f"Expected PipelineCallNode, received {type(train_model)} and {type(test_model)}")
+        if not isinstance(train_model.ast_node, AstroidName) or not isinstance(test_model.ast_node, AstroidName):
+            raise TypeError(f"Expected AstroidName, received {type(train_model.ast_node)} and {type(test_model.ast_node)}")
 
-    def _evaluate_pipeline_step(self) -> bool:
-        train_step, test_step = self._work_queue.pop()
-
-        # We are looking at isomorphisms in terms of transformations.
-        # NOTE: Requiring an isomorphic relation might be too strict.
-        if not self._have_identical_internal_structure(train_step, test_step):
+        # If their canonical names are not the same object in memory, they're certainly not the same object.
+        canon_train_model = self._context.state.data_tracer.resolve_to_canonical_name_node(train_model.ast_node)
+        canon_test_model = self._context.state.data_tracer.resolve_to_canonical_name_node(test_model.ast_node)
+        if canon_train_model is not canon_test_model:
             return False
 
-        # We resolve the command with the train step as its type is identical to the test step.
-        result = self.invoke_command(command=train_step, train_step=train_step, test_step=test_step)
-        return result
-
-    def _evaluate_pipeline_assignname(self, train_step: PipelineNode, test_step: PipelineNode) -> bool:
-        # There's nothing to evaluate for names, so we're just passing through.
-        for train_parent, test_parent in zip(train_step.parents, test_step.parents):
-            self._update_work_queue(train_parent, test_parent)
-        return True
-
-    def _evaluate_pipeline_call(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
-        if not isinstance(train_step.ast_node, nodes.Call) or not isinstance(train_step.ast_node.func, nodes.Attribute):
-            raise TypeError(
-                "Expected train_step.ast_node to be a Call with an Attribute func, "
-                f"received {type(train_step.ast_node)} and {type(train_step.ast_node.func)}."
-            )
-        if not isinstance(test_step.ast_node, nodes.Call) or not isinstance(test_step.ast_node.func, nodes.Attribute):
-            raise TypeError(
-                "Expected test_step.ast_node to be a Call with an Attribute func, "
-                f"received {type(test_step.ast_node)} and {type(test_step.ast_node.func)}."
-            )
-        train_name = train_step.ast_node.func.attrname  # type: ignore
-        test_name = test_step.ast_node.func.attrname  # type: ignore
-        if (train_name in self._TRAIN_TRANSFORMATIONS) ^ (test_name in self._TEST_TRANSFORMATIONS):
-            # We don't know one of them, but we know the other, so they're certainly not consistent.
+        # If they're the same canonical name, they might still be fitted on different data.
+        if not (isinstance(test_step.ast_node, nodes.Call) and isinstance(train_step.ast_node, nodes.Call)):
+            raise TypeError()  # TODO: this.
+        train_fit_call = self._context.state.call_tracer.get_last_call_of_type(
+            train_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True)
+        test_fit_call = self._context.state.call_tracer.get_last_call_of_type(
+            test_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True)
+        if train_fit_call is not test_fit_call:
             return False
-        if not (train_name in self._TRAIN_TRANSFORMATIONS and test_name in self._TEST_TRANSFORMATIONS):
-            raise NotImplementedError(f"Unsupported transformation {train_name}, {test_name}")
-        # This is currently restricted to sklearn-like transformations, which all specify `self`.
-        train_model_name = train_step.get_parent_from_keyword("self")
-        test_model_name = test_step.get_parent_from_keyword("self")
-
-        if train_model_name is None or test_model_name is None:
-            raise RuntimeError("Could not find train and test data")
-
-        if not self._have_identical_internal_structure(train_model_name, test_model_name):
-            return False
-
-        if not isinstance(train_model_name.ast_node, AstroidName) or not isinstance(test_model_name.ast_node, AstroidName):
-            raise RuntimeError("Train and test model names were not AstroidName objects.")
-
-        if train_model_name.ast_node.name != test_model_name.ast_node.name:
-            logger.info("Train and test data are not transformed using the same model.")
-            return False
-
-        # Verifies if the test data was transformed using the training data.
-        fit_call = self._context.state.call_tracer.get_last_call_of_type(test_step.ast_node, ["*.fit", "*.fit_transform"])
-        if fit_call is None:
-            raise TypeError("fit_call cannot be None.")
-        fit_kwargs = self._context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
-        if not fit_kwargs.has("X"):
-            raise NotImplementedError("No support for transforms with data argument names other than 'X'")
-        # TODO: It's not the standard that this argument is called `X`. Some libraries use another
-        # argument name; e.g., `TfidfVectorizer.fit`
-        fit_dataset: AstroidName = fit_kwargs.get("X")
-        train_dataset: AstroidName = train_step.kwargs.get("X")
-        if train_dataset is None:
-            raise TypeError("train_dataset cannot be None.")
-        if not isinstance(train_dataset, AstroidName):
-            raise TypeError(f"Expected AstroidName for train_dataset, received {type(train_dataset)}")
-        if fit_dataset.name != train_dataset.name:
-            # It should be trained on the train dataset.
-            return False
-
-        # The fit step must have happened before (or at [`fit_transform`]) the transformation step.
-        fit_timestamp = get_timestamp_from(fit_call)
-        transform_timestamp = get_timestamp_from(train_step.ast_node)
-        if transform_timestamp < fit_timestamp:
-            return False
-
-        # The fit step cannot have happened before the previous transformation,
-        # as that would mean its fitted on different data.
-        prev_data = train_step.get_parent_from_keyword("X")
-        if prev_data is None:
-            raise RuntimeError("Could not find previous data.")
-        if len(prev_data.parents) > 1:
-            raise NotImplementedError("The queried data was assigned a tuple value.")
-        prev_train_transform = prev_data.parents[0]
-        prev_train_transform_timestamp = get_timestamp_from(prev_train_transform.ast_node)
-        if fit_timestamp <= prev_train_transform_timestamp:
-            return False
-
-        for train_parent, test_parent in zip(train_step.parents, test_step.parents):
-            self._update_work_queue(train_parent, test_parent)
 
         return True
 
-    @staticmethod
-    def _have_identical_internal_structure(node_a: PipelineNode, node_b: PipelineNode) -> bool:
-        """
-        Checks if the internal structure of a node is equal to another in terms
-        of AST types and the number of parents.
-        """
-        if type(node_a.ast_node) is not type(node_b.ast_node):
-            logger.info(
-                "Structural test failed: train and test leaves do not have" f"same type {node_a.ast_node=}, {node_b.ast_node}"
-            )
+    def _are_equivalent_non_stateful_calls(self, train_step: PipelineCallNode, test_step: PipelineCallNode) -> bool:
+        if not (isinstance(train_step.ast_node, nodes.Call) and isinstance(test_step.ast_node, nodes.Call)):
+            raise TypeError(f'Expected Call, not {type(train_step.ast_node)} {type(test_step.ast_node)}')
+
+        # If they're different methods, the pipelines diverged.
+        train_func_name = self._context.state.call_name_resolver.resolve(train_step.ast_node)
+        test_func_name = self._context.state.call_name_resolver.resolve(test_step.ast_node)
+        if train_func_name != test_func_name:
             return False
-        if len(node_a.parents) != len(node_b.parents):
-            logger.info(
-                "Structural test failed: Train and test leaves do not have"
-                f"the same number of parents {len(node_a.parents)=}, {len(node_b.parents)=}."
-            )
-            return False
-        return True
+
+        have_the_same_parameters = True
+        for parameter in train_step.kwargs.keywords():
+            # If the parameter is the dataset, we don't have to compare, as the data should always be different.
+            # TODO: This guard is wholly dependent on the list of data parameters being complete. Odds are that
+            # it isn't, and if it isn't it starts treating data as hyperparameters, which might cause bugs.
+            if parameter in self._config.data_parameters:
+                continue
+
+            train_arg = train_step.kwargs.get_value(keyword=parameter)
+            test_arg = test_step.kwargs.get_value(keyword=parameter)
+
+            # If they're the same object, they're the same.
+            if train_arg is test_arg:
+                continue
+
+            if isinstance(train_arg, nodes.Const) and isinstance(test_arg, nodes.Const):
+                if train_arg.as_string() == test_arg.as_string():
+                    continue
+
+            have_the_same_parameters = False
+            break
+
+        return have_the_same_parameters
 
 
-def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext) -> bool:
-    evaluator = PipelineConsistencyEvaluator(context)
+def _get_command_suffix_from_pipeline_call_node(node: PipelineCallNode) -> str:
+    # We grab the first because they should be the same.
+    clz = node.ast_node.__class__.__name__.lower()
+    clz += "s"  # turns it into a plural.
+    return clz
+
+
+@overload
+def no_unequal_data_preprocessing_between_pipelines(
+    context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] = None) -> bool: ...
+
+
+@overload
+def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext, config: Optional[dict] = None) -> bool: ...
+
+
+def no_unequal_data_preprocessing_between_pipelines(context: RuleEvaluationContext, config: Optional[PipelineConsistencyEvaluatorConfig] | Optional[dict] = None) -> bool:
+    if config is None:
+        config = PipelineConsistencyEvaluatorConfig()
+    elif isinstance(config, dict):
+        config = config = PipelineConsistencyEvaluatorConfig(**config)
+    evaluator = PipelineConsistencyEvaluator(context, config=config)
     result = evaluator.evaluate()
     return result

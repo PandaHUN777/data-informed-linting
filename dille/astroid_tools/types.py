@@ -7,3 +7,5 @@ from typing import TypeAlias
 from astroid import nodes
 
 AstroidName: TypeAlias = nodes.Name | nodes.AssignName
+# TODO: Attributes should be included here too.
+NameLike: TypeAlias = AstroidName | nodes.Subscript
