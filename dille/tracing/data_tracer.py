@@ -305,8 +305,10 @@ class _DataTracerKeyResolver(AstroidCommandHelper[_DataTraceKey | list[_DataTrac
 
     def build_key_from(self, node: nodes.NodeNG) -> _DataTraceKey | list[_DataTraceKey]:
         trace_key = self.invoke_command(node)
-        if isinstance(trace_key, list) and len(trace_key) == 1:
-            trace_key = trace_key[0]
+        # NOTE: Don't do this. This breaks upstream logic.
+        # TODO: Consider exclusively outputting a list; this probably simplifies stuff
+        # if isinstance(trace_key, list) and len(trace_key) == 1:
+        #     trace_key = trace_key[0]
         return trace_key
 
     def _build_key_from_name(self, node: AstroidName) -> _DataTraceKey:
