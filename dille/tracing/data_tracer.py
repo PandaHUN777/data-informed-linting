@@ -41,7 +41,7 @@ class DataTracer:
         self._key_resolver = _DataTracerKeyResolver(data_tracer=self)
 
     def get_singular_key(self, node: nodes.NodeNG) -> DataTraceKey:
-        trace_key = self.get_key(node)
+        trace_key = self.get_key(node, include_sub_keys=False)
         if isinstance(trace_key, list):
             if len(trace_key) != 1:
                 raise ValueError(f"Expected exactly one trace key, received {len(trace_key)}.")
@@ -49,9 +49,14 @@ class DataTracer:
         else:
             return trace_key
 
-    def get_key(self, node: nodes.NodeNG) -> DataTraceKey | list[DataTraceKey]:
+    def get_key(self, node: nodes.NodeNG, *, include_sub_keys: bool = False) -> DataTraceKey | list[DataTraceKey]:
         trace_keys = self._get_key(node)
         trace_keys = self._parse_key_to_public_interface(trace_keys)
+        if include_sub_keys:
+            if not isinstance(trace_keys, list):
+                trace_keys = [trace_keys]
+            sub_keys = self._get_sub_keys(trace_keys)
+            trace_keys.extend(sub_keys)
         return trace_keys
 
     def add_trace(self, node: nodes.NodeNG) -> DataTraceKey | list[DataTraceKey]:
@@ -86,6 +91,13 @@ class DataTracer:
     def _get_key(self, node: nodes.NodeNG) -> _DataTraceKey | list[_DataTraceKey]:
         trace_keys = self._key_resolver.build_key_from(node)
         return trace_keys
+
+    def _get_sub_keys(self, trace_keys: list[DataTraceKey]) -> list[DataTraceKey]:
+        sub_keys = [
+            sub_key for sub_key in self._data.keys() for key in trace_keys
+            if len(key) <= len(sub_key) and sub_key[:len(key)] == key and sub_key != key
+        ]
+        return sub_keys
 
     def _parse_key_to_public_interface(
         self, trace_keys: _DataTraceKey | list[_DataTraceKey]
@@ -274,6 +286,8 @@ class _DataTracerKeyResolver(AstroidCommandHelper[_DataTraceKey | list[_DataTrac
 
     def build_key_from(self, node: nodes.NodeNG) -> _DataTraceKey | list[_DataTraceKey]:
         trace_key = self.invoke_command(node)
+        if isinstance(trace_key, list) and len(trace_key) == 1:
+            trace_key = trace_key[0]
         return trace_key
 
     def _build_key_from_name(self, node: AstroidName) -> _DataTraceKey:
