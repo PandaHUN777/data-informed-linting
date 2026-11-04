@@ -64,34 +64,41 @@ class DatasetApiConflictChecker(BaseChecker):
 
         state.guarantee_registry = GuaranteeRegistry()
         state.guarantee_registry.discover_many_packages(state.config.guarantee_definition_packages)
-        state.guarantee_registry.prune(
-            include_prefixes=state.config.guarantee_include_prefixes,
-            include_tags=state.config.guarantee_include_tags,
-            exclude_tags=state.config.guarantee_exclude_tags,
-        )
         state.guarantee_calculator = GuaranteeCalculator(state)
 
         state.property_resolver = PropertyResolver(state)
 
         state.rule_registry = RuleRegistry()
         state.rule_registry.discover_many_packages(state.config.rule_definition_packages)
-        state.rule_registry.prune(
-            include_prefixes=state.config.rule_include_prefixes,
-            include_tags=state.config.rule_include_tags,
-            exclude_tags=state.config.rule_exclude_tags,
-        )
-        self._register_rules()
         self._rule_evaluator = RuleEvaluator(state)
-
-        # We set the aliases based on the rules and guarantees we load.
-        alias_endpoint_sources = list()
-        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.rule_registry.all())
-        alias_endpoint_sources.extend(entry.api_endpoint for entry in state.guarantee_registry.all())
-        state.call_name_resolver.set_aliases(alias_endpoint_sources)
+        self.refresh_registries()
 
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
         # # This means we have to set those properly upfront and cannot update them afterwards.
         super().__init__(linter)
+
+    @property
+    def state(self) -> CheckerState:
+        return self._state
+
+    def refresh_registries(self) -> None:
+        """Apply configured filters and rebuild checker metadata after injection."""
+        self._state.guarantee_registry.prune(
+            include_prefixes=self._state.config.guarantee_include_prefixes,
+            include_tags=self._state.config.guarantee_include_tags,
+            exclude_tags=self._state.config.guarantee_exclude_tags,
+        )
+        self._state.rule_registry.prune(
+            include_prefixes=self._state.config.rule_include_prefixes,
+            include_tags=self._state.config.rule_include_tags,
+            exclude_tags=self._state.config.rule_exclude_tags,
+        )
+        self._register_rules()
+        alias_endpoint_sources = [
+            entry.api_endpoint
+            for entry in (*self._state.rule_registry.all(), *self._state.guarantee_registry.all())
+        ]
+        self._state.call_name_resolver.set_aliases(alias_endpoint_sources)
 
     def check_consistency(self) -> None:
         """

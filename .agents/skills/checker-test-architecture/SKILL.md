@@ -63,17 +63,47 @@ When adding a checker test:
    its `CHECKER_CLASS`; supply `CHECKER_ARGS` and/or `CHECKER_KWARGS` when the
    checker needs constructor arguments; and set `TARGET_RULES` to the rule
    prefixes under test so only those rules are enabled.
-3. Set `RUN_SAFE = False` for tests of individual rules. This makes a rule
+3. Define test-only rules and guarantees in the same test module as the test
+   class. Store them in the class-level list attributes `TEST_RULES` and
+   `TEST_GUARANTEES`:
+
+   ```python
+   from dille.rules.decorators import rule
+   from dille.rules.evaluator import RuleEvaluationContext
+
+   @rule(
+       rule_id="TEST-HP-0001",
+       api_endpoint="sklearn.neighbors.KNeighborsClassifier",
+       tags=["hyperparameter", "test"],
+   )
+   def hyperparameter_must_be_even(context: RuleEvaluationContext) -> bool:
+       return not hyperparameter_is_odd(context, "n_neighbors")
+
+   class TestOddAndPairedHyperparameters(DilleCheckerTestCase):
+       TEST_RULES = [hyperparameter_must_be_even]
+       TEST_GUARANTEES = []
+   ```
+
+   Use the analogous `@guarantee` decorator and
+   `GuaranteeCalculationContext` for test-only guarantees. Each list may
+   contain decorated functions or `Rule`/`Guarantee` definition instances.
+   `DilleCheckerTestCase` injects the supplied definitions into the
+   corresponding registries during checker setup. It calls
+   `refresh_registries()` only when either list is non-empty, so registry
+   filtering, checker message registration, and API alias setup are repeated
+   after injection. Do not add test definitions to `tests.resources.rules` or
+   another discovery package.
+4. Set `RUN_SAFE = False` for tests of individual rules. This makes a rule
    crash fail the test instead of being swallowed by the safe-mode wrapper.
    For other checker tests, choose the setting based on whether detecting a
    crash is part of the test; bulk tests that check consistency across many
    rules use safe mode.
-4. Use `walk_script(source)` to parse the source and walk the resulting Astroid
+5. Use `walk_script(source)` to parse the source and walk the resulting Astroid
    tree through the checker. It parses once with Astroid transforms disabled
    and once with them enabled, walks the latter, and returns the former for
    finding expected diagnostic locations. It does **not** run Dille's old
    source-preprocessing pipeline described below.
-5. Write individual-rule test snippets in the normalized shape that the old
+6. Write individual-rule test snippets in the normalized shape that the old
    production preprocessing pipeline presents to the checker, rather than
    relying on that pipeline to rewrite the snippet. Production analysis calls
    [`preprocess_pycode`](../../../dille/ast_transformation/old/transform.py)
@@ -117,7 +147,7 @@ When adding a checker test:
    operations and data flow, not the exact generated counter values. If the
    transformation itself is the behavior under test, use the dedicated AST
    transformation tests instead.
-6. Assert diagnostics with `RegexMessageTest` from
+7. Assert diagnostics with `RegexMessageTest` from
    [`tests/util/regex_message_test.py`](../../../tests/util/regex_message_test.py).
    Use its node-based constructor to associate the expectation with a source
    location. Message IDs are matched as regular expressions using a full match;
@@ -143,11 +173,11 @@ When adding a checker test:
 
    Because message IDs use a full regular-expression match, checking only
    `"SVC-0201"` would not match a suffixed variant.
-7. Cover both the expected diagnostic and nearby non-diagnostic cases when
+8. Cover both the expected diagnostic and nearby non-diagnostic cases when
    relevant. Prefer existing script templates and registered dataset
    generators when a test needs data-backed source. Keep each test focused on
    the rule behavior.
-8. When a test uses an inline source script, build it with
+9. When a test uses an inline source script, build it with
    `textwrap.dedent()` so the Python source remains readable at the indentation
    level of the test method. Keep the source itself aligned consistently: the
    common indentation removed by `dedent()` must be shared by all lines.

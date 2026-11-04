@@ -3,8 +3,18 @@ import re
 from typing import get_type_hints
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.decorators import guarantee
 from dille.guarantees.guarantee import Guarantee
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
+
+
+@guarantee(
+    guarantee_id="TEST-G-0001",
+    api_endpoint="test.transform",
+    applies_to=("test_property",),
+)
+def inline_guarantee(context: GuaranteeCalculationContext):
+    return context.property_name
 
 
 def test_discover_guarantees_from_definition_package():
@@ -37,3 +47,19 @@ def test_each_endpoint_maps_to_its_registered_guarantees():
 
     for guarantee in registry.all():
         assert guarantee in registry.for_endpoint(guarantee.api_endpoint)
+
+
+def test_inject_accepts_decorated_guarantee_functions():
+    registry = GuaranteeRegistry()
+
+    registry.inject((inline_guarantee,))
+
+    assert registry.all() == [
+        Guarantee(
+            id="TEST-G-0001",
+            name="inline_guarantee",
+            api_endpoint="test.transform",
+            applies_to=("test_property",),
+            calculator=inline_guarantee,
+        )
+    ]
