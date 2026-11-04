@@ -192,7 +192,7 @@ def _is_dummied_target_column(context: GuaranteeCalculationContext) -> bool:
     return is_dummied
 
 
-def get_dummies_mean(context: GuaranteeCalculationContext) -> Number:
+def get_dummies_mean(context: GuaranteeCalculationContext) -> float:
     is_dummied = _is_dummied_target_column(context)
     if not is_dummied:
         kwargs = context.state.node_kwarg_resolver.get(context.node)

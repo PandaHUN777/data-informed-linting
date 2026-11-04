@@ -31,4 +31,4 @@ jobs:
     - name: Build package
       run: |
         uv build
-        uv pip install ./dist/dille-0.13.0.tar.gz
+        uv pip install ./dist/dille-0.13.1.tar.gz

@@ -6,18 +6,27 @@ be transformed to its public counterpart `pandas.DataFrame`.
 """
 
 import importlib
+import json
 import logging
 from collections.abc import Mapping, Sequence
 from functools import cache
+from pathlib import Path
 from types import ModuleType
 from typing import Tuple
 
 logger = logging.getLogger(__name__)
 
+_DEFAULT_ALIAS_SOURCE_FILE = Path(__file__).parent.joinpath("known_aliases.json")
+
 
 class Aliases:
-    def __init__(self, package_names: Sequence[str], inclusion_list: Sequence[str]) -> None:
-        self.internal_to_public_alias_mapping = _load_alias_mapping(package_names, inclusion_list)
+    def __init__(
+        self,
+        package_names: Sequence[str],
+        inclusion_list: Sequence[str],
+        aliases_source_file: Path = _DEFAULT_ALIAS_SOURCE_FILE,
+    ) -> None:
+        self.internal_to_public_alias_mapping = _load_alias_mapping(package_names, inclusion_list, aliases_source_file)
         self.public_aliases = {key: set(value.values()) for key, value in self.internal_to_public_alias_mapping.items()}
 
     def get_internal_to_public_alias_mapping(self) -> Tuple[Mapping[str, Mapping[str, str]], Mapping[str, set[str]]]:
@@ -122,11 +131,37 @@ def _extract_public_aliases(module_name: str):
     return public_aliases
 
 
-def _load_alias_mapping(package_names: Sequence[str], inclusion_list: Sequence[str]) -> dict[str, dict[str, str]]:
+def _load_alias_mapping(
+    package_names: Sequence[str], inclusion_list: Sequence[str], aliases_source_file: Path
+) -> dict[str, dict[str, str]]:
     """
     Loads the modules supported by Dille, extracts their aliases,
     and writes all of that to a JSON file.
     """
+
+    # Note, this caching is essential. Otherwise, we spend 50% of our runtime
+    # resolving arbitrary imports that might not even be relevant.
+    if aliases_source_file is not None and aliases_source_file.exists():
+        logger.info("Loading aliases from file.")
+        with open(aliases_source_file, "r", encoding="utf-8") as input_file:
+            json_string = input_file.read()
+        aliases = json.loads(json_string)
+        return aliases
+
+    # TODO: There are currently no procedures to update the known aliases automatically.
+    # We should probably do this as part of an update hook.
+    # Creates a file if none exists.
+    logger.info("Creating new aliases file.")
+    aliases = _load_alias_mapping_by_importing(package_names, inclusion_list)
+    if len(aliases) > 0:
+        json_data = json.dumps(aliases)
+        with open(aliases_source_file, "w+", encoding="utf-8") as output_file:
+            output_file.write(json_data)
+
+    return aliases
+
+
+def _load_alias_mapping_by_importing(package_names: Sequence[str], inclusion_list: Sequence[str]) -> dict[str, dict[str, str]]:
     if len(package_names) == 0 and len(inclusion_list) == 0:
         return dict()
     more_full_names = set()

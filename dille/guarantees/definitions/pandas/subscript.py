@@ -5,12 +5,12 @@ from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.subscript import column_count_after_subscript, columns_after_subscript, shape_after_subscript
 from dille.guarantees.decorators import guarantee
 
-SUBSCRIPT_ENDPOINT = "dille.guarantees.subscript"
+_SUBSCRIPT_ENDPOINT = "dille.guarantees.subscript"
 
 
 @guarantee(
     guarantee_id="SUB-0001",
-    api_endpoint=SUBSCRIPT_ENDPOINT,
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("columns",),
 )
 def subscript_columns(context: GuaranteeCalculationContext) -> list[str]:
@@ -19,7 +19,7 @@ def subscript_columns(context: GuaranteeCalculationContext) -> list[str]:
 
 @guarantee(
     guarantee_id="SUB-0002",
-    api_endpoint=SUBSCRIPT_ENDPOINT,
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("shape",),
 )
 def subscript_shape(context: GuaranteeCalculationContext) -> tuple[int, int]:
@@ -28,7 +28,7 @@ def subscript_shape(context: GuaranteeCalculationContext) -> tuple[int, int]:
 
 @guarantee(
     guarantee_id="SUB-0003",
-    api_endpoint=SUBSCRIPT_ENDPOINT,
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("column_count",),
 )
 def subscript_column_count(context: GuaranteeCalculationContext) -> int:
@@ -37,7 +37,7 @@ def subscript_column_count(context: GuaranteeCalculationContext) -> int:
 
 @guarantee(
     guarantee_id="SUB-0004",
-    api_endpoint=SUBSCRIPT_ENDPOINT,
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("*",),
     applies_not_to=("columns", "shape", "column_count"),
 )

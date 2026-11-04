@@ -6,7 +6,7 @@ from dille.rules.rule import Rule
 def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None):
     """Stateless decorator used across any number of rule files."""
 
-    def decorator(func: Callable[..., bool]):
+    def __rule_wrapper(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rule = Rule(
             id=rule_id,
@@ -22,13 +22,13 @@ def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = Non
         _tattoo_evaluator_with_rules(func, new_rule)
         return func
 
-    return decorator
+    return __rule_wrapper
 
 
 def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None):
     """Stateless decorator used across any number of rule files."""
 
-    def decorator(func: Callable[..., bool]):
+    def __multi_rule_wrapper(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rules = list()
         for idx, endpoint in enumerate(endpoints, start=1):
@@ -45,7 +45,7 @@ def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Option
         _tattoo_evaluator_with_rules(func, new_rules)
         return func
 
-    return decorator
+    return __multi_rule_wrapper
 
 
 _RULE_ATTR = "__dille_rule_meta"

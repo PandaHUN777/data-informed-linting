@@ -150,9 +150,10 @@ class TestMultipleComparisons(DilleCheckerTestCase):
             import sklearn.ensemble
             import sklearn.metrics
             import sklearn.preprocessing
+            import sklearn.impute
 
             scaler = sklearn.preprocessing.StandardScaler()
-            imputer = sklearn.preprocessing.SimpleImputer()
+            imputer = sklearn.impute.SimpleImputer()
             model_a = sklearn.ensemble.RandomForestClassifier()
             model_a.fit(scaler.fit_transform(X_train), y_train)
             predictions_a = model_a.predict(scaler.transform(X_test))
@@ -174,9 +175,10 @@ class TestMultipleComparisons(DilleCheckerTestCase):
             import sklearn.ensemble
             import sklearn.metrics
             import sklearn.preprocessing
+            import sklearn.impute
 
             scaler = sklearn.preprocessing.StandardScaler()
-            imputer = sklearn.preprocessing.SimpleImputer()
+            imputer = sklearn.impute.SimpleImputer()
             model_a = sklearn.ensemble.RandomForestClassifier()
             model_a.fit(scaler.fit_transform(imputer.fit_transform(X_train)), y_train)
             predictions_a = model_a.predict(scaler.transform(imputer.transform(X_test)))

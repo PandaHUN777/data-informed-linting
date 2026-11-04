@@ -3,7 +3,7 @@ import logging
 import tempfile
 import traceback
 from functools import wraps
-from typing import Callable, TextIO
+from typing import Any, Callable, Concatenate, TextIO, overload
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,21 @@ def get_shared_log_file() -> TextIO:
     return handle  # type: ignore
 
 
-def safe[**TParams, TReturn](func: Callable[TParams, TReturn]):
+@overload
+def safe[TObject, **TParams, TReturn](
+    func: Callable[Concatenate[TObject, TParams], TReturn],
+) -> Callable[Concatenate[TObject, TParams], TReturn | None]:
+    """Overload method for `safe` used to decorate class methods."""
+    ...
+
+
+@overload
+def safe[**TParams, TReturn](func: Callable[TParams, TReturn]) -> Callable[TParams, TReturn | None]:
+    """Overload method for `safe` used to decorate standalone methods."""
+    ...
+
+
+def safe(func: Callable[..., Any]) -> Callable[..., Any | None]:
     """
     A decorator that wraps a method in a try-except block. Logs the exception.
     NOTE: Using this is an antipattern, so you really shouldn't; however, it
@@ -55,13 +69,13 @@ def safe[**TParams, TReturn](func: Callable[TParams, TReturn]):
     set_run_safe(func_tag, True)
 
     @wraps(func)
-    def __safe_call(*args: TParams.args, **kwargs: TParams.kwargs) -> TReturn | None:
+    def __safe_call_wrapper(*args, **kwargs) -> Any | None:
         try:
             return func(*args, **kwargs)
         except Exception as ex:
             return _handle_exception(func, func_tag, ex)
 
-    return __safe_call
+    return __safe_call_wrapper
 
 
 def _handle_exception(func: Callable, func_tag: str, ex: Exception) -> None:

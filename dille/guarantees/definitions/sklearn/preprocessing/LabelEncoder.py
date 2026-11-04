@@ -4,12 +4,12 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.decorators import guarantee
 
-ENDPOINT = "sklearn.preprocessing.LabelEncoder.fit_transform"
+_ENDPOINT = "sklearn.preprocessing.LabelEncoder.fit_transform"
 
 
 @guarantee(
     guarantee_id="LE-0001",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("hasna",),
 )
 def label_encoder_hasna(context: GuaranteeCalculationContext) -> bool:
@@ -18,7 +18,7 @@ def label_encoder_hasna(context: GuaranteeCalculationContext) -> bool:
 
 @guarantee(
     guarantee_id="LE-0002",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("*",),
     applies_not_to=("hasna",),
 )

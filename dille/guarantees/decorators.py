@@ -33,7 +33,7 @@ def guarantee(
 ):
     """Register a property guarantee and its optional applicability predicate."""
 
-    def decorator(func: F) -> F:
+    def __guarantee_wrapper(func: F) -> F:
         definition = Guarantee(
             id=guarantee_id,
             name=func.__name__,
@@ -47,7 +47,7 @@ def guarantee(
         _tattoo_calculator_with_guarantees(func, definition)
         return func
 
-    return decorator
+    return __guarantee_wrapper
 
 
 def multi_guarantee(
@@ -61,7 +61,7 @@ def multi_guarantee(
 ):
     """Register a guarantee against multiple equivalent API endpoint names."""
 
-    def decorator(func: F) -> F:
+    def __multi_guarantee_wrapper(func: F) -> F:
         new_guarantees = []
         for index, api_endpoint in enumerate(api_endpoints, start=1):
             new_guarantee = Guarantee(
@@ -78,4 +78,4 @@ def multi_guarantee(
         _tattoo_calculator_with_guarantees(func, new_guarantees)
         return func
 
-    return decorator
+    return __multi_guarantee_wrapper

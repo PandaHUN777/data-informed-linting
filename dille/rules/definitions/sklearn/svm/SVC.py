@@ -18,22 +18,22 @@ from dille.rules.evaluators.hyperparameters.hyperparameters import (
     no_constructor_hyperparameter_incompatibility,
 )
 
-CONSTRUCTOR = "sklearn.svm.SVC"
-FIT = f"{CONSTRUCTOR}.fit"
-PREDICTION_METHODS = ["predict", "predict_log_proba", "predict_proba", "score"]
+_CONSTRUCTOR = "sklearn.svm.SVC"
+_FIT = f"{_CONSTRUCTOR}.fit"
+_PREDICTION_METHODS = ["predict", "predict_log_proba", "predict_proba", "score"]
 
 
 def _constructor_kwargs(context: RuleEvaluationContext):
     return context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
 
 
-@rule(rule_id="SVC-0001", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="SVC-0001", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def valid_gamma(context: RuleEvaluationContext) -> bool:
     """gamma must be 'scale' or 'auto'."""
     return no_constructor_hyperparameter_incompatibility(context, {"gamma": ["scale", "auto"]})
 
 
-@rule(rule_id="SVC-0002", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="SVC-0002", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def valid_kernel(context: RuleEvaluationContext) -> bool:
     """kernel must be a supported SVC kernel."""
     return no_constructor_hyperparameter_incompatibility(
@@ -41,19 +41,19 @@ def valid_kernel(context: RuleEvaluationContext) -> bool:
     )
 
 
-@rule(rule_id="SVC-0003", api_endpoint=CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="SVC-0003", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])
 def valid_decision_function_shape(context: RuleEvaluationContext) -> bool:
     """decision_function_shape must be 'ovo' or 'ovr'."""
     return no_constructor_hyperparameter_incompatibility(context, {"decision_function_shape": ["ovo", "ovr"]})
 
 
-@rule(rule_id="SVC-0101", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="SVC-0101", api_endpoint=_FIT, tags=["deprecated", "data"])
 def balanced_target(context: RuleEvaluationContext) -> bool:
     """Target classes should be balanced or accounted for with sample weights."""
     return no_class_imbalance(context, data_parameter="y", max_p_value=0.05, max_imbalance=1.65)
 
 
-@rule(rule_id="SVC-0102", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="SVC-0102", api_endpoint=_FIT, tags=["deprecated", "data"])
 def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) -> bool:
     """A precomputed kernel requires a square sample-by-sample matrix."""
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -69,25 +69,25 @@ def precomputed_kernel_requires_square_matrix(context: RuleEvaluationContext) ->
     return len(shape) == 2 and shape[0] == shape[1]
 
 
-@rule(rule_id="SVC-0103", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="SVC-0103", api_endpoint=_FIT, tags=["deprecated", "data"])
 def features_have_comparable_scales(context: RuleEvaluationContext) -> bool:
     """SVC performance is sensitive to feature scale differences."""
     return no_unequal_scales(data_parameter="X", context=context, threshold=10)
 
 
-@rule(rule_id="SVC-0104", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="SVC-0104", api_endpoint=_FIT, tags=["deprecated", "data"])
 def features_have_comparable_ranges(context: RuleEvaluationContext) -> bool:
     """Feature ranges should be comparable for distance-based kernels."""
     return no_unequal_ranges(data_parameter="X", context=context)
 
 
-@rule(rule_id="SVC-0105", api_endpoint=FIT, tags=["deprecated", "data"])
+@rule(rule_id="SVC-0105", api_endpoint=_FIT, tags=["deprecated", "data"])
 def limit_feature_cardinality(context: RuleEvaluationContext) -> bool:
     """High-cardinality input features can increase kernel computation cost."""
     return no_high_cardinality(data_parameter="X", context=context, max_cardinality=30)
 
 
-@rule(rule_id="SVC-0106", api_endpoint=FIT, tags=["deprecated", "hyperparameter"])
+@rule(rule_id="SVC-0106", api_endpoint=_FIT, tags=["deprecated", "hyperparameter"])
 def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
     """The SVC cache should cover the approximate kernel matrix size."""
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -108,8 +108,8 @@ def cache_fits_kernel_memory_estimate(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="SVC-0201",
-    api=CONSTRUCTOR,
-    endpoints=PREDICTION_METHODS,
+    api=_CONSTRUCTOR,
+    endpoints=_PREDICTION_METHODS,
     tags=["deprecated", "data", "hyperparameter"],
 )
 def ovr_tie_breaking_requires_binary_classes(context: RuleEvaluationContext) -> bool:
@@ -121,6 +121,6 @@ def ovr_tie_breaking_requires_binary_classes(context: RuleEvaluationContext) -> 
     if not constructor_kwargs.get_const("break_ties") or constructor_kwargs.get_const("decision_function_shape") != "ovr":
         return True
 
-    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, FIT)
+    fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, _FIT)
     fit_context = replace(context, call_node=fit_call)
     return no_multiclass_support(fit_context, "y")

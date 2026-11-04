@@ -4,5 +4,5 @@ from dille.guarantees.calculators.shadow_properties.annotations import shadow_pr
 
 
 @shadow_property()
-def is_parseable_to_numeric(data: Series):
-    return ~to_numeric(data, errors="coerce").isna().all()
+def is_parseable_to_numeric(series: Series):
+    return ~to_numeric(series, errors="coerce").isna().all()

@@ -1,5 +1,3 @@
-import pytest
-
 from dille.exceptions import DilleException
 from dille.exceptions.safe import create_shared_log_file, get_shared_log_file, safe, set_global_run_safe
 
@@ -22,7 +20,25 @@ def test_unsafe():
         pass
 
 
-@pytest.mark.order(1)
+def test_unsafe_with_args():
+    set_global_run_safe(False)
+    try:
+        __generally_angry_method_with_args("test")
+        assert False, "This should throw an exception"
+    except DilleException:
+        pass
+
+
+def test_unsafe_with_class():
+    set_global_run_safe(False)
+    try:
+        obj = _GenerallyAngryClass()
+        obj.generally_angry_method_with_args("test")
+        assert False, "This should throw an exception"
+    except DilleException:
+        pass
+
+
 def test_write_to_automatically_created_file():
     @safe
     def __my_angry_method():
@@ -38,7 +54,6 @@ def test_write_to_automatically_created_file():
     return log_file.name
 
 
-@pytest.mark.order(2)
 def test_write_to_self_created_file():
     @safe
     def __my_angry_method():
@@ -62,3 +77,14 @@ def test_write_to_self_created_file():
 @safe
 def __generally_angry_method():
     raise DilleException("Test exception")
+
+
+@safe
+def __generally_angry_method_with_args(some_parameter: str):
+    raise DilleException("Test exception", some_parameter)
+
+
+class _GenerallyAngryClass:
+    @safe
+    def generally_angry_method_with_args(self, some_parameter: str):
+        raise DilleException("Test exception", some_parameter)

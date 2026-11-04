@@ -10,12 +10,12 @@ from dille.rules.evaluators.data_.data import (
     require_shape,
 )
 
-API = "sklearn.preprocessing.LabelEncoder"
+_API = "sklearn.preprocessing.LabelEncoder"
 
 
 @multi_rule(
     rule_id="LE-0101",
-    api=API,
+    api=_API,
     endpoints=["fit", "fit_transform"],
     tags=["deprecated", "data"],
 )
@@ -26,7 +26,7 @@ def target_is_one_dimensional(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="LE-0102",
-    api=API,
+    api=_API,
     endpoints=["fit", "fit_transform"],
     tags=["deprecated", "data"],
 )
@@ -37,7 +37,7 @@ def target_has_no_missing_values(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="LE-0103",
-    api=API,
+    api=_API,
     endpoints=["fit", "fit_transform"],
     tags=["deprecated", "data"],
 )
@@ -48,7 +48,7 @@ def target_is_categorical(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="LE-0104",
-    api=API,
+    api=_API,
     endpoints=["fit", "fit_transform"],
     tags=["deprecated", "data"],
 )
@@ -59,7 +59,7 @@ def target_has_multiple_values(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="LE-0105",
-    api=API,
+    api=_API,
     endpoints=["fit", "fit_transform"],
     tags=["deprecated", "data"],
 )

@@ -27,7 +27,7 @@ def _raise_as_dille_exception(func):
     """
 
     @functools.wraps(func)
-    def wrapper(*args, **kwargs):
+    def _raise_as_dille_exception_wrapper(*args, **kwargs):
         try:
             func_result = func(*args, **kwargs)
             return func_result
@@ -35,7 +35,7 @@ def _raise_as_dille_exception(func):
             func_name = func.__name__
             raise DilleException(f"Call to `{func_name}` raised an exception.") from ex
 
-    return wrapper
+    return _raise_as_dille_exception_wrapper
 
 
 @_raise_as_dille_exception

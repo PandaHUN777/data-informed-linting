@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Tuple
 
 if TYPE_CHECKING:
@@ -6,10 +7,10 @@ if TYPE_CHECKING:
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import PROP_CALCULATOR_NAME, PropertyCalculator
+from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, get_property_calculator_name
 
 
-class BasePandasReadCSVPropertyCalculator:
+class BasePandasReadCSVPropertyCalculator(ABC):
     """
     Base class for calculating properties on the root dataset
     loaded using `pandas.read_csv`. Caches the calculated properties
@@ -59,12 +60,12 @@ class BasePandasReadCSVPropertyCalculator:
             context.property_name,
             context.output_idx,
             context.target_column,
-            getattr(calculator, PROP_CALCULATOR_NAME, None),
+            get_property_calculator_name(calculator),
         )
         return key
 
-    def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> "DataFrame":
-        raise NotImplementedError("`BasePandasLoader` need to implement `pandas_read_csv`")
+    @abstractmethod
+    def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> "DataFrame": ...
 
     def _calculate(self, calculator: PropertyCalculator, context: GuaranteeCalculationContext) -> Any:
         if self._data_frame is None:

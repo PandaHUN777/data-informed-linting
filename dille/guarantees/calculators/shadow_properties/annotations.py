@@ -1,65 +1,86 @@
+import inspect
 from collections.abc import Callable
-from enum import Enum
-from typing import Any, TypeAlias, TypeVar
+from typing import Any, Final, Literal, TypeAlias, TypeVar
 
-import pandas
+from pandas import DataFrame
 
 from dille.exceptions.dille_exception import DilleException
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation
 
-IS_PROP_CALCULATOR_FLAG = "__dille_is_property_calculator"
-PROP_CALCULATOR_NAME = "__dille_property_calculator_name"
-
 T = TypeVar("T")
-
-PropertyCalculator: TypeAlias = Callable[[GuaranteeCalculationContext, pandas.DataFrame], Any]
-_Data: TypeAlias = pandas.Series | pandas.DataFrame
-_InnerPropertyCalculator: TypeAlias = Callable[[_Data], T]
+PropertyCalculator: TypeAlias = Callable[[GuaranteeCalculationContext, DataFrame], T]
 
 
-class CalculatorType(Enum):
-    Series = 1
-    DataFrame = 2
-    SeriesOrDataFrame = 3
+_IS_PROP_CALCULATOR_FLAG = "__dille_is_property_calculator"
+_PROP_CALCULATOR_NAME = "__dille_property_calculator_name"
+
+_CONTEXT_PARAMETER = "context"
+_DATASET_PARAMETER = "dataset"
+_SERIES_PARAMETER = "series"
+
+_LEGAL_METHOD_PARAMETERS: Final[frozenset[str]] = frozenset({_CONTEXT_PARAMETER, _DATASET_PARAMETER, _SERIES_PARAMETER})
 
 
-def shadow_property(
-    rule_type: CalculatorType = CalculatorType.Series,
-    is_numerical: bool = False,
-    with_context: bool = False,
-    with_dataset: bool = False,
-) -> PropertyCalculator:
-    if is_numerical and rule_type != CalculatorType.Series:
-        raise DilleException(f"You cannot set {is_numerical=} when {rule_type=}")
+def shadow_property(input_type: Literal["series", "dataset", "either"] = "series", *, is_numerical: bool = False):
+    def __shadow_property_decorator(
+        property_calculator: Callable[..., T],
+    ) -> Callable[[GuaranteeCalculationContext, DataFrame], T]:
+        # Method parameter validation.
+        sig = inspect.signature(property_calculator)
+        parameter_keys = set(sig.parameters.keys())
+        for param_name in parameter_keys:
+            if param_name not in _LEGAL_METHOD_PARAMETERS:
+                raise ValueError(
+                    f'Parameters of {property_calculator} must be a subset of {_LEGAL_METHOD_PARAMETERS}, not  "{param_name}".'
+                )
 
-    def decorator(property_calculator: _InnerPropertyCalculator):
-        def wrapper(context: GuaranteeCalculationContext, data: _Data) -> Any:
-            if rule_type == CalculatorType.DataFrame:
-                if context.target_column is not None:
-                    raise DilleException(f"When {rule_type=}, target column cannot be set")
-            elif rule_type == CalculatorType.Series:
-                if context.target_column is None:
-                    raise DilleException(f"When {rule_type=}, target column must be set")
-            # Preprocessing
-            dataset = data
-            if rule_type == CalculatorType.Series and isinstance(data, pandas.DataFrame):
-                data = data[context.target_column]
-            if rule_type == CalculatorType.Series and is_numerical:
-                data = preprocess_for_numerical_operation(data)
-            # Calculation
+        def __shadow_property_wrapper(context: GuaranteeCalculationContext, dataset: DataFrame) -> T:
+            # Property calculator input validation.
+            if input_type == "dataset" and context.target_column is not None:
+                raise DilleException(f"When {input_type=}, target column cannot be set")
+            elif input_type == "series" and context.target_column is None:
+                raise DilleException(f"When {input_type=}, target column must be set")
+
+            # Construct property method kwargs.
             kwargs = dict()
-            if with_context:
-                kwargs["context"] = context
-            if with_dataset:
-                kwargs["dataset"] = dataset
-            prop = property_calculator(data, **kwargs)
+            if _CONTEXT_PARAMETER in parameter_keys:
+                kwargs[_CONTEXT_PARAMETER] = context
+            if _DATASET_PARAMETER in parameter_keys:
+                kwargs[_DATASET_PARAMETER] = dataset
+            if _SERIES_PARAMETER in parameter_keys and context.target_column is not None:
+                series = dataset[context.target_column]
+                if is_numerical:
+                    # Optional preprocesssing for numerical operations.
+                    series = preprocess_for_numerical_operation(series)
+                kwargs[_SERIES_PARAMETER] = series
+
+            # Calculate property
+            prop = property_calculator(**kwargs)
             return prop
 
-        calculator = wrapper
-        setattr(calculator, IS_PROP_CALCULATOR_FLAG, True)
-        name = f"{property_calculator.__module__}.{property_calculator.__qualname__}"
-        setattr(calculator, PROP_CALCULATOR_NAME, name)
-        return calculator
+        # Construct wrapper.
+        wrapper = __shadow_property_wrapper
+        _tattoo_wrapper(wrapper, property_calculator)
+        return wrapper
 
-    return decorator
+    # Decorator input validation.
+    if is_numerical and not (input_type == "series" or input_type == "either"):
+        raise ValueError(f"You cannot set {is_numerical=} when {input_type=}")
+    return __shadow_property_decorator
+
+
+def _tattoo_wrapper(wrapper: Callable, property_calculator: Callable):
+    setattr(wrapper, _IS_PROP_CALCULATOR_FLAG, True)
+    name = f"{property_calculator.__module__}.{property_calculator.__qualname__}"
+    setattr(wrapper, _PROP_CALCULATOR_NAME, name)
+
+
+def is_property_calculator(calc_func: Callable) -> bool:
+    is_property_calculator = getattr(calc_func, _IS_PROP_CALCULATOR_FLAG, False)
+    return is_property_calculator
+
+
+def get_property_calculator_name(calc_func: Callable) -> Any | None:
+    name = getattr(calc_func, _PROP_CALCULATOR_NAME, None)
+    return name

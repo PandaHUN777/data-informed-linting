@@ -29,13 +29,40 @@ class DilleCheckerTestCase(CheckerTestCase):
     }
     TARGET_RULES: list[str] = list()
 
+    # TODO: Most subclasses overwrite this setting, so it should
+    # probably be False by default.
     RUN_SAFE = True
     # TODO: Make test rules the default for all evaluator tests.
     # TODO: Implement a manner to inject specific rules into the
     # checker rather than loading them from a directory.
     ADD_TEST_RULES = False
 
-    def setup_method(self):
+    def setup_method(self) -> None:
+        self._initialize_checker()
+
+    def walk_script(self, source: str, refresh_checker: bool = True):
+        """
+        Parses the provided source file, transforms its AST and traverses that one
+        for analysis, returns a copy of the untransformed AST for comparison in tes
+        cases.
+        """
+        ast = astroid.parse(source, apply_transforms=False)
+        transformed_ast = astroid.parse(source, apply_transforms=True)
+        self.walk(transformed_ast, refresh_checker)
+        return ast
+
+    def walk(self, node: nodes.NodeNG, refresh_checker: bool = True):
+        if refresh_checker:
+            self._initialize_checker()
+        res = super().walk(node)
+        # Storing this for debugging, so you can see the code
+        # when you set a break point elsewhere.
+        self._source = node.as_string()
+        return res
+
+    def _initialize_checker(self) -> None:
+        if hasattr(self, "checker"):
+            self.checker.close()
         safe.set_global_run_safe(run_safe=self.RUN_SAFE)
         # This is mostly copied from `pylint.testutils.CheckerTestCase.setup_method`
         self.linter = UnittestLinter()
@@ -51,20 +78,3 @@ class DilleCheckerTestCase(CheckerTestCase):
         for key, value in self.CONFIG.items():
             setattr(self.checker.linter.config, key, value)
         self.checker.open()
-
-    def walk(self, node: nodes.NodeNG):
-        super().walk(node)
-        # Storing this for debugging, so you can see the code
-        # when you set a break point elsewhere.
-        self._source = node.as_string()
-
-    def walk_script(self, source: str):
-        """
-        Parses the provided source file, transforms its AST and traverses that one
-        for analysis, returns a copy of the untransformed AST for comparison in tes
-        cases.
-        """
-        ast = astroid.parse(source, apply_transforms=False)
-        transformed_ast = astroid.parse(source, apply_transforms=True)
-        self.walk(transformed_ast)
-        return ast

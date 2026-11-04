@@ -34,6 +34,17 @@ underscores; neither framework requires a noun-first or verb-first structure.
 Keep names specific enough to distinguish the behavior under test, but avoid
 encoding implementation details or the full test setup.
 
+## Parametrized Tests and Test Classes
+
+Use `@pytest.mark.parametrize` only for module-level test functions. Do not use
+it on methods inside a test class because the resulting cases do not render
+properly in the IDE, making it difficult to keep track of individual tests.
+This IDE limitation is not a reason to avoid class-level tests: class-based
+tests are the preferred structure when using
+`DilleCheckerTestCase`. For a class-level test that covers multiple parameter
+sets, define the parameter values inside the test method and iterate over them
+there instead of using the parametrization decorator.
+
 ## Custom Checker Test Cases
 
 The test harness is in

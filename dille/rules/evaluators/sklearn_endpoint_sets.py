@@ -4,6 +4,7 @@ from typing import Final
 
 CROSS_VALIDATION_ENDPOINTS: Final[frozenset[str]] = frozenset(
     {
+        # These are called with the unfitted model as a param.
         "sklearn.model_selection.cross_val_score",
         "sklearn.model_selection.cross_validate",
         "sklearn.model_selection.cross_val_predict",
@@ -15,7 +16,7 @@ CROSS_VALIDATION_ENDPOINTS: Final[frozenset[str]] = frozenset(
 
 CROSS_VALIDATION_SPLITTER_ENDPOINTS: Final[frozenset[str]] = frozenset(
     {
-        "sklearn.model_selection.BaseShuffleSplit",
+        # All of these use the `.split` method.
         "sklearn.model_selection.KFold",
         "sklearn.model_selection.ShuffleSplit",
         "sklearn.model_selection.StratifiedKFold",
@@ -36,6 +37,7 @@ CROSS_VALIDATION_SPLITTER_ENDPOINTS: Final[frozenset[str]] = frozenset(
 
 GRID_SEARCH_ENDPOINTS: Final[frozenset[str]] = frozenset(
     {
+        # These use fit, predict, etc. methods
         "sklearn.model_selection.GridSearchCV",
         "sklearn.model_selection.RandomizedSearchCV",
         "sklearn.model_selection.HalvingGridSearchCV",

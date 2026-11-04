@@ -9,88 +9,89 @@ from dille.guarantees.calculators.shadow_properties.helper import preprocess_for
 
 
 @shadow_property(is_numerical=True)
-def skew(data: Series):
-    return stats.skew(data)
+def skew(series: Series):
+    return stats.skew(series)
 
 
 @shadow_property(is_numerical=True)
-def l2_norm(data: Series):
-    return numpy.linalg.norm(data)
+def l2_norm(series: Series):
+    return numpy.linalg.norm(series)
 
 
 @shadow_property(is_numerical=True)
-def shapiro(data: Series):
-    return stats.shapiro(data)
+def shapiro(series: Series):
+    return stats.shapiro(series)
 
 
 @shadow_property(is_numerical=True)
-def anderson(data: Series):
-    return stats.anderson(data)
+def anderson(series: Series):
+    return stats.anderson(series)
 
 
 @shadow_property(is_numerical=True)
-def normaltest(data: Series):
-    return stats.normaltest(data)
+def normaltest(series: Series):
+    return stats.normaltest(series)
 
 
-@shadow_property(is_numerical=True, with_dataset=True)
-def pearson(data: Series, dataset: DataFrame):
+@shadow_property(is_numerical=True)
+def pearson(series: Series, dataset: DataFrame):
     prop = dict()
     for col in dataset.columns:
         other_data = preprocess_for_numerical_operation(dataset[col])
-        prop[col] = data.corr(other_data, method="pearson")
-    return prop
-
-
-@shadow_property(is_numerical=True, with_dataset=True)
-def spearman(data: Series, dataset: DataFrame):
-    prop = dict()
-    for col in dataset.columns:
-        other_data = preprocess_for_numerical_operation(dataset[col])
-        prop[col] = data.corr(other_data, method="spearman")
-    return prop
-
-
-@shadow_property(is_numerical=True, with_dataset=True)
-def kendall(data: Series, dataset: DataFrame):
-    prop = dict()
-    for col in dataset.columns:
-        other_data = preprocess_for_numerical_operation(dataset[col])
-        prop[col] = data.corr(other_data, method="kendall")
+        prop[col] = series.corr(other_data, method="pearson")
     return prop
 
 
 @shadow_property(is_numerical=True)
-def max_z_score(data: Series):
-    mn = data.mean()
-    _std = data.std()
+def spearman(series: Series, dataset: DataFrame):
+    prop = dict()
+    for col in dataset.columns:
+        other_data = preprocess_for_numerical_operation(dataset[col])
+        prop[col] = series.corr(other_data, method="spearman")
+    return prop
+
+
+@shadow_property(is_numerical=True)
+def kendall(series: Series, dataset: DataFrame):
+    prop = dict()
+    for col in dataset.columns:
+        other_data = preprocess_for_numerical_operation(dataset[col])
+        prop[col] = series.corr(other_data, method="kendall")
+    return prop
+
+
+@shadow_property(is_numerical=True)
+def max_z_score(series: Series):
+    mn = series.mean()
+    _std = series.std()
     if _std == 0:
         max_z = 0
     else:
-        z_scores = (data - mn) / _std
+        z_scores = (series - mn) / _std
         max_z = z_scores.abs().max()
     return max_z
 
 
 @shadow_property(is_numerical=True)
-def kurtosis(data: Series):
-    kurt = stats.kurtosis(data)
+def kurtosis(series: Series):
+    kurt = stats.kurtosis(series)
     return kurt
 
 
 @shadow_property(is_numerical=True)
-def max_mad_score(data: Series):
+def max_mad_score(series: Series):
     """Median Absolute Deviation (MAD)"""
-    median = data.median()
-    median_error = (data - median).abs()
+    median = series.median()
+    median_error = (series - median).abs()
     mad = median_error.median()
     mad_scores = median_error / mad
     max_mad = mad_scores.max()
     return max_mad
 
 
-@shadow_property(is_numerical=True, with_dataset=True)
-def vif(data: Series, dataset: DataFrame):
+@shadow_property(input_type="either", is_numerical=True)
+def vif(series: Series, dataset: DataFrame):
+    # TODO: How is this supposed to work?
     X = dataset.copy()
     X_with_const = add_constant(X)
     vif_data = DataFrame()

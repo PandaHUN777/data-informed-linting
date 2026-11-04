@@ -4,10 +4,12 @@ from typing import List, Mapping
 
 from astroid import nodes
 
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_extracter import PipelineCallNode, PipelineExtracter, PipelineNode
 from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.evaluators.structural.cross_validation import use_cross_validation
 
 logger = logging.getLogger(__name__)
 
@@ -15,9 +17,12 @@ logger = logging.getLogger(__name__)
 def use_random_train_and_test_data(
     context: RuleEvaluationContext, *, test_data_parameter: str, train_data_parameter: str
 ) -> bool:
+    # TODO: Make this more generic
     train_test_split_name = "train_test_split"
     random_state_parameter = "random_state"
-    data_parameter = "arrays"
+
+    if use_cross_validation(context):
+        return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     xtest: AstroidName = kwargs.get(test_data_parameter)
@@ -32,13 +37,13 @@ def use_random_train_and_test_data(
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
     # We're querying its input data; i.e., up until and including the penultimate step.
-    train_pipeline = pe.extract_for(xtrain)
-    test_pipeline = pe.extract_for(xtest)
-    if train_pipeline is None or test_pipeline is None:
+    train_pipeline_node = pe.extract_for(xtrain)
+    test_pipeline_node = pe.extract_for(xtest)
+    if train_pipeline_node is None or test_pipeline_node is None:
         raise DilleException("Train and test pipelines cannot be None")
     pe.set_children()
-    train_pipeline = train_pipeline.as_mapping()
-    test_pipeline = test_pipeline.as_mapping()
+    train_pipeline = train_pipeline_node.as_mapping()
+    test_pipeline = test_pipeline_node.as_mapping()
 
     if len(train_pipeline) == 0 or len(test_pipeline) == 0:
         raise DilleException("There is no pipeline.")
@@ -68,22 +73,18 @@ def use_random_train_and_test_data(
         test_call = test_split[0].ast_node
         if not isinstance(train_call, nodes.Call) or not isinstance(test_call, nodes.Call):
             raise RuntimeError("Train or test node was not a nodes.Call object.")
-        train_kwargs = context.state.node_kwarg_resolver.get(train_call)
-        test_kwargs = context.state.node_kwarg_resolver.get(test_call)
-        train_seed = train_kwargs.get_const(random_state_parameter)
-        test_seed = test_kwargs.get_const(random_state_parameter)
-        if train_seed != test_seed:
+        train_kwargs = context.state.node_kwarg_resolver.get(train_call, set_defaults=False)
+        test_kwargs = context.state.node_kwarg_resolver.get(test_call, set_defaults=False)
+        if not _split_parameters_match(context, train_kwargs, test_kwargs):
             return False
-        # When the seeds are te same, the input pipeline pairs need to be equivalent.
-        # TODO: It would be the preferred way to use `get_parent_from_keyword`; however,
-        # it currently doesn't return an array of elements properly
-        train_pipelines = train_kwargs.get(data_parameter)
-        test_pipelines = test_kwargs.get(data_parameter)
-        train_pipeline = next(ele for ele in train_split[0].parents if _is_same_node(ele, train_pipeline))
-        test_pipeline = next(ele for ele in test_split[0].parents if _is_same_node(ele, test_pipeline))
-        weakly_equivalent = _are_weakly_equivalent_pipelines(train_pipelines, test_pipelines)
-        if not weakly_equivalent:
-            return False
+
+        has_explicit_seed = train_kwargs.has(random_state_parameter)
+        has_explicit_seed = has_explicit_seed and test_kwargs.has(random_state_parameter)
+        if has_explicit_seed:
+            return True
+
+        same_split_input = _same_split_input(context, train_call, test_call)
+        return not same_split_input
 
     if len(shared_train_test_split) > 1:
         raise NotImplementedError("No support for multiple train test split calls.")
@@ -130,6 +131,45 @@ def _is_same_node(node_a: PipelineNode | nodes.NodeNG, node_b: PipelineNode | no
         and node_a.end_col_offset == node_b.end_col_offset
     )
     return is_same
+
+
+def _split_parameters_match(context: RuleEvaluationContext, train_kwargs: EnrichedKwargs, test_kwargs: EnrichedKwargs) -> bool:
+    parameter_names = ("test_size", "train_size", "random_state", "shuffle", "stratify")
+    for parameter_name in parameter_names:
+        train_has_parameter = train_kwargs.has(parameter_name)
+        test_has_parameter = test_kwargs.has(parameter_name)
+        if train_has_parameter != test_has_parameter:
+            return False
+        if train_has_parameter and not _split_parameter_values_match(context, train_kwargs, test_kwargs, parameter_name):
+            return False
+    return True
+
+
+def _split_parameter_values_match(
+    context: RuleEvaluationContext, train_kwargs: EnrichedKwargs, test_kwargs: EnrichedKwargs, parameter_name: str
+) -> bool:
+    train_value = train_kwargs.get_node(parameter_name)
+    test_value = test_kwargs.get_node(parameter_name)
+    if isinstance(train_value, AstroidName) and isinstance(test_value, AstroidName):
+        train_value = context.state.data_tracer.resolve_to_canonical_name_node(train_value)
+        test_value = context.state.data_tracer.resolve_to_canonical_name_node(test_value)
+    if isinstance(train_value, nodes.Const) and isinstance(test_value, nodes.Const):
+        values_match = train_value.value == test_value.value
+    else:
+        values_match = _is_same_node(train_value, test_value)
+    return values_match
+
+
+def _same_split_input(context: RuleEvaluationContext, train_call: nodes.Call, test_call: nodes.Call) -> bool:
+    if len(train_call.args) == 0 or len(test_call.args) == 0:
+        return False
+    train_input = train_call.args[0]
+    test_input = test_call.args[0]
+    if isinstance(train_input, AstroidName) and isinstance(test_input, AstroidName):
+        train_input = context.state.data_tracer.resolve_to_canonical_name_node(train_input)
+        test_input = context.state.data_tracer.resolve_to_canonical_name_node(test_input)
+    same_input = _is_same_node(train_input, test_input)
+    return same_input
 
 
 def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipeline) -> bool:

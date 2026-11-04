@@ -4,12 +4,12 @@ import numpy
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.decorators import guarantee
 
-ENDPOINT = "sklearn.model_selection.train_test_split"
+_ENDPOINT = "sklearn.model_selection.train_test_split"
 
 
 @guarantee(
     guarantee_id="TTS-0001",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("*",),
     applies_not_to=("row_count",),
 )
@@ -24,7 +24,7 @@ def train_test_split_inherited_properties(context: GuaranteeCalculationContext):
 
 @guarantee(
     guarantee_id="TTS-0002",
-    api_endpoint=ENDPOINT,
+    api_endpoint=_ENDPOINT,
     applies_to=("row_count",),
 )
 def train_test_split_row_count(context: GuaranteeCalculationContext) -> int:

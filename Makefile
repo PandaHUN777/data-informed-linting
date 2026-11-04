@@ -1,6 +1,6 @@
 build:
 	uv build
-	uv pip install --python .venv/bin/python ./dist/dille-0.13.0.tar.gz
+	uv pip install --python .venv/bin/python ./dist/dille-0.13.1.tar.gz
 
 test:
 	uv run pytest .

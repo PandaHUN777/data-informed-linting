@@ -28,10 +28,10 @@ def is_data_generator(dataset_name: str, dataset_file_name: str | None = None):
     if dataset_file_name is None:
         dataset_file_name = f"{dataset_name}.csv"
 
-    def decorator(func):
+    def _is_data_generator_wrapper(func):
         setattr(func, IS_GENERATOR_FLAG, True)
         setattr(func, GENERATOR_DATASET_NAME, dataset_name)
         setattr(func, GENERATOR_DATASET_FILE_NAME, dataset_file_name)
         return func
 
-    return decorator
+    return _is_data_generator_wrapper

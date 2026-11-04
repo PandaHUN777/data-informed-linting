@@ -8,13 +8,13 @@ from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
 
-ENDPOINT = "sklearn.preprocessing.MinMaxScaler"
-TRANSFORM_ENDPOINTS = (f"{ENDPOINT}.transform", f"{ENDPOINT}.fit_transform")
+_ENDPOINT = "sklearn.preprocessing.MinMaxScaler"
+_TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
 
 
 @multi_guarantee(
     guarantee_id="MMS-0002",
-    api_endpoints=TRANSFORM_ENDPOINTS,
+    api_endpoints=_TRANSFORM_ENDPOINTS,
     applies_to=("dtype",),
 )
 def minmax_scaler_dtype(context: GuaranteeCalculationContext) -> str:
@@ -23,7 +23,7 @@ def minmax_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 
 @multi_guarantee(
     guarantee_id="MMS-0003",
-    api_endpoints=TRANSFORM_ENDPOINTS,
+    api_endpoints=_TRANSFORM_ENDPOINTS,
     applies_to=("columns", "column_count", "shape", "nunique", "hasna"),
 )
 def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
@@ -32,34 +32,34 @@ def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
 
 @guarantee(
     guarantee_id="MMS-0004",
-    api_endpoint=f"{ENDPOINT}.transform",
+    api_endpoint=f"{_ENDPOINT}.transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
-def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> Number:
-    return _point_is_minmax_transform(context, target="X", previous_target="X", from_previous=TRANSFORM_PREVIOUS)
+def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
+    return _point_is_minmax_transform(context, target="X", previous_target="X", from_previous=_TRANSFORM_PREVIOUS)
 
 
 @guarantee(
     guarantee_id="MMS-0005",
-    api_endpoint=f"{ENDPOINT}.transform",
+    api_endpoint=f"{_ENDPOINT}.transform",
     applies_to=("l2_norm",),
 )
 def minmax_scaler_transform_l2_norm(context: GuaranteeCalculationContext) -> Number:
-    return _l2_minmax_transform(context, target="X", previous_target="X", from_previous=TRANSFORM_PREVIOUS)
+    return _l2_minmax_transform(context, target="X", previous_target="X", from_previous=_TRANSFORM_PREVIOUS)
 
 
 @guarantee(
     guarantee_id="MMS-0006",
-    api_endpoint=f"{ENDPOINT}.fit_transform",
+    api_endpoint=f"{_ENDPOINT}.fit_transform",
     applies_to=("mean", "min", "max", "std", "var"),
 )
-def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> Number:
+def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X")
 
 
 @guarantee(
     guarantee_id="MMS-0007",
-    api_endpoint=f"{ENDPOINT}.fit_transform",
+    api_endpoint=f"{_ENDPOINT}.fit_transform",
     applies_to=("l2_norm",),
 )
 def minmax_scaler_fit_transform_l2_norm(context: GuaranteeCalculationContext) -> Number:
@@ -76,7 +76,7 @@ def _feature_range(context: GuaranteeCalculationContext) -> tuple[int, int]:
     return kwargs.get_const("feature_range")
 
 
-TRANSFORM_PREVIOUS = (f"{ENDPOINT}.fit", f"{ENDPOINT}.fit_transform")
+_TRANSFORM_PREVIOUS = (f"{_ENDPOINT}.fit", f"{_ENDPOINT}.fit_transform")
 
 
 def _point_is_minmax_transform(
@@ -85,7 +85,7 @@ def _point_is_minmax_transform(
     target: str,
     previous_target: str | None = None,
     from_previous: tuple[str, ...] | None = None,
-) -> Number:
+) -> float:
     fit_data = get_target_from_previous_or_self(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
@@ -102,9 +102,10 @@ def _point_is_minmax_transform(
         )
         scaled = (transformed_value - fit_min) / delta
     else:
-        scaled = 0
+        scaled = 0.0
     minimum, maximum = _feature_range(context)
-    return minimum + scaled * (maximum - minimum)
+    scaled_point = minimum + scaled * (maximum - minimum)
+    return scaled_point
 
 
 def _l2_minmax_transform(

@@ -34,7 +34,7 @@ def trace_new_nodes(func):
     """
 
     @wraps(func)
-    def wrapper(*args, **kwargs):
+    def _trace_new_nodes_wrapper(*args, **kwargs):
         passed_nodes = [arg for arg in args if isinstance(arg, ast.AST)]
         if len(passed_nodes) == 0:
             raise ValueError("passed arguments must have at least one AST object")
@@ -50,13 +50,13 @@ def trace_new_nodes(func):
 
         return new_nodes
 
-    return wrapper
+    return _trace_new_nodes_wrapper
 
 
 def non_recursive_trace_new_nodes(func):
 
     @wraps(func)
-    def wrapper(*args, **kwargs):
+    def _non_recursive_trace_new_nodes_wrapper(*args, **kwargs):
         passed_nodes = [arg for arg in args if isinstance(arg, ast.AST)]
         if len(passed_nodes) == 0:
             raise ValueError("passed arguments must have at least one AST object")
@@ -72,4 +72,4 @@ def non_recursive_trace_new_nodes(func):
                 setattr(node, ROOT_KEY, root)
         return new_nodes
 
-    return wrapper
+    return _non_recursive_trace_new_nodes_wrapper

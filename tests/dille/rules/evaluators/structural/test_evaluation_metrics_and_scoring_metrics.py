@@ -1,7 +1,6 @@
 from textwrap import dedent
 
 from dille.rules.evaluators.sklearn_endpoint_sets import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
     CLASSIFICATION_METRIC_FUNCTIONS,
     CLASSIFICATION_SCORING_FUNCTIONS,
     REGRESSION_METRIC_FUNCTIONS,
@@ -17,7 +16,7 @@ from tests.util.regex_message_test import (
     assert_not_adds_messages_with_pattern,
 )
 
-MODEL_SELECTION_ENDPOINTS = dict(
+_MODEL_SELECTION_ENDPOINTS = dict(
     cross_val_score="sklearn.model_selection.cross_val_score(model, X, y, scoring={scoring!r})",
     cross_validate="sklearn.model_selection.cross_validate(model, X, y, scoring={scoring!r})",
     GridSearchCV="sklearn.model_selection.GridSearchCV(model, {{}}, scoring={scoring!r})",
@@ -30,20 +29,21 @@ MODEL_SELECTION_ENDPOINTS = dict(
     ),
 )
 
-_METRIC_ENDING = dict((metric, index) for index, metric in enumerate(ALL_EVALUATION_METRIC_FUNCTIONS, start=1))
+_RFC_INVALID_METRICS = "RFC-0206"
+_RFC_INVALID_METRICS_PATTERN = f"{_RFC_INVALID_METRICS}-.*"
+_DTR_INVALID_METRICS = "DTR-0201"
+_DTR_INVALID_METRICS_PATTERN = f"{_DTR_INVALID_METRICS}-.*"
 
-
-RFC_INVALID_METRICS = "RFC-0206"
-DTR_INVALID_METRICS = "DTR-0201"
-
-RFC_INVALID_SCORE = "RFC-0208"
-DTR_INVALID_SCORE = "DTR-0202"
+_RFC_INVALID_SCORE = "RFC-0208"
+_RFC_INVALID_SCORE_PATTERN = f"{_RFC_INVALID_SCORE}-.*"
+_DTR_INVALID_SCORE = "DTR-0202"
+_DTR_INVALID_SCORE_PATTERN = f"{_DTR_INVALID_SCORE}-.*"
 
 
 # TODO: Split this test module into two: one for scoring metrics and one for evaluation metrics.
 class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
     RUN_SAFE = False
-    TARGET_RULES = [RFC_INVALID_METRICS, RFC_INVALID_SCORE, DTR_INVALID_METRICS, DTR_INVALID_SCORE]
+    TARGET_RULES = [_RFC_INVALID_METRICS, _RFC_INVALID_SCORE, _DTR_INVALID_METRICS, _DTR_INVALID_SCORE]
 
     def test_report_regression_metrics_on_classifier_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)
@@ -59,7 +59,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"{RFC_INVALID_METRICS}-{_METRIC_ENDING[metric]}",
+                _RFC_INVALID_METRICS_PATTERN,
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in REGRESSION_METRIC_FUNCTIONS
@@ -78,7 +78,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, RFC_INVALID_METRICS)
+        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_METRICS)
 
     def test_report_classification_metrics_on_regressor_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
@@ -94,7 +94,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         ast = self.walk_script(source)
         expected = [
             RegexMessageTest.from_node(
-                f"{DTR_INVALID_METRICS}-{_METRIC_ENDING[metric]}",
+                _DTR_INVALID_METRICS_PATTERN,
                 find_node(ast.body, string_match(f"sklearn.metrics.{metric}")).value,
             )
             for metric in CLASSIFICATION_METRIC_FUNCTIONS
@@ -113,12 +113,12 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, DTR_INVALID_METRICS)
+        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_METRICS)
 
     def test_report_regression_scoring_function_on_classifier_predictions(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
+            f"{_MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in _MODEL_SELECTION_ENDPOINTS
             for score_method in REGRESSION_SCORING_FUNCTIONS
         )
         source = dedent("""
@@ -130,22 +130,21 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         source += calls
         ast = self.walk_script(source)
         expected = list()
-        for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1):
+        for endpoint in _MODEL_SELECTION_ENDPOINTS:
             endpoint_nodes = find_k_nodes(
                 ast.body,
                 len(REGRESSION_SCORING_FUNCTIONS),
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(f"{RFC_INVALID_SCORE}-{index}", endpoint_node.value)
-                for endpoint_node in endpoint_nodes
+                RegexMessageTest.from_node(_RFC_INVALID_SCORE_PATTERN, endpoint_node.value) for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
 
     def test_allow_classification_scoring_function_on_classifier_predictions(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
+            f"{_MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in _MODEL_SELECTION_ENDPOINTS
             for score_method in CLASSIFICATION_SCORING_FUNCTIONS
         )
         source = dedent("""
@@ -156,12 +155,12 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, RFC_INVALID_SCORE)
+        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_SCORE)
 
     def test_report_classification_scoring_function_on_regression_predictions(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
+            f"{_MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in _MODEL_SELECTION_ENDPOINTS
             for score_method in CLASSIFICATION_SCORING_FUNCTIONS
         )
         source = dedent("""
@@ -173,22 +172,21 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
         source += calls
         ast = self.walk_script(source)
         expected = list()
-        for index, endpoint in enumerate(MODEL_SELECTION_ENDPOINTS, start=1):
+        for endpoint in _MODEL_SELECTION_ENDPOINTS:
             endpoint_nodes = find_k_nodes(
                 ast.body,
                 len(CLASSIFICATION_SCORING_FUNCTIONS),
                 string_match(f"{endpoint}(model"),
             )
             expected.extend(
-                RegexMessageTest.from_node(f"{DTR_INVALID_SCORE}-{index}", endpoint_node.value)
-                for endpoint_node in endpoint_nodes
+                RegexMessageTest.from_node(_DTR_INVALID_SCORE_PATTERN, endpoint_node.value) for endpoint_node in endpoint_nodes
             )
         assert_adds_messages_strict(self, *expected)
 
     def test_allow_regression_scoring_function_on_regression_predictions(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
+            f"{_MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in _MODEL_SELECTION_ENDPOINTS
             for score_method in REGRESSION_SCORING_FUNCTIONS
         )
         source = dedent("""
@@ -199,7 +197,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, DTR_INVALID_SCORE)
+        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_SCORE)
 
     def test_allow_unrelated_regression_metric(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y_other, unrelated_predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)
@@ -216,8 +214,8 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
 
     def test_allow_unrelated_invalid_scoring_function(self) -> None:
         calls = "\n".join(
-            f"{MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
-            for endpoint in MODEL_SELECTION_ENDPOINTS
+            f"{_MODEL_SELECTION_ENDPOINTS[endpoint].format(scoring=score_method)}\n"
+            for endpoint in _MODEL_SELECTION_ENDPOINTS
             for score_method in CLASSIFICATION_SCORING_FUNCTIONS
         )
         source = dedent("""

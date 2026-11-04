@@ -1,5 +1,5 @@
 import logging
-from typing import Any, overload
+from typing import Any, Type, overload
 
 import astroid.nodes as nodes
 
@@ -29,17 +29,19 @@ class EnrichedKwargs(Kwargs):
         inst = cls(kwargs._kwargs, data_tracer)
         return inst
 
-    def get(self, keyword: str) -> Any:
+    def get[TReturn](self, keyword: str, obj_type: Type[TReturn] = object) -> TReturn:
         argument = super().get(keyword)
         if isinstance(argument, AstroidName):
             argument = self._data_tracer.resolve_to_canonical_name_node(argument)
+        if not isinstance(argument, obj_type):
+            raise TypeError(f"Expected {obj_type}, recieved {type(argument)}")
         return argument
 
-    def get_node(self, keyword: str) -> nodes.NodeNG:
+    def get_node[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
         """Return an astroid argument without resolving names through the data tracer."""
         argument = super().get(keyword)
-        if not isinstance(argument, nodes.NodeNG):
-            raise TypeError(f"Expected a single astroid node for {keyword}, received {type(argument)}")
+        if not isinstance(argument, node_type):
+            raise TypeError(f'Expected {node_type} for "{keyword}", received {type(argument)}.')
         return argument
 
     def get_const(self, keyword: str) -> Any:
@@ -53,6 +55,19 @@ class EnrichedKwargs(Kwargs):
             raise NotImplementedError(f"No support for resolving astroid objects other than Name; received: {type(argument)}")
         else:
             return argument
+
+    def get_value[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
+        """
+        Return the value of an argument. Similar to `get_node`; however, it automatically resolves it to the
+        assigned value if the argument is an AstroidName object (i.e., you don't have to resolve names yourself
+        after retrieving the argument).
+        """
+        argument = self.get_node(keyword=keyword)
+        if isinstance(argument, AstroidName):
+            argument = self._data_tracer.resolve_to_assigned_value_node(argument)
+        if not isinstance(argument, node_type):
+            raise TypeError(f"Expected {node_type}, received {type(argument)}")
+        return argument
 
     def _get_const_through_name_resolve(self, node: AstroidName) -> str:
         resolved_name = self._data_tracer.resolve_to_assigned_value_node(node)

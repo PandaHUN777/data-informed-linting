@@ -6,7 +6,7 @@ from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
-from dille.tracing.data_trace import DataTrace
+from dille.util.check_type import check_type
 
 
 def has_illegal_stateful_transformation_before_splitting(
@@ -36,16 +36,26 @@ def _has_illegal_transformation(
     selected_columns: set[str] | None,
 ) -> bool:
     if isinstance(node, AstroidName):
-        if not state.data_tracer.trace_exists(node):
-            return False
-        trace = state.data_tracer.get_trace(node)
-        if not isinstance(trace, DataTrace) or trace.get_properties_at(node) is None:
-            return False
-        resolved = state.data_tracer.resolve_to_assigned_value_node(node)
-        if resolved is None or resolved is node:
-            return False
-        result = _has_illegal_transformation(resolved, state, illegal_transformations, selected_columns)
-        return result
+        trace_keys = state.data_tracer.get_key(node, include_sub_keys=True)
+        if not isinstance(trace_keys, list):
+            trace_keys = [trace_keys]
+        for trace_key in trace_keys:
+            if not state.data_tracer.trace_exists(trace_key):
+                continue
+            trace = state.data_tracer.get_trace_with_key(trace_key)
+            if trace is None:
+                continue
+            property_node = trace.get_properties_at(node)
+            if property_node is None:
+                continue
+            property_node = check_type(property_node, (nodes.AssignName, nodes.Name, nodes.Subscript))
+            resolved = state.data_tracer.resolve_to_assigned_value_node(property_node)
+            if resolved is None or resolved is node:
+                continue
+            has_illegal_transoforms = _has_illegal_transformation(resolved, state, illegal_transformations, selected_columns)
+            if has_illegal_transoforms:
+                return has_illegal_transoforms
+        return False
 
     if isinstance(node, nodes.Subscript):
         columns = _selected_columns(node, state)
@@ -54,8 +64,8 @@ def _has_illegal_transformation(
                 selected_columns = columns
             else:
                 selected_columns = selected_columns.intersection(columns)
-        result = _has_illegal_transformation(node.value, state, illegal_transformations, selected_columns)
-        return result
+        has_illegal_transoforms = _has_illegal_transformation(node.value, state, illegal_transformations, selected_columns)
+        return has_illegal_transoforms
 
     if not isinstance(node, nodes.Call):
         return False
