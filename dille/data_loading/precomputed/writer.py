@@ -70,6 +70,7 @@ class PrecomputeWriter:
         self._writer.write(self._global_precompute_path, precomputed)
 
     def _write_to_local(self, precomputed: dict):
+        logger.info(f"Writing {len(precomputed)} precomputed properties to local files")
         for dataset_file_name, data in precomputed.items():
             dataset_file_name = Path(dataset_file_name)
             prec_file_name = self._precomputed_properties_file_format.format(file_name=dataset_file_name.name)
