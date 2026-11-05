@@ -161,7 +161,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
     def test_allows_equivalent_non_stateful_transformations(self) -> None:
         cases = [
             ("equivalent-without-parameters", "Xtrain = numpy.log(Xtrain)", "Xtest = numpy.log(Xtest)"),
-            ("equivalent-with-parameters", "Xtrain = numpy.power(Xtrain, x2=10)", "Xtest = numpy.power(Xtest, x2=10)"),
+            ("equivalent-with-parameters", "Xtrain = numpy.power(Xtrain, 10)", "Xtest = numpy.power(Xtest, 10)"),
         ]
 
         for name, train_steps, test_steps in cases:
@@ -174,7 +174,7 @@ class TestEquivalentPreprocessing(DilleCheckerTestCase):
         cases = [
             ("missing-test-transformation", "Xtrain = numpy.log(Xtrain)", ""),
             ("missing-train-transformation", "", "Xtest = numpy.log(Xtest)"),
-            ("different-arguments", "Xtrain = numpy.power(Xtrain, x2=2)", "Xtest = numpy.power(Xtest, x2=10)"),
+            ("different-arguments", "Xtrain = numpy.power(Xtrain, 2)", "Xtest = numpy.power(Xtest, 10)"),
         ]
         for name, train_steps, test_steps in cases:
             source = _pipeline_source(train_steps=train_steps, test_steps=test_steps, name=name)

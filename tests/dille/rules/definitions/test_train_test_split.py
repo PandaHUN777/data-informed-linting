@@ -13,14 +13,18 @@ class TestSklearnTrainTestSplit(DilleCheckerTestCase):
     TARGET_RULES = [ILLEGAL_TRANNSFORMATION_ID]
 
     def test_report_illegal_stateful_transformation(self) -> None:
-        transformation_endpoint = next(iter(ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS))
-        transformer_type, method = transformation_endpoint.rsplit(".", maxsplit=1)
-        source = dedent(f"""
-            import sklearn
+        transformation_endpoint = "sklearn.preprocessing.StandardScaler.fit_transform"
+        assert transformation_endpoint in ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
+        source = dedent("""
+            import pandas
             import sklearn.model_selection
+            import sklearn.preprocessing
 
-            transformer = {transformer_type}()
-            X = transformer.{method}(X)
+            X = pandas.read_csv("my_data.csv")
+            y = pandas.read_csv("my_labels.csv")
+
+            transformer = sklearn.preprocessing.StandardScaler()
+            X = transformer.fit_transform(X)
             X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             """)
         ast = self.walk_script(source)

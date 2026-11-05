@@ -15,9 +15,11 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_predicting_on_training_data_is_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
+            X = pandas.read_csv("dataset.csv")
 
-            X = dataset
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X, y)
             model.predict(X)
@@ -30,10 +32,12 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_predicting_on_distinct_validation_data_is_allowed(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
+            X_train = pandas.read_csv("training_data.csv")
+            X_validation = pandas.read_csv("validation_data.csv")
 
-            X_train = training_data
-            X_validation = validation_data
+            y_train = pandas.read_csv("training_labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train, y_train)
             model.predict(X_validation)
@@ -44,9 +48,11 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_predicting_on_alias_of_training_data_is_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
+            X = pandas.read_csv("dataset.csv")
 
-            X = dataset
+            y = pandas.read_csv("labels.csv")
             training_data = X
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(training_data, y)
@@ -60,11 +66,12 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_predicting_on_train_test_split_validation_data_is_allowed(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             from sklearn.model_selection import train_test_split
 
-            X = dataset
-            y = labels
+            X = pandas.read_csv("dataset.csv")
+            y = pandas.read_csv("labels.csv")
             X_train, X_validation, y_train, y_validation = train_test_split(X, y)
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train, y_train)
@@ -76,11 +83,12 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_manual_kfold_fold_predictions_are_allowed_without_external_validation_data(self) -> None:
         source = dedent("""
+            import numpy
             import sklearn.ensemble
             import sklearn.model_selection
 
-            X = dataset
-            y = labels
+            X = numpy.loadtxt("dataset.csv", delimiter=",")
+            y = numpy.loadtxt("labels.csv", delimiter=",")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=5)
             for train_indices, test_indices in splitter.split(X):
@@ -93,13 +101,14 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_manual_kfold_with_separate_validation_data_is_allowed(self) -> None:
         source = dedent("""
+            import numpy
             import sklearn.ensemble
             import sklearn.model_selection
 
-            X = dataset
-            y = labels
-            X_validation = validation_dataset
-            y_validation = validation_labels
+            X = numpy.loadtxt("dataset.csv", delimiter=",")
+            y = numpy.loadtxt("labels.csv", delimiter=",")
+            X_validation = numpy.loadtxt("validation_dataset.csv", delimiter=",")
+            y_validation = numpy.loadtxt("validation_labels.csv", delimiter=",")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=5)
             for train_indices, test_indices in splitter.split(X):
@@ -112,13 +121,14 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_scaled_training_and_validation_data_are_allowed(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.preprocessing
 
-            X_train = training_data
-            y_train = training_labels
-            X_validation = validation_data
-            y_validation = validation_labels
+            X_train = pandas.read_csv("training_data.csv")
+            y_train = pandas.read_csv("training_labels.csv")
+            X_validation = pandas.read_csv("validation_data.csv")
+            y_validation = pandas.read_csv("validation_labels.csv")
             scaler = sklearn.preprocessing.StandardScaler()
             X_train_scaled = scaler.fit_transform(X_train)
             X_validation_scaled = scaler.transform(X_validation)
@@ -132,11 +142,12 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_scaled_training_and_validation_data_from_same_source_are_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.preprocessing
 
-            X = dataset
-            y = labels
+            X = pandas.read_csv("dataset.csv")
+            y = pandas.read_csv("labels.csv")
             scaler = sklearn.preprocessing.StandardScaler()
             X_train_scaled = scaler.fit_transform(X)
             X_validation_scaled = scaler.transform(X)
@@ -152,11 +163,12 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_scaled_training_and_unscaled_same_source_are_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.preprocessing
 
-            X = dataset
-            y = labels
+            X = pandas.read_csv("dataset.csv")
+            y = pandas.read_csv("labels.csv")
             scaler = sklearn.preprocessing.StandardScaler()
             X_train_scaled = scaler.fit_transform(X)
             model = sklearn.ensemble.RandomForestClassifier()
@@ -172,17 +184,18 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_scaled_training_and_distinct_validation_roots_are_allowed(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.preprocessing
 
-            X = dataset
-            y = labels
-            y_validation = validation_labels
+            X = pandas.read_csv("dataset.csv")
+            y = pandas.read_csv("labels.csv")
+            y_validation = pandas.read_csv("validation_labels.csv")
             scaler = sklearn.preprocessing.StandardScaler()
             X_train_scaled = scaler.fit_transform(X)
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train_scaled, y)
-            X_validation = validation_dataset
+            X_validation = pandas.read_csv("validation_dataset.csv")
             model.score(X_validation, y_validation)
             """)
         self.walk_script(source)
@@ -191,9 +204,11 @@ class TestMissingValidation(DilleCheckerTestCase):
 
     def test_scoring_on_training_data_is_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
+            X = pandas.read_csv("dataset.csv")
 
-            X = dataset
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X, y)
             model.score(X, y)
