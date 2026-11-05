@@ -12,8 +12,14 @@ from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
 from dille.guarantees.calculator import GuaranteeRequest
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
+from dille.exceptions.decorator import raise_as
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 
 logger = logging.getLogger(__name__)
+
+
+class PropertyResolverError(DilleAstroidNodeException):
+    """Exception that's raise when property resolution failed."""
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -86,6 +92,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         with_any_column: bool = False,
     ) -> list[Any]: ...
 
+    @raise_as(PropertyResolverError)
     def get_properties(
         self,
         node: nodes.NodeNG,

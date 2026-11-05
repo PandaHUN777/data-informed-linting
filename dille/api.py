@@ -1,4 +1,3 @@
-import functools
 import logging
 import os
 import tempfile
@@ -14,31 +13,13 @@ from dille.ast_transformation.old.transform import preprocess_pycode
 from dille.base.config_loading import load_config
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.dille_exception import DilleException
+from dille.exceptions.decorator import raise_as_dille_exception
 from dille.extract_pipeline.pipeline_exporter import export_pipeline
 
 logger = logging.getLogger(__name__)
 
 
-def _raise_as_dille_exception(func):
-    """
-    Simple decorator that wraps raised exceptions
-    as a DilleException instead, making failures
-    from this library detectable by type.
-    """
-
-    @functools.wraps(func)
-    def _raise_as_dille_exception_wrapper(*args, **kwargs):
-        try:
-            func_result = func(*args, **kwargs)
-            return func_result
-        except Exception as ex:
-            func_name = func.__name__
-            raise DilleException(f"Call to `{func_name}` raised an exception.") from ex
-
-    return _raise_as_dille_exception_wrapper
-
-
-@_raise_as_dille_exception
+@raise_as_dille_exception
 def analyze(
     paths: List[str],
     dille_only: bool = False,
@@ -55,7 +36,7 @@ def analyze(
     return reporter.messages
 
 
-@_raise_as_dille_exception
+@raise_as_dille_exception
 def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: bool = False):
     """
     Run the dille linter on the specified files or directories.

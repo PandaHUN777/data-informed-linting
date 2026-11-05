@@ -1,0 +1,42 @@
+import functools
+from typing import Type
+
+from dille.exceptions import DilleException
+
+
+def raise_as_dille_exception(func):
+    """
+    Simple decorator that wraps raised exceptions
+    as a specific exception instead.
+    """
+
+    @functools.wraps(func)
+    def __raise_as_dille_exception_wrapper(*args, **kwargs):
+        try:
+            func_result = func(*args, **kwargs)
+            return func_result
+        except Exception as ex:
+            func_name = func.__name__
+            raise DilleException(f"Call to `{func_name}` raised an exception.") from ex
+
+    return __raise_as_dille_exception_wrapper
+
+
+def raise_as(exception: Type[Exception]):
+    def __raise_as_decorator(func):
+        """
+        Simple decorator that wraps raised exceptions
+        as a DilleException instead, making failures
+        from this library detectable by type.
+        """
+
+        @functools.wraps(func)
+        def __raise_as_wrapper(*args, **kwargs):
+            try:
+                func_result = func(*args, **kwargs)
+                return func_result
+            except Exception as ex:
+                raise exception(*args, **kwargs) from ex
+
+        return __raise_as_wrapper
+    return __raise_as_decorator

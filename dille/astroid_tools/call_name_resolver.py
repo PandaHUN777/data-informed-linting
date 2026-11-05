@@ -7,11 +7,18 @@ import astroid.nodes as nodes
 
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.base.checker_state import CheckerState
+from dille.exceptions.decorator import raise_as
 from dille.exceptions.safe import safe
 from dille.util.importing.aliases.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
+
 
 logger = logging.getLogger(__name__)
+
+
+class NameResolverError(DilleAstroidNodeException):
+    """Exception thats thrown when the name resolution process throws an exception."""
 
 # TODO: In some cases, when we fail to resolve a (sub-)name, we return the name
 # that we tried to resolve itself (e.g., when we can't resolve subscript return types,
@@ -45,6 +52,7 @@ class CallNameResolver:
         self._aliases = aliases
 
     @safe
+    @raise_as(NameResolverError)
     def resolve(self, call: nodes.Call) -> str:
         if not isinstance(call.func, nodes.Attribute | nodes.Name):
             raise NotImplementedError(
