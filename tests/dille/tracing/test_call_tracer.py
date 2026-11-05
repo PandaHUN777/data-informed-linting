@@ -4,7 +4,7 @@ import astroid
 import pytest
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.tracing.call_tracer import CallTracer, NoSuchCallException
+from dille.tracing.call_tracer import CallTracer, CallTracerException
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 
@@ -70,7 +70,7 @@ class TestCallTracer(DilleCheckerTestCase):
         predict_call = self.body[3].value
         tracer.add_trace(predict_call)
 
-        with pytest.raises(NoSuchCallException):
+        with pytest.raises(CallTracerException):
             call = tracer.get_last_call_of_type(predict_call, "sklearn.svm.SVC.predict")
 
         call = tracer.get_last_call_of_type(predict_call, "sklearn.svm.SVC.fit")

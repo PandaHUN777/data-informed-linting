@@ -149,7 +149,10 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                     and kw.id in self._well_defined_sequences
                 ):
                     elts = _get_default_elts(self._well_defined_sequences[kw.id])
-                    start = _get_kw_arg(node.iter, 1, "start") or 0
+                    start = _get_int_constant(_get_kw_arg(node.iter, 1, "start"), default=0)
+                    if start is None:
+                        # The start index is not statically known, so we cannot unroll it.
+                        return node
                     numbers = [ast.Constant(value=i) for i in range(start, start + len(elts))]
                     elts = [[num, elt] for num, elt in zip(numbers, elts)]
                 elif node.iter.func.id == "zip" and all(
@@ -167,8 +170,10 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                 unwrapped = self._unwrap_with_sequence(node, elts)
                 return unwrapped
         elif isinstance(node.iter, (ast.List, ast.Set, ast.Dict, ast.Tuple)):
-            # TODO: when the well-defined list is defined in the loop.
-            pass
+            # The well-defined sequence is defined inline; e.g., `for i in [1, 2]:`.
+            elts = _get_default_elts(node.iter)
+            unwrapped = self._unwrap_with_sequence(node, elts)
+            return unwrapped
         return node
 
     @trace_new_nodes
@@ -227,7 +232,11 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                 # when it's subscript is updated.
                 self._remove_entry(node.target.value)
 
-    def _unwrap_with_sequence(self, node: ast.For, sequence: Sequence[ast.AST | Tuple[ast.AST]]):
+    def _unwrap_with_sequence(self, node: ast.For, sequence: Sequence[ast.AST | Tuple[ast.AST]]) -> list[ast.AST]:
+        if len(sequence) == 0:
+            # The loop body never runs. A `pass` keeps the parent body syntactically valid.
+            empty_unwrapped = [ast.Pass()]
+            return empty_unwrapped
         if isinstance(node.target, ast.Tuple):
             old_ivar_names = node.target.elts
             # TODO: this assumes the inner elements are named variables; i.e., not tuples.
@@ -256,7 +265,11 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                 all_unwrapped.append(unwrapped_ivar_assign)
             # unwraps the body
             for part in node.body:
-                unwrapped_part = replacer.visit(part)
+                # Copies the part, as the replacer alters it in-place, and each
+                # iteration must have its own nodes. Otherwise, iterations share
+                # (and overwrite) each other's nodes; e.g., in nested loops.
+                part_copy = deepcopy(part)
+                unwrapped_part = replacer.visit(part_copy)
                 unwrapped_part = self.visit(unwrapped_part)
                 if isinstance(unwrapped_part, ast.AST):
                     all_unwrapped.append(unwrapped_part)
@@ -278,9 +291,24 @@ def _get_kw_arg(node: ast.Call, arg_index: Optional[int] = None, keyword: Option
         # when it's specified as an arg
         return node.args[arg_index]
     elif keyword is not None and len(node.keywords) > 0:
-        kw = next(_kw for _kw in node.keywords if isinstance(_kw, ast.keyword) and _kw.arg == keyword)
-        return kw
+        kw = next((_kw for _kw in node.keywords if isinstance(_kw, ast.keyword) and _kw.arg == keyword), None)
+        if kw is None:
+            # The keyword is not specified.
+            return None
+        kw_value = kw.value
+        return kw_value
     return None
+
+
+def _get_int_constant(node: ast.AST | None, *, default: int) -> int | None:
+    """Resolves an optional argument to an int; `None` when it's specified but not a constant int."""
+    if node is None:
+        return default
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, int) or isinstance(node.value, bool):
+        # The value cannot be statically determined.
+        return None
+    value = node.value
+    return value
 
 
 def _get_default_elts(sequence):

@@ -12,6 +12,7 @@ from dille.exceptions.safe import safe
 from dille.util.importing.aliases.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
 from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
+from dille.util.check_type import check_type
 
 
 logger = logging.getLogger(__name__)
@@ -111,10 +112,14 @@ class CallNameResolver:
         while isinstance(current, nodes.Attribute):
             parts.append(current.attrname)
             current = current.expr
-        # NOTE: We can make this assumption because the code is preprocessed such that
-        # the root of an attribute chain is always a name.
-        if not isinstance(current, nodes.Name):
-            raise NotImplementedError(f"Unsupported root type {type(current)}; supported root types are astroid.nodes.Name.")
+        # NOTE: We can make an assumption that current is a name because 
+        # the code is preprocessed such that the root of an attribute chain
+        # is always a name.
+        # TODO: There are instances where the call is made on a subscript.
+        # In these cases, this raises an exception at this type check. This
+        # should be prevented through an AST transform or be supported at
+        # some point
+        current = check_type(current, nodes.Name)
         parts.append(current.name)
         parts.reverse()
         return parts

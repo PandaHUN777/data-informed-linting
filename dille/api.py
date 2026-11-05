@@ -1,6 +1,5 @@
 import logging
 import os
-import tempfile
 from pathlib import Path
 from typing import Dict, List, Literal, Optional, Tuple
 
@@ -15,6 +14,8 @@ from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.decorator import raise_as_dille_exception
 from dille.extract_pipeline.pipeline_exporter import export_pipeline
+from dille.util.virtual_file import virtual_tmp_dir
+
 
 logger = logging.getLogger(__name__)
 
@@ -100,9 +101,9 @@ def _register_linter(config: Optional[dict], dille_only: bool) -> Tuple[PyLinter
 
 def _do_analysis(linter, paths):
     # Run the linting process over the paths
-    with tempfile.TemporaryDirectory(delete=False) as temp_dir_str:
-        transformed_paths = list()
+    with virtual_tmp_dir() as temp_dir_str:
         temp_dir = Path(temp_dir_str)
+        transformed_paths = list()
         for path in paths:
             py_path = Path(path)
             with open(py_path, "r", encoding="utf-8") as py_file:

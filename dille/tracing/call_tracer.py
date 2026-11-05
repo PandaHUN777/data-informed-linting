@@ -21,12 +21,13 @@ logger = logging.getLogger(__name__)
 NameType: TypeAlias = nodes.Subscript | nodes.Name | nodes.AssignName | nodes.AssignAttr | nodes.Attribute
 
 
-class NoSuchCallException(DilleException):
-    pass
-
-
 class CallTracerException(DilleAstroidNodeException):
     """Error that's raised when the CallTracer fails."""
+
+
+class NoSuchCallException(DilleException): ...
+    # TODO: This exception is almost useless as it's immediately
+    # encapsulated in a CallTracerException. We can probably remove this.
 
 
 class CallTracer(AstroidCommandHelper[None]):
