@@ -20,7 +20,11 @@
 				"ms-toolsai.datawrangler",
 				"ms-toolsai.jupyter",
 				"justuskarlsson.plan-uml",
-				"github.vscode-github-actions"
+				"github.vscode-github-actions",
+				"Anthropic.claude-code",
+				"ms-python.autopep8",
+				"eamodio.gitlens",
+				"ms-python.vscode-pylance"
 			],
 			"settings": {
 				"python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
@@ -30,22 +34,51 @@
 				"python.testing.pytestArgs": [
 					"tests"
 				],
+				"python.analysis.languageServerMode": "light",
 				"python.analysis.diagnosticMode": "openFilesOnly",
 				"python.analysis.include": [
 					"dille/**/*",
-					"tests/**/*"
+					"tests/**/*",
+					"scripts/**/*"
 				],
 				"python.analysis.exclude": [
-					"**/data/**",
-					"**/__pycache__",
-					".venv",
-					"**/.*"
+					"**/.mypy_cache",
+					"**/.pytest_cache",
+					"**/.venv",
+					"**/data",
+					"**/dist",
+					"**/prof",
+					"**/tmp",
+					"**/worktrees"
 				],
+				"files.exclude": {
+					"worktrees": true,
+					"**/.git": true,
+					"**/.svn": true,
+					"**/.hg": true,
+					"**/.jj": true,
+					"**/.DS_Store": true,
+					"**/Thumbs.db": true
+				},
 				"files.watcherExclude": {
-					"**/data/**": true
+					"**/.mypy_cache/**": true,
+					"**/.pytest_cache/**": true,
+					"**/.venv/**": true,
+					"**/data/**": true,
+					"**/dist/**": true,
+					"**/prof/**": true,
+					"**/tmp/**": true,
+					"**/worktrees/**": true
 				},
 				"search.exclude": {
-					"**/data/**": true
+					"**/.mypy_cache/**": true,
+					"**/.pytest_cache/**": true,
+					"**/.venv/**": true,
+					"**/data/**": true,
+					"**/dist/**": true,
+					"**/prof/**": true,
+					"**/tmp/**": true,
+					"**/worktrees/**": true
 				},
 				"chat.tools.terminal.autoApprove": {
 					"/^uv run (pytest|black|isort|flake8|ruff|mypy)/": true
