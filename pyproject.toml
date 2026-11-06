@@ -57,11 +57,12 @@ exclude = '''
     \.git
     | \.venv
     | _build
+    | worktrees
 )/
 '''
 
 [tool.isort]
-skip = 'scripts'
+extend_skip = ['scripts', 'worktrees']
 
 [tool.bumpver]
 current_version = "0.13.2"
@@ -91,3 +92,6 @@ push = true
 [tool.pytest.ini_options]
 log_cli = true
 log_cli_level = "INFO"
+testpaths = ["tests"]
+# pytest's defaults plus local-only folders; worktrees/ holds full repo copies whose tests clash with ours.
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "worktrees", "data", "tmp", "prof"]
