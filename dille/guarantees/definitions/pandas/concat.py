@@ -4,6 +4,7 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import guarantee
 
 _AXIS_ALIASES = {0: 0, "index": 0, "rows": 0, 1: 1, "columns": 1}
@@ -67,7 +68,7 @@ def _inputs(context: GuaranteeCalculationContext) -> list[nodes.NodeNG]:
 
 def _is_dataframe(context: GuaranteeCalculationContext, item: nodes.NodeNG) -> bool:
     shape = context.state.property_resolver.get_property(node=item, property="shape")
-    is_dataframe = len(shape) == 2
+    is_dataframe = len(shape) == 2 and not is_series_subscript(context, node=item)
     return is_dataframe
 
 

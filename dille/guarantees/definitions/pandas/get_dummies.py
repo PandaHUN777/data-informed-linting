@@ -1,8 +1,14 @@
+"""
+Guarantees of `pandas.get_dummies` on DataFrames.
+
+Columns that are not encoded are passed through unchanged; the properties of an indicator column follow from how
+often its level occurs in its source column. Unsupported configurations raise `NotImplementedError`.
+"""
+
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.basics import not_implemented_stub
-from dille.guarantees.calculators.pandas import get_dummies_columns, get_dummies_mean, get_dummies_shape
+from dille.guarantees.calculators.pandas import get_dummies_column_property, get_dummies_correlation, get_dummies_structure
 from dille.guarantees.decorators import guarantee
 
 _ENDPOINT = "pandas.get_dummies"
@@ -21,53 +27,53 @@ def _drop_first_is_true(context: GuaranteeCalculationContext) -> bool:
 
 
 @guarantee(guarantee_id="PD-0003", api_endpoint=_ENDPOINT, applies_to=("is_categorical",))
-def get_dummies_is_categorical(context: GuaranteeCalculationContext) -> bool:
-    return False
+def get_dummies_is_categorical(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0004", api_endpoint=_ENDPOINT, applies_to=("is_numeric",))
-def get_dummies_is_numeric(context: GuaranteeCalculationContext) -> bool:
-    return True
+def get_dummies_is_numeric(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0005", api_endpoint=_ENDPOINT, applies_to=("hasna",))
-def get_dummies_hasna(context: GuaranteeCalculationContext) -> bool:
-    return False
+def get_dummies_hasna(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0006", api_endpoint=_ENDPOINT, applies_to=("dtype",))
-def get_dummies_dtype(context: GuaranteeCalculationContext) -> str:
-    return "bool"
+def get_dummies_dtype(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0007", api_endpoint=_ENDPOINT, applies_to=("min",))
-def get_dummies_min(context: GuaranteeCalculationContext) -> int:
-    return 0
+def get_dummies_min(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0008", api_endpoint=_ENDPOINT, applies_to=("max",))
-def get_dummies_max(context: GuaranteeCalculationContext) -> int:
-    return 1
+def get_dummies_max(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
 @guarantee(guarantee_id="PD-0009", api_endpoint=_ENDPOINT, applies_to=("nunique",))
-def get_dummies_nunique(context: GuaranteeCalculationContext) -> int:
-    return 2
+def get_dummies_nunique(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)
 
 
-@guarantee(guarantee_id="PD-0010", api_endpoint=_ENDPOINT, applies_to=("shape",))
-def get_dummies_shape_guarantee(context: GuaranteeCalculationContext) -> tuple[int, int]:
-    return get_dummies_shape(context)
+@guarantee(guarantee_id="PD-0010", api_endpoint=_ENDPOINT, applies_to=("shape", "row_count", "column_count"))
+def get_dummies_shape_guarantee(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_structure(context)
 
 
 @guarantee(guarantee_id="PD-0011", api_endpoint=_ENDPOINT, applies_to=("columns",))
-def get_dummies_columns_guarantee(context: GuaranteeCalculationContext) -> list[str]:
-    return list(get_dummies_columns(context))
+def get_dummies_columns_guarantee(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_structure(context)
 
 
 @guarantee(guarantee_id="PD-0012", api_endpoint=_ENDPOINT, applies_to=("mean",))
 def get_dummies_mean_guarantee(context: GuaranteeCalculationContext) -> Any:
-    return get_dummies_mean(context)
+    return get_dummies_column_property(context)
 
 
 @guarantee(
@@ -76,8 +82,8 @@ def get_dummies_mean_guarantee(context: GuaranteeCalculationContext) -> Any:
     applies_to=("spearman", "pearson", "kendall"),
     precondition=_drop_first_is_false,
 )
-def get_dummies_correlation_without_drop_first(context: GuaranteeCalculationContext) -> int:
-    return 1
+def get_dummies_correlation_without_drop_first(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_correlation(context)
 
 
 @guarantee(
@@ -87,7 +93,7 @@ def get_dummies_correlation_without_drop_first(context: GuaranteeCalculationCont
     precondition=_drop_first_is_true,
 )
 def get_dummies_correlation_with_drop_first(context: GuaranteeCalculationContext) -> Any:
-    return not_implemented_stub(context)
+    return get_dummies_correlation(context)
 
 
 @guarantee(
@@ -95,5 +101,5 @@ def get_dummies_correlation_with_drop_first(context: GuaranteeCalculationContext
     api_endpoint=_ENDPOINT,
     applies_to=("l2_norm", "std", "variance"),
 )
-def get_dummies_unimplemented_statistics(context: GuaranteeCalculationContext) -> Any:
-    return not_implemented_stub(context)
+def get_dummies_dispersion_statistics(context: GuaranteeCalculationContext) -> Any:
+    return get_dummies_column_property(context)

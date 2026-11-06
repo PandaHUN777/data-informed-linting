@@ -76,6 +76,15 @@ class _FitArgumentTestCase(DilleCheckerTestCase):
         )
         return prop
 
+    def input_property(self, property_name: str, column_name: Optional[str] = None) -> Any:
+        """Resolves a property of the `self` argument of the call that assigned the fitted `X`."""
+        call = self.checker.state.data_tracer.resolve_to_assigned_value_node(_FIT_ARGUMENTS["X"])
+        input_node = self.checker.state.node_kwarg_resolver.get(call).get("self")
+        prop = self.checker.state.property_resolver.get_property(
+            node=input_node, property=property_name, column_name=column_name
+        )
+        return prop
+
 
 class TestSimpleImputerGuarantee(_FitArgumentTestCase):
     def test_removes_missing_values_and_preserves_structure(self):
@@ -225,7 +234,7 @@ class TestScalerGuarantees(_FitArgumentTestCase):
 
 
 class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
-    def _walk_sampler(self, strategy: str) -> None:
+    def _walk_sampler(self, strategy: str, labels: str = "imbalanced_binary_labels") -> None:
         source = _script(
             f"""
             X = data[["x1", "x2", "x97"]]
@@ -234,9 +243,20 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
             X, y = sampler.fit_resample(X, y)
             """,
             data="numeric_uniform_dataset",
-            labels="imbalanced_binary_labels",
+            labels=labels,
         )
         self.walk_script(source)
+
+    def test_calculates_resampled_counts_of_string_labels(self):
+        labels = _load("imbalanced_string_labels")["y"]
+        features = _load("numeric_uniform_dataset")[["x1", "x2", "x97"]]
+        strategy = {"no": 9000, "yes": 4000}
+        self._walk_sampler('{"no": 9000, "yes": 4000}', labels="imbalanced_string_labels")
+        sampler = imblearn.over_sampling.RandomOverSampler(sampling_strategy=strategy, random_state=0)
+        _, resampled_labels = sampler.fit_resample(features, labels)
+        value_counts = self.fit_property("y", "value_counts", "y")
+        assert value_counts == resampled_labels.value_counts().to_dict()
+        assert self.fit_property("y", "row_count") == len(resampled_labels)
 
     def test_calculates_resampled_counts(self):
         labels = _load("imbalanced_binary_labels")["y"]
@@ -256,7 +276,7 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
             assert self.fit_property("X", "shape") == (len(resampled_labels), 3), strategy
             assert self.fit_property("y", "row_count") == len(resampled_labels), strategy
             value_counts = self.fit_property("y", "value_counts", "y")
-            assert dict(zip(value_counts.index.values, value_counts.values)) == expected_counts.to_dict(), strategy
+            assert value_counts == expected_counts.to_dict(), strategy
             assert self.fit_property("y", "nunique", "y") == 2, strategy
 
     def test_rejects_unknown_feature_statistics(self):
@@ -308,6 +328,11 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
         with pytest.raises(NotImplementedError):
             self.fit_property("X", "columns")
 
+    def test_rejects_pandas_concat_of_series(self):
+        self._walk_concatenation('S = data["x7"]\nX = pandas.concat([X1, S])')
+        with pytest.raises(NotImplementedError):
+            self.fit_property("X", "columns")
+
     def test_calculates_numpy_concatenation_shapes(self):
         cases = {
             "numpy.concatenate([A1, A2])": (20000, 2),
@@ -328,17 +353,44 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
 
 
 class TestFillnaGuarantees(_FitArgumentTestCase):
-    def _walk_fillna(self, columns: list[str], arguments: str) -> None:
+    def _walk_fillna(self, columns: list[str], arguments: str, dataset: str = "numeric_dataset_with_missing_values") -> None:
         source = _script(
             f"""
             X = data[{columns!r}]
             y = labels["y"]
             X = X.fillna({arguments})
             """,
-            data="numeric_dataset_with_missing_values",
+            data=dataset,
             labels="binary_labels",
         )
         self.walk_script(source)
+
+    def test_calculates_filled_statistics_without_changing_the_input(self):
+        self._walk_fillna(["x1", "x2"], "100.0")
+        original = _load("numeric_dataset_with_missing_values")["x1"]
+        filled = original.fillna(100.0)
+        assert self.fit_property("X", "value_counts", "x1") == filled.value_counts().to_dict()
+        assert self.fit_property("X", "nunique", "x1") == filled.nunique()
+        assert self.fit_property("X", "l2_norm", "x1") == pytest.approx(numpy.linalg.norm(filled))
+        assert self.fit_property("X", "min", "x1") == filled.min()
+        assert self.fit_property("X", "max", "x1") == filled.max()
+        assert self.fit_property("X", "hasna", "x1") is False
+        assert self.input_property("value_counts", "x1") == original.value_counts().to_dict()
+
+    def test_calculates_filled_categorical_counts(self):
+        self._walk_fillna(["color", "size"], '"unknown"', dataset="mixed_dataset_with_missing_values")
+        filled = _load("mixed_dataset_with_missing_values")["color"].fillna("unknown")
+        assert self.fit_property("X", "nunique", "color") == filled.nunique()
+        assert self.fit_property("X", "value_counts", "color") == filled.value_counts().to_dict()
+        assert self.fit_property("X", "hasna", "color") is False
+        with pytest.raises(NotImplementedError):
+            self.fit_property("X", "min", "color")
+
+    def test_rejects_missingness_with_fill_limit(self):
+        self._walk_fillna(["x1", "x2"], "100.0, limit=1")
+        with pytest.raises(NotImplementedError):
+            self.fit_property("X", "hasna", "x1")
+        assert self.fit_property("X", "hasna", "x2") is False
 
     def test_calculates_filled_moments(self):
         self._walk_fillna(["x1", "x2"], "100.0")
@@ -362,3 +414,144 @@ class TestFillnaGuarantees(_FitArgumentTestCase):
         expected = _load("numeric_dataset_with_missing_values")
         correlation = self.fit_property("X", "spearman", "x2")
         assert correlation["x3"] == pytest.approx(expected["x2"].corr(expected["x3"], method="spearman"))
+
+
+class TestGetDummiesGuarantees(_FitArgumentTestCase):
+    def _walk_get_dummies(self, body: str) -> None:
+        source = _script(
+            'y = labels["y"]\n' + body + "\n",
+            data="mixed_dataset_with_missing_values",
+            labels="binary_labels",
+        )
+        self.walk_script(source)
+
+    def test_calculates_result_structure(self):
+        cases = [
+            ("X = pandas.get_dummies(data)", dict()),
+            ('encoded = ["size", "color"]\nX = pandas.get_dummies(data, columns=encoded)', dict(columns=["size", "color"])),
+            ("X = pandas.get_dummies(data, dummy_na=True, drop_first=True)", dict(dummy_na=True, drop_first=True)),
+            ('X = pandas.get_dummies(data, prefix="p")', dict(prefix="p")),
+            (
+                'prefixes = ["c", "s"]\nX = pandas.get_dummies(data, prefix=prefixes, prefix_sep=":")',
+                dict(prefix=["c", "s"], prefix_sep=":"),
+            ),
+        ]
+        data = _load("mixed_dataset_with_missing_values")
+        for body, keyword_arguments in cases:
+            self._walk_get_dummies(body)
+            expected = pandas.get_dummies(data, **keyword_arguments)
+            assert self.fit_property("X", "columns") == list(expected.columns), body
+            assert self.fit_property("X", "column_count") == expected.shape[1], body
+            assert self.fit_property("X", "row_count") == expected.shape[0], body
+            assert self.fit_property("X", "shape") == expected.shape, body
+
+    def test_calculates_indicator_and_passthrough_statistics(self):
+        cases = [
+            ("X = pandas.get_dummies(data, dummy_na=True)", dict(dummy_na=True)),
+            ('X = pandas.get_dummies(data, dtype="float64")', dict(dtype="float64")),
+        ]
+        data = _load("mixed_dataset_with_missing_values")
+        for body, keyword_arguments in cases:
+            self._walk_get_dummies(body)
+            expected = pandas.get_dummies(data, **keyword_arguments)
+            for column in expected.columns:
+                if column in data.columns:
+                    continue
+                indicator = expected[column]
+                numeric_indicator = indicator.astype(float)
+                statistics = dict(
+                    mean=numeric_indicator.mean(),
+                    variance=numeric_indicator.var(),
+                    std=numeric_indicator.std(),
+                    l2_norm=numpy.linalg.norm(numeric_indicator),
+                    min=indicator.min(),
+                    max=indicator.max(),
+                    nunique=indicator.nunique(),
+                    hasna=False,
+                    dtype=str(indicator.dtype),
+                )
+                for property_name, value in statistics.items():
+                    assert self.fit_property("X", property_name, column) == pytest.approx(value), (body, column, property_name)
+            assert self.fit_property("X", "hasna", "x1") is True, body
+            assert self.fit_property("X", "dtype", "x1") == "float64", body
+            assert self.fit_property("X", "mean", "x1") == pytest.approx(data["x1"].mean()), body
+
+    def test_calculates_correlations_of_a_single_encoded_column(self):
+        cases = [
+            ("X = pandas.get_dummies(X_color, dummy_na=True)", dict(dummy_na=True)),
+            ("X = pandas.get_dummies(X_color, drop_first=True)", dict(drop_first=True)),
+        ]
+        color = _load("mixed_dataset_with_missing_values")[["color"]]
+        for body, keyword_arguments in cases:
+            self._walk_get_dummies('X_color = data[["color"]]\n' + body)
+            expected = pandas.get_dummies(color, **keyword_arguments)
+            for method in ["pearson", "spearman", "kendall"]:
+                expected_correlations = expected.corr(method=method)
+                for column in expected.columns:
+                    correlation = self.fit_property("X", method, column)
+                    assert correlation == pytest.approx(expected_correlations[column].to_dict()), (body, method, column)
+
+    def test_rejects_correlations_with_columns_of_other_sources(self):
+        self._walk_get_dummies("X = pandas.get_dummies(data)")
+        for column in ["color_red", "x1"]:
+            with pytest.raises(NotImplementedError):
+                self.fit_property("X", "spearman", column)
+
+    def test_rejects_series_input(self):
+        self._walk_get_dummies('color = data["color"]\nX = pandas.get_dummies(color)')
+        with pytest.raises(NotImplementedError):
+            self.fit_property("X", "columns")
+
+
+class TestDropnaGuarantees(_FitArgumentTestCase):
+    def _walk_dropna(self, columns: list[str], body: str) -> None:
+        source = _script(
+            f'X = data[{columns!r}]\ny = labels["y"]\n' + body + "\n",
+            data="mixed_dataset_with_missing_values",
+            labels="binary_labels",
+        )
+        self.walk_script(source)
+
+    def test_calculates_rows_and_statistics_with_one_missing_column(self):
+        self._walk_dropna(["x1", "x3", "size"], "X = X.dropna()")
+        expected = _load("mixed_dataset_with_missing_values")[["x1", "x3", "size"]].dropna()
+        assert self.fit_property("X", "row_count") == len(expected)
+        assert self.fit_property("X", "shape") == expected.shape
+        assert self.fit_property("X", "columns") == list(expected.columns)
+        assert self.fit_property("X", "hasna", "x1") is False
+        assert self.fit_property("X", "hasna", "x3") is False
+        assert self.fit_property("X", "value_counts", "x1") == expected["x1"].value_counts().to_dict()
+        assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
+        assert self.fit_property("X", "variance", "x1") == pytest.approx(expected["x1"].var())
+        correlation = self.fit_property("X", "spearman", "x1")
+        assert correlation["x3"] == pytest.approx(expected["x1"].corr(expected["x3"], method="spearman"))
+        for column, property_name in [("x3", "variance"), ("size", "value_counts")]:
+            with pytest.raises(NotImplementedError):
+                self.fit_property("X", property_name, column)
+
+    def test_rejects_rows_with_several_missing_columns(self):
+        self._walk_dropna(["x1", "x2", "x3"], "X = X.dropna()")
+        assert self.fit_property("X", "columns") == ["x1", "x2", "x3"]
+        assert self.fit_property("X", "hasna", "x2") is False
+        for property_name, column in [("row_count", None), ("shape", None), ("variance", "x1"), ("nunique", "x3")]:
+            with pytest.raises(NotImplementedError):
+                self.fit_property("X", property_name, column)
+
+    def test_considers_only_the_subset(self):
+        self._walk_dropna(["x1", "x3"], 'subset = ["x3"]\nX = X.dropna(subset=subset)')
+        original = _load("mixed_dataset_with_missing_values")
+        assert self.fit_property("X", "row_count") == len(original)
+        assert self.fit_property("X", "hasna", "x1") is True
+        assert self.fit_property("X", "variance", "x1") == pytest.approx(original["x1"].var())
+
+        self._walk_dropna(["x1", "x2"], 'subset = ["x1"]\nX = X.dropna(subset=subset)')
+        assert self.fit_property("X", "row_count") == original["x1"].notna().sum()
+        assert self.fit_property("X", "hasna", "x1") is False
+        with pytest.raises(NotImplementedError):
+            self.fit_property("X", "hasna", "x2")
+
+    def test_rejects_unsupported_configurations(self):
+        for arguments in ['how="all"', "thresh=1", "axis=1"]:
+            self._walk_dropna(["x1", "x3"], f"X = X.dropna({arguments})")
+            with pytest.raises(NotImplementedError):
+                self.fit_property("X", "row_count")

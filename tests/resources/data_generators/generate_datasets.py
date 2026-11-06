@@ -91,3 +91,24 @@ def generate_dataframe_with_missing_values(output_path: Path, write_to_file: boo
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df
+
+
+@is_data_generator("mixed_dataset_with_missing_values")
+def generate_mixed_dataframe_with_missing_values(output_path: Path, write_to_file: bool = True) -> pd.DataFrame:
+    """
+    Numeric columns `x1`..`x3` and categorical columns `color` and `size`. Missing values are in `x1` (rows 0-9),
+    `x2` (rows 5-24, partially overlapping with `x1`), and `color` (rows 30-39); `x3` and `size` are complete.
+    """
+    rng = np.random.default_rng(defaults.SEED)
+    numeric_shape = (defaults.SAMPLE_SIZE, 3)
+    numeric = np.round(rng.uniform(defaults.NUMERIC_MIN, defaults.NUMERIC_MAX, size=numeric_shape), 0)
+    df = pd.DataFrame(numeric, columns=["x1", "x2", "x3"])
+    df["color"] = rng.choice(["red", "green", "blue"], size=defaults.SAMPLE_SIZE, p=[0.5, 0.3, 0.2])
+    df["size"] = rng.choice(["small", "large"], size=defaults.SAMPLE_SIZE)
+    df.loc[0:9, "x1"] = np.nan
+    df.loc[5:24, "x2"] = np.nan
+    df["color"] = df["color"].astype(object)
+    df.loc[30:39, "color"] = np.nan
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df

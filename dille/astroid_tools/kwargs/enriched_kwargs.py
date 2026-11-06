@@ -38,7 +38,10 @@ class EnrichedKwargs(Kwargs):
         return argument
 
     def get_node[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
-        """Return an astroid argument without resolving names through the data tracer."""
+        """
+        Return an astroid argument without resolving names through the data tracer.
+        Raises a `TypeError` when the returned object is not a `NodeNG` object.
+        """
         argument = super().get(keyword)
         if not isinstance(argument, node_type):
             raise TypeError(f'Expected {node_type} for "{keyword}", received {type(argument)}.')

@@ -26,13 +26,13 @@ def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_
     """
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(data_parameter)
-    columns = context.state.property_resolver.get_properties(data_argument, properties="columns")
+    columns = context.state.property_resolver.get_property(data_argument, property="columns", prop_type=list[str])
     if len(columns) == 1:
         # If there is only one feature, there is no bias.
         return True
     cardinalities = list()
     for column in columns:
-        cardinality = context.state.property_resolver.get_properties(data_argument, properties="nunique", column_name=column)
+        cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
         cardinalities.append(cardinality)
     n_splits = [n - 1 for n in cardinalities]
     total_splits = sum(n_splits)
@@ -64,11 +64,11 @@ def no_unequal_cardinalities_by_random_chance(
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(data_parameter)
-    columns = context.state.property_resolver.get_properties(data_argument, properties="columns")
+    columns = context.state.property_resolver.get_property(data_argument, property="columns", prop_type=list[str])
     lowest_cardinality = 9999999999999999
     highest_cardinality = 0
     for column in columns:
-        cardinality = context.state.property_resolver.get_properties(data_argument, properties="nunique", column_name=column)
+        cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
         lowest_cardinality = min(lowest_cardinality, cardinality)
         highest_cardinality = max(highest_cardinality, cardinality)
 
@@ -134,7 +134,7 @@ def no_class_imbalance_without_mitigation(
     value_counts = context.state.property_resolver.get_property(
         node=target_input, property="value_counts", with_any_column=True
     )
-    observed = list(value_counts.values)
+    observed = list(value_counts.values())
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
     has_significant_difference = p_value < max_p_value

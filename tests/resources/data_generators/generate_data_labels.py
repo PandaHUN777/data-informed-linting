@@ -53,3 +53,13 @@ def generate_unique_data_labels(output_path: Path, write_to_file: bool = True):
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df
+
+
+@is_data_generator("imbalanced_string_labels")
+def generate_imbalanced_string_data_labels(output_path: Path, write_to_file: bool = True):
+    """The `imbalanced_binary_labels` with the classes 0 and 1 named "no" and "yes"."""
+    df = generate_imbalanced_binary_data_labels(output_path, write_to_file=False)
+    df["y"] = df["y"].map({0: "no", 1: "yes"})
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df

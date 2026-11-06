@@ -42,14 +42,14 @@ def train_test_split_row_count(context: GuaranteeCalculationContext) -> int:
     is_train = context.output_idx % 2 == 0
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     source_data = kwargs.get("arrays")[input_idx]
-    source_rows = context.state.property_resolver.get_properties(node=source_data, properties="row_count", with_any_column=True)
+    source_rows = context.state.property_resolver.get_property(node=source_data, property="row_count", with_any_column=True)
     split_size = train_size if is_train else test_size
     return int(numpy.ceil(source_rows * split_size))
 
 
 def inherit_property_from_node(context: GuaranteeCalculationContext, input_data: nodes.NodeNG):
-    return context.state.property_resolver.get_properties(
+    return context.state.property_resolver.get_property(
         node=input_data,
-        properties=context.property_name,
+        property=context.property_name,
         column_name=context.target_column,
     )

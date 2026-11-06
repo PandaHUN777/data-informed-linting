@@ -2,13 +2,11 @@ from numbers import Real
 from typing import Any
 
 import astroid.nodes as nodes
-from pandas import Series
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn import constructor_value_is, get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee
-from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from
 
 _RANDOM_OVER_SAMPLER = "imblearn.over_sampling.RandomOverSampler.fit_resample"
 _INPUT_PARAMETERS = ("X", "y")
@@ -67,10 +65,10 @@ def random_over_sampler_value_support(context: GuaranteeCalculationContext) -> A
     applies_to=("value_counts",),
     precondition=lambda context: context.output_idx == _LABELS_OUTPUT_IDX,
 )
-def random_over_sampler_label_counts(context: GuaranteeCalculationContext) -> Any:
+def random_over_sampler_label_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
     class_counts = _resampled_class_counts(context)
-    value_counts = Series(class_counts, name="count").sort_values(ascending=False)
-    value_counts = build_pandas_object_proxy_from(value_counts)
+    # Keeps the descending-count order of `Series.value_counts`.
+    value_counts = dict(sorted(class_counts.items(), key=lambda item: item[1], reverse=True))
     return value_counts
 
 
@@ -92,8 +90,7 @@ def _resampled_class_counts(context: GuaranteeCalculationContext) -> dict[Any, i
     if not isinstance(labels, nodes.NodeNG):
         raise TypeError("RandomOverSampler y input must resolve to an AST node")
     label_counts = context.state.property_resolver.get_property(node=labels, property="value_counts", with_any_column=True)
-    # Shadow properties are object proxies that expose the attributes, but not the methods, of a `pandas.Series`.
-    class_counts = {label: int(count) for label, count in zip(label_counts.index.values, label_counts.values)}
+    class_counts = dict(label_counts)
     strategy = _sampling_strategy(get_constructor_kwargs(context))
     if isinstance(strategy, dict):
         resampled = _resample_with_dict(class_counts, strategy)
