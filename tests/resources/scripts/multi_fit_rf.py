@@ -1,7 +1,7 @@
-import sklearn.ensemble
 import pandas
-import sklearn.preprocessing
+import sklearn.ensemble
 import sklearn.model_selection
+import sklearn.preprocessing
 
 df = pandas.read_csv(r"{data_path_0}")
 X = df[["x1", "x2", "x97"]]

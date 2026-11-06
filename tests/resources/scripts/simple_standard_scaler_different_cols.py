@@ -1,5 +1,5 @@
-import sklearn.preprocessing
 import pandas
+import sklearn.preprocessing
 
 df = pandas.read_csv(r"{data_path_0}")
 sub_df = df[["x1", "x2", "x97"]]
