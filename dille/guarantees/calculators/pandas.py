@@ -225,8 +225,8 @@ def _get_value_counts_dict(context: GuaranteeCalculationContext, *, node: nodes.
 
 def get_dummies_structure(context: GuaranteeCalculationContext) -> Any:
     """Calculates the `columns`, `column_count`, `row_count`, or `shape` of a `pandas.get_dummies` result."""
-    if context.property_name not in {'columns', 'column_count', 'row_count', 'shape'}:
-        raise ValueError(f'get_dummies structure does not support property {context.property_name}')
+    if context.property_name not in {"columns", "column_count", "row_count", "shape"}:
+        raise ValueError(f"get_dummies structure does not support property {context.property_name}")
     data = _get_dummies_data(context)
     layout = _get_dummies_layout(context, data=data)
     columns = [output_column.name for output_column in layout]

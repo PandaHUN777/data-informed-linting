@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Optional, Tuple, overload, Type
+from typing import Any, Optional, Tuple, Type, overload
 
 import astroid.nodes as nodes
 
@@ -69,14 +69,8 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
 
     @overload
     def get_property(
-        self,
-        node: nodes.NodeNG,
-        property: str,
-        column_name: Optional[str] = None,
-        *,
-        with_any_column: bool = False
-    ) -> Any:
-        ...
+        self, node: nodes.NodeNG, property: str, column_name: Optional[str] = None, *, with_any_column: bool = False
+    ) -> Any: ...
 
     @overload
     def get_property[T](
@@ -86,7 +80,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: Type[T],
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> T: ...
 
     @overload
@@ -97,7 +91,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: tuple[Type[T1], Type[T2]],
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> tuple[T1, T2]: ...
 
     @overload
@@ -108,7 +102,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: tuple[Type[T1], Type[T2], Type[T3]],
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> tuple[T1, T2, T3]: ...
 
     @overload
@@ -119,7 +113,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: tuple[Type[T1], Type[T2], Type[T3], Type[T4]],
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> tuple[T1, T2, T3, T4]: ...
 
     @overload
@@ -130,7 +124,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: Optional[Type | tuple[Type, ...]] = None,
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> Any | tuple[Any]: ...
 
     def get_property(
@@ -140,7 +134,7 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         column_name: Optional[str] = None,
         *,
         prop_type: Optional[Type | tuple[Type, ...]] = None,
-        with_any_column: bool = False
+        with_any_column: bool = False,
     ) -> Any | tuple[Any]:
         column_name = self._resolve_column_name(node, with_any_column, column_name)
         context = _CalculatePropertyContext(node=node, property_name=property, node_idx=None, column_name=column_name)
