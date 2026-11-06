@@ -11,7 +11,7 @@ from dille.rules.evaluators.structural.multiple_comparisons import (
 
 @multi_rule(
     rule_id="SKM-0201",
-    tags=["structural", "jss-s3"],
+    tags=["structural", "jss-s3", "jss"],
     api="sklearn.metrics",
     endpoints=tuple(ALL_EVALUATION_METRIC_FUNCTIONS) + tuple(ALL_SCORING_FUNCTIONS),
 )
