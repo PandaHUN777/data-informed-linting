@@ -7,7 +7,9 @@ import astroid.nodes as nodes
 from astroid.const import Context
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.types import AstroidName, NameLike
+from dille.exceptions.decorator import raise_as
 from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_trace import DataTrace
 from dille.util.check_type import check_type
@@ -18,6 +20,10 @@ _SUBSCRIPT_NAME_FORMAT = "[{}]"
 
 
 DataTraceKey: TypeAlias = Tuple[str, ...]
+
+
+class DataTraceException(DilleAstroidNodeException):
+    """Raised when data tracing fails."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -41,6 +47,7 @@ class DataTracer:
         self._data: dict[DataTraceKey, DataTrace] = dict()
         self._key_resolver = _DataTracerKeyResolver(data_tracer=self)
 
+    @raise_as(DataTraceException)
     def get_singular_key(self, node: nodes.NodeNG) -> DataTraceKey:
         trace_key = self.get_key(node, include_sub_keys=False)
         if isinstance(trace_key, list):
@@ -50,6 +57,7 @@ class DataTracer:
         else:
             return trace_key
 
+    @raise_as(DataTraceException)
     def get_key(self, node: nodes.NodeNG, *, include_sub_keys: bool = False) -> DataTraceKey | list[DataTraceKey]:
         trace_keys = self._get_key(node)
         trace_keys = self._parse_key_to_public_interface(trace_keys)
@@ -60,6 +68,7 @@ class DataTracer:
             trace_keys.extend(sub_keys)
         return trace_keys
 
+    @raise_as(DataTraceException)
     def add_trace(self, node: nodes.NodeNG) -> DataTraceKey | list[DataTraceKey]:
         # The node must be assignable (on the left-hand side of an assignment,
         # such as `x = ...`).
@@ -111,6 +120,7 @@ class DataTracer:
             trace_keys_ = trace_keys.key
         return trace_keys_
 
+    @raise_as(DataTraceException)
     def add_trace_with_other_canonical_name(
         self, key_node: nodes.NodeNG, other_node: nodes.NodeNG
     ) -> DataTraceKey | list[DataTraceKey]:
@@ -133,6 +143,7 @@ class DataTracer:
         trace_key = self._parse_key_to_public_interface(trace_key)
         return trace_key
 
+    @raise_as(DataTraceException)
     def get_trace(self, node: nodes.NodeNG) -> DataTrace | list[DataTrace]:
         trace_key = self.get_key(node)
         if isinstance(trace_key, list):
@@ -145,6 +156,7 @@ class DataTracer:
             trace = self.get_trace_with_key(trace_key)
             return trace
 
+    @raise_as(DataTraceException)
     def get_singular_trace(self, node: nodes.NodeNG) -> DataTrace:
         """
         Helper method that can be used when you're sure you
@@ -159,6 +171,7 @@ class DataTracer:
             trace = trace[0]
             return trace
 
+    @raise_as(DataTraceException)
     def resolve_to_assigned_value_node(self, name: NameLike) -> nodes.NodeNG | None:
         """
         Retrieves the assigned value of the passed name node.
@@ -174,6 +187,7 @@ class DataTracer:
             value = self.resolve_to_assigned_value_node(value)
         return value
 
+    @raise_as(DataTraceException)
     def resolve_to_canonical_name_node(self, name_node: AstroidName) -> nodes.AssignName:
         """
         Retrieves the `AssignName` node that, representing the same
@@ -223,6 +237,7 @@ class DataTracer:
             self._data[key.key] = new_trace
         self._data[key.key].add_timestamp(node)
 
+    @raise_as(DataTraceException)
     def get_trace_with_key(self, key: DataTraceKey) -> DataTrace:
         if not self.trace_exists(key):
             raise KeyError(key)
@@ -245,6 +260,7 @@ class DataTracer:
         """
         ...
 
+    @raise_as(DataTraceException)
     def trace_exists(self, key: DataTraceKey | nodes.NodeNG) -> bool:
         if isinstance(key, nodes.NodeNG):
             key = self.get_singular_key(key)

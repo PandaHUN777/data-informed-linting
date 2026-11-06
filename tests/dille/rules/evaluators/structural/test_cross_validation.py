@@ -12,6 +12,16 @@ _CV_EVALUATORS = [ele.split(".")[-1] for ele in CROSS_VALIDATION_ENDPOINTS]
 
 _MISSING_CV_ID = "RFC-0201"
 
+# Additional arguments that make the generated calls valid scikit-learn calls.
+_CV_EVALUATOR_EXTRA_ARGUMENTS = {
+    "validation_curve": ', param_name="max_depth", param_range=[1, 2]',
+}
+_CV_SPLITTER_ARGUMENTS = {
+    "LeavePGroupsOut": "n_groups=2",
+    "LeavePOut": "p=2",
+    "PredefinedSplit": "test_fold=test_fold",
+}
+
 
 class TestMissingCrossValidation(DilleCheckerTestCase):
     RUN_SAFE = False
@@ -19,8 +29,11 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_fit_without_cross_validation_is_reported(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X, y)
             """)
@@ -31,11 +44,17 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
         assert_adds_messages(self, expected)
 
     def test_cross_validation_evaluator_for_same_estimator_is_allowed(self) -> None:
-        evaluator_calls = "\n".join(f"sklearn.model_selection.{name}(model, X, y)" for name in _CV_EVALUATORS)
+        evaluator_calls = "\n".join(
+            f"sklearn.model_selection.{name}(model, X, y{_CV_EVALUATOR_EXTRA_ARGUMENTS.get(name, '')})"
+            for name in _CV_EVALUATORS
+        )
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             """)
         source += evaluator_calls + "\n"
@@ -46,13 +65,19 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_supported_splitters_passed_to_cross_validation_are_allowed(self) -> None:
         evaluator_calls = "\n".join(
-            f"sklearn.model_selection.cross_val_score(model, X, y, cv=sklearn.model_selection.{splitter}())"
+            f"sklearn.model_selection.cross_val_score("
+            f"model, X, y, groups=groups, cv=sklearn.model_selection.{splitter}({_CV_SPLITTER_ARGUMENTS.get(splitter, '')}))"
             for splitter in _CV_SPLITTERS
         )
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            groups = pandas.read_csv("groups.csv")
+            test_fold = pandas.read_csv("test_folds.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             """)
         source += evaluator_calls + "\n"
@@ -63,9 +88,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_manual_kfold_iteration_with_fit_in_loop_is_allowed(self) -> None:
         source = dedent("""
+            import numpy
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = numpy.loadtxt("features.csv", delimiter=",")
+            y = numpy.loadtxt("labels.csv", delimiter=",")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=5)
             for train_indices, test_indices in splitter.split(X):
@@ -77,9 +105,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_manual_kfold_iteration_over_named_iterator_is_allowed(self) -> None:
         source = dedent("""
+            import numpy
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = numpy.loadtxt("features.csv", delimiter=",")
+            y = numpy.loadtxt("labels.csv", delimiter=",")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=5)
             folds = splitter.split(X)
@@ -92,9 +123,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_unconsumed_manual_kfold_splits_do_not_count_as_cross_validation(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=5)
             splits = splitter.split(X)
@@ -108,10 +142,13 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_grid_search_with_splitter_for_same_estimator_is_allowed(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             from sklearn.experimental import enable_halving_search_cv
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             search = sklearn.model_selection.GridSearchCV(
                 model, {"n_estimators": [10]}, cv=sklearn.model_selection.StratifiedKFold()
@@ -135,9 +172,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_unfitted_grid_search_does_not_count_as_cross_validation(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             search = sklearn.model_selection.GridSearchCV(model, {"n_estimators": [10]})
             model.fit(X, y)
@@ -150,9 +190,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_unused_splitter_does_not_count_as_cross_validation(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             cv = sklearn.model_selection.KFold()
             model.fit(X, y)
@@ -165,9 +208,12 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_cross_validation_for_another_estimator_does_not_count(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
             model = sklearn.ensemble.RandomForestClassifier()
             other_model = sklearn.ensemble.RandomForestClassifier()
             sklearn.model_selection.cross_val_score(other_model, X, y)

@@ -1,5 +1,5 @@
-import sklearn.ensemble
 import pandas
+import sklearn.ensemble
 
 df = pandas.read_csv(r"{data_path_0}")
 X = df[["x1"]]

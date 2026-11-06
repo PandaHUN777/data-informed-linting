@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Any, Callable
 
 import astroid
 import astroid.nodes as nodes
@@ -8,8 +9,10 @@ from pylint.testutils.unittest_linter import UnittestLinter
 import dille.exceptions.safe as safe
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-
-TEST_RULE_PACKAGE = "tests.resources.rules"
+from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.guarantee import Guarantee
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.rule import Rule
 
 
 class DilleCheckerTestCase(CheckerTestCase):
@@ -32,10 +35,8 @@ class DilleCheckerTestCase(CheckerTestCase):
     # TODO: Most subclasses overwrite this setting, so it should
     # probably be False by default.
     RUN_SAFE = True
-    # TODO: Make test rules the default for all evaluator tests.
-    # TODO: Implement a manner to inject specific rules into the
-    # checker rather than loading them from a directory.
-    ADD_TEST_RULES = False
+    TEST_RULES: list[Rule | Callable[[RuleEvaluationContext], bool]] = list()
+    TEST_GUARANTEES: list[Guarantee | Callable[[GuaranteeCalculationContext], Any]] = list()
 
     def setup_method(self) -> None:
         self._initialize_checker()
@@ -70,11 +71,13 @@ class DilleCheckerTestCase(CheckerTestCase):
         if self.TARGET_RULES:
             config = checker_kwargs.get("config") or DatasetApiConflictCheckerConfig()
             checker_kwargs["config"] = replace(config, rule_include_prefixes=self.TARGET_RULES)
-        if self.ADD_TEST_RULES:
-            config = checker_kwargs.get("config") or DatasetApiConflictCheckerConfig()
-            new_rules = (*config.rule_definition_packages, TEST_RULE_PACKAGE)
-            checker_kwargs["config"] = replace(config, rule_definition_packages=new_rules)
         self.checker: DatasetApiConflictChecker = self.CHECKER_CLASS(self.linter, *self.CHECKER_ARGS, **checker_kwargs)
+        if self.TEST_RULES:
+            self.checker.state.rule_registry.inject(self.TEST_RULES)
+        if self.TEST_GUARANTEES:
+            self.checker.state.guarantee_registry.inject(self.TEST_GUARANTEES)
+        if self.TEST_RULES or self.TEST_GUARANTEES:
+            self.checker.refresh_registries()
         for key, value in self.CONFIG.items():
             setattr(self.checker.linter.config, key, value)
         self.checker.open()

@@ -168,3 +168,7 @@ cython_debug/
 #.idea/
 
 uv.lock
+
+# redundant LLM folders
+.claude
+worktrees

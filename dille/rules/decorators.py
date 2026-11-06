@@ -6,7 +6,7 @@ from dille.rules.rule import Rule
 def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None):
     """Stateless decorator used across any number of rule files."""
 
-    def __rule_wrapper(func: Callable[..., bool]):
+    def __rule_wrapper(func: Callable[..., bool]) -> Callable[..., bool]:
         rule_tags = set() if tags is None else set(tags)
         new_rule = Rule(
             id=rule_id,

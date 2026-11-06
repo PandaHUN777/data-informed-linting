@@ -14,9 +14,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_allow_one_algorithm_evaluated_on_test_data(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train, y_train)
             predictions = model.predict(X_test)
@@ -32,9 +37,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
             for metric in ALL_EVALUATION_METRIC_FUNCTIONS
         )
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model_a = sklearn.ensemble.RandomForestClassifier()
             model_a.fit(X_train, y_train)
             predictions_a = model_a.predict(X_test)
@@ -57,9 +67,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
             for metric in ALL_EVALUATION_METRIC_FUNCTIONS
         )
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train, y_train)
             predictions_a = model.predict(X_test)
@@ -84,9 +99,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
             for metric in ALL_EVALUATION_METRIC_FUNCTIONS
         )
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model = sklearn.ensemble.RandomForestClassifier(n_estimators=100)
             model.fit(X_train, y_train)
             predictions_a = model.predict(X_test)
@@ -105,9 +125,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_report_cross_model_comparisons_different_variable_names(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model_a = sklearn.ensemble.RandomForestClassifier()
             model_a.fit(X_train, y_train)
             predictions_a = model_a.predict(X_test)
@@ -129,9 +154,18 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_allow_two_model_evaluations_with_different_test_data(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            X_test_a = pandas.read_csv("test_a_features.csv")
+            y_test_a = pandas.read_csv("test_a_labels.csv")
+            X_test_b = pandas.read_csv("test_b_features.csv")
+            y_test_b = pandas.read_csv("test_b_labels.csv")
             model_a = sklearn.ensemble.RandomForestClassifier()
             model_a.fit(X_train, y_train)
             predictions_a = model_a.predict(X_test_a)
@@ -147,11 +181,16 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_report_cross_model_evaluations_with_different_preprocessing_types(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
-            import sklearn.metrics
-            import sklearn.preprocessing
             import sklearn.impute
+            import sklearn.metrics
+            import sklearn.model_selection
+            import sklearn.preprocessing
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             scaler = sklearn.preprocessing.StandardScaler()
             imputer = sklearn.impute.SimpleImputer()
             model_a = sklearn.ensemble.RandomForestClassifier()
@@ -172,11 +211,16 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_report_cross_model_evaluation_with_different_preprocessing_step_counts(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
-            import sklearn.metrics
-            import sklearn.preprocessing
             import sklearn.impute
+            import sklearn.metrics
+            import sklearn.model_selection
+            import sklearn.preprocessing
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             scaler = sklearn.preprocessing.StandardScaler()
             imputer = sklearn.impute.SimpleImputer()
             model_a = sklearn.ensemble.RandomForestClassifier()
@@ -197,10 +241,17 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_allow_cross_model_evaluations_with_different_sources(self) -> None:
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
             import sklearn.preprocessing
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            y_test_a = pandas.read_csv("test_a_labels.csv")
+            y_test_b = pandas.read_csv("test_b_labels.csv")
             test_a = pandas.read_csv("test_a.csv")
             test_b = pandas.read_csv("test_b.csv")
             scaler_a = sklearn.preprocessing.StandardScaler()
@@ -221,9 +272,14 @@ class TestMultipleComparisons(DilleCheckerTestCase):
     def test_allow_evaluate_one_algorithm_with_multiple_metrics(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y_test, predictions)" for metric in ALL_EVALUATION_METRIC_FUNCTIONS)
         source = dedent("""
+            import pandas
             import sklearn.ensemble
             import sklearn.metrics
+            import sklearn.model_selection
 
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
             model = sklearn.ensemble.RandomForestClassifier()
             model.fit(X_train, y_train)
             predictions = model.predict(X_test)
@@ -235,10 +291,13 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
     def test_allow_manual_kfold_evaluations_of_one_algorithm(self) -> None:
         source = dedent("""
+            import numpy
             import sklearn.ensemble
             import sklearn.metrics
             import sklearn.model_selection
 
+            X = numpy.loadtxt("features.csv", delimiter=",")
+            y = numpy.loadtxt("labels.csv", delimiter=",")
             model = sklearn.ensemble.RandomForestClassifier()
             splitter = sklearn.model_selection.KFold(n_splits=2)
             for train_indices, test_indices in splitter.split(X):

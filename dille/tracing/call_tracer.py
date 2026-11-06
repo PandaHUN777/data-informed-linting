@@ -6,10 +6,12 @@ import astroid
 import astroid.nodes as nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.checker_state import CheckerState
+from dille.exceptions.decorator import raise_as
 from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.util.dicts.safe_dict import SafeDict
@@ -19,8 +21,16 @@ logger = logging.getLogger(__name__)
 NameType: TypeAlias = nodes.Subscript | nodes.Name | nodes.AssignName | nodes.AssignAttr | nodes.Attribute
 
 
+class CallTracerException(DilleAstroidNodeException):
+    """Error that's raised when the CallTracer fails."""
+
+
 class NoSuchCallException(DilleException):
-    pass
+    """Error that's raised when the requested call does not exist."""
+
+
+# TODO: This exception is almost useless as it's immediately
+# encapsulated in a CallTracerException. We can probably remove this.
 
 
 class CallTracer(AstroidCommandHelper[None]):
@@ -29,6 +39,7 @@ class CallTracer(AstroidCommandHelper[None]):
         self._call_trace = SafeDict[tuple, list](default_value=list)
         super().__init__(command_prefix="_add_trace_for_")
 
+    @raise_as(CallTracerException)
     def add_trace(self, node: nodes.NodeNG):
         trace = self.invoke_command(node)
         return trace
@@ -69,12 +80,14 @@ class CallTracer(AstroidCommandHelper[None]):
             key = _resolve_named_object(targ)
             self._call_trace[key].append(call_node)
 
+    @raise_as(CallTracerException)
     def get_trace(self, call_node: nodes.Call) -> Sequence[nodes.NodeNG]:
         obj_name = _get_name_from_call(call_node)
         key = (*obj_name[:-1],)
         trace = self._call_trace[key]
         return trace
 
+    @raise_as(CallTracerException)
     def get_constructor_of(self, node: nodes.Call, constructor_name: Optional[str] = None) -> Optional[nodes.NodeNG]:
         is_constructor = _is_constructor(node, constructor_name)
         if is_constructor is True:
@@ -102,6 +115,7 @@ class CallTracer(AstroidCommandHelper[None]):
             raise NoSuchCallException(f"Constructor for {node_to_string(node)}, where {constructor_name=}.")
         return constr_call
 
+    @raise_as(CallTracerException)
     def get_constructor_kwargs_of_unsafe(self, call_node: nodes.Call) -> EnrichedKwargs:
         """
         Wrapper for `get_constructor_kwargs_of` that raises an error when the built kwargs is `None`
@@ -116,6 +130,7 @@ class CallTracer(AstroidCommandHelper[None]):
             raise DilleException(f"Could not find kwargs for call node {call_node}")
         return kwargs
 
+    @raise_as(CallTracerException)
     def get_constructor_kwargs_of(self, call_node: nodes.Call) -> Optional[EnrichedKwargs]:
         """
         Helper method that calls `get_constructor_of`
@@ -129,6 +144,7 @@ class CallTracer(AstroidCommandHelper[None]):
         kwargs = self._state.node_kwarg_resolver.get(constructor)
         return kwargs
 
+    @raise_as(CallTracerException)
     def get_last_call_of_type(
         self, call_node: nodes.Call, method_name: str | Collection[str], *, inclusive: bool = False
     ) -> nodes.Call | None:
@@ -173,6 +189,7 @@ class CallTracer(AstroidCommandHelper[None]):
             raise TypeError("last_constr must be astroid.nodes.Call")
         return last_constr
 
+    @raise_as(CallTracerException)
     def get_last_call_kwargs_of_type(self, call_node: nodes.Call, method_name: str | Sequence[str]) -> Optional[EnrichedKwargs]:
         """
         Helper method that calls `get_last_call_of_type`

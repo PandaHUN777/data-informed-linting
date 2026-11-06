@@ -21,6 +21,17 @@ class DefinitionRegistry[TDefinition: Definition](ABC):
         for definition in definitions:
             self.add_definition(definition)
 
+    def inject(self, definitions: Iterable[TDefinition | Any]) -> None:
+        """Add definitions supplied directly by a caller."""
+        for definition_or_object in definitions:
+            if isinstance(definition_or_object, Definition):
+                self.add_definition(definition_or_object)  # type: ignore
+                continue
+            definitions_from_object = self._get_definitions_from_object(definition_or_object)
+            if definitions_from_object is None:
+                raise TypeError(f"Object does not define a {self._definition_name}: {definition_or_object!r}")
+            self.add_many(definitions_from_object)
+
     def add_definition(self, definition: TDefinition) -> None:
         definition_id = definition.id
         if definition_id in self._registry:
