@@ -179,7 +179,7 @@ def invalid_oob_score_without_bootstrap(context: RuleEvaluationContext) -> bool:
     return not oob_score_without_bootstrap
 
 
-@rule(rule_id="RFC-0017", api_endpoint=_CONSTR_ENDPOINT, tags=["hyperparameter", "jss-h2", "jss"])
+@rule(rule_id="RFC-0017", api_endpoint=_CONSTR_ENDPOINT, tags=["hyperparameter", "tosem-h2", "tosem"])
 def no_huge_forest(context: RuleEvaluationContext) -> bool:
     """
     The total number of trained subtrees should not be high as more
@@ -198,7 +198,7 @@ _PREDICTOR_PARAMETER = "X"
 _LABEL_PARAMETER = "y"
 
 
-@rule(rule_id="RFC-0101", api_endpoint=_FIT_ENDPOINT, tags=["data", "jss-d7", "jss"])
+@rule(rule_id="RFC-0101", api_endpoint=_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"])
 def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     """
     If the number of unique elements in the labels is
@@ -212,7 +212,7 @@ def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id="RFC-0109", api_endpoint=_FIT_ENDPOINT, tags=["data", "jss-d6", "jss"])
+@rule(rule_id="RFC-0109", api_endpoint=_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"])
 def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
     """
     The feature importance metric is known to be biased towards features with a high cardinality.
@@ -243,7 +243,7 @@ def no_unequal_feature_cardinalities(context: RuleEvaluationContext) -> bool:
     return low_enough
 
 
-@rule(rule_id="RFC-0102", api_endpoint=_FIT_ENDPOINT, tags=["data", "jss-d1", "jss"])
+@rule(rule_id="RFC-0102", api_endpoint=_FIT_ENDPOINT, tags=["data", "tosem-d1", "tosem"])
 def no_class_imbalance_on_fit(context: RuleEvaluationContext) -> bool:
     """
     'The predicted variable must have balanced classes as
@@ -322,7 +322,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
     return max_features
 
 
-@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-h1", "jss"])
+@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "tosem-h1", "tosem"])
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     """
     'You should reduce the max_samples hyperparameter.
@@ -362,7 +362,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     return reasonably_small
 
 
-@rule(rule_id="RFC-0105", api_endpoint=_FIT_ENDPOINT, tags=["data", "jss-d5", "jss"])
+@rule(rule_id="RFC-0105", api_endpoint=_FIT_ENDPOINT, tags=["data", "tosem-d5", "tosem"])
 def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     """
     'Random forests have been shown to be biased towards features
@@ -382,7 +382,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
     return has_no_missing_data
 
 
-@rule(rule_id="RFC-0106", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d3", "jss"])
+@rule(rule_id="RFC-0106", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "tosem-d3", "tosem"])
 def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     """
     The subtrees used in random forest models grow very large when you
@@ -416,7 +416,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     return is_managed
 
 
-@rule(rule_id="RFC-0107", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "jss-d4", "jss"])
+@rule(rule_id="RFC-0107", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "tosem-d4", "tosem"])
 def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     """
     Datasets with a high number of features generally benefit from an increased
@@ -442,7 +442,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     return high_enough
 
 
-@rule(rule_id="RFC-0108", api_endpoint=_FIT_ENDPOINT, tags=["data", "jss-d2", "jss"])
+@rule(rule_id="RFC-0108", api_endpoint=_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"])
 def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     """
     The importance metric is known to be unreliable when features are correlated with
@@ -473,7 +473,7 @@ def use_cross_validation(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0202",
-    tags=["structural", "jss-s5", "jss"],
+    tags=["structural", "tosem-s5", "tosem"],
     api=_CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
@@ -491,7 +491,7 @@ def no_unequal_data_preprocessing(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0203",
-    tags=["structural", "jss-s2", "jss"],
+    tags=["structural", "tosem-s2", "tosem"],
     api=_CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
@@ -512,7 +512,7 @@ def random_train_and_validation_data(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0206",
-    tags=["structural", "jss-s4", "jss"],
+    tags=["structural", "tosem-s4", "tosem"],
     api="sklearn.metrics",
     endpoints=_ALL_EVALUATION_METRIC_FUNCTIONS,
 )
@@ -525,7 +525,7 @@ def no_invalid_classification_metrics(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0208",
-    tags=["structural", "jss-s4", "jss"],
+    tags=["structural", "tosem-s4", "tosem"],
     api="sklearn.model_selection",
     endpoints=[
         "cross_val_score",
@@ -546,7 +546,7 @@ def no_invalid_model_selection_scoring(context: RuleEvaluationContext) -> bool:
 
 @multi_rule(
     rule_id="RFC-0207",
-    tags=["structural", "jss-s6", "jss"],
+    tags=["structural", "tosem-s6", "tosem"],
     api=_CONSTR_ENDPOINT,
     endpoints=["apply", "decision_path", "predict", "predict_log_proba", "predict_proba", "score"],
 )
