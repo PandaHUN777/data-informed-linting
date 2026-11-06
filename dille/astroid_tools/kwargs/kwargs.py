@@ -9,7 +9,14 @@ from dille.astroid_tools.kwargs.function_interface import FunctionInterface
 
 @dataclass
 class Kwarg:
-    """Data class for a single kwarg."""
+    """
+    Represents a single keyword argument and whether its value is a default.
+
+    Attributes:
+        value (Any): The value of the keyword argument.
+        is_default (bool): True if ``value`` came from a default rather than
+            being supplied explicitly. Defaults to False.
+    """
 
     value: Any
     is_default: bool = False
@@ -56,6 +63,10 @@ class Kwargs:
         return has_key
 
     def is_default_kwarg(self, key: str):
+        """
+        Returns true if the parameter is not explicitly set by the caller and
+        its value is derived from the method's default values.
+        """
         is_default = key not in self._kwargs or self._kwargs[key].is_default
         return is_default
 

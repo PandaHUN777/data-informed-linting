@@ -353,7 +353,7 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
         labels = kwargs.get(_LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
             raise TypeError("labels must be astroid.nodes.NodeNG")
-        row_count = context.state.property_resolver.get_properties(node=labels, properties="row_count", with_any_column=True)
+        row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
         if not isinstance(row_count, float | int):
             raise TypeError("row_count must be a float or integer.")
         row_count = int(row_count)

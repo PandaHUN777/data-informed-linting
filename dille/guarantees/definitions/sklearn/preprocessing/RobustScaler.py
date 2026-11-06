@@ -1,0 +1,94 @@
+from numbers import Number
+from typing import Any
+
+from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.sklearn import (
+    constructor_value_is,
+    get_constructor_kwargs,
+    get_fitted_input,
+    get_float_output_dtype,
+)
+from dille.guarantees.decorators import multi_guarantee
+
+_ENDPOINT = "sklearn.preprocessing.RobustScaler"
+_TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
+
+# The fitted center and scale equal the shadow `median`, `q25`, and `q75` properties only
+# for the default quantile range, as both use linearly interpolated percentiles.
+_DEFAULT_QUANTILE_RANGE = (25.0, 75.0)
+
+# Statistics `s` for which `z = (x - c) / s` yields `(s - c) / s`.
+_LOCATION_PROPERTIES = ("mean", "median", "q25", "q75", "min", "max")
+# Statistics `s` for which `z = (x - c) / s` yields `s / s**exponent`.
+_SPREAD_PROPERTY_EXPONENTS = (("std", 1), ("variance", 2))
+
+
+@multi_guarantee(
+    guarantee_id="RS-0001",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("columns", "column_count", "shape", "row_count", "hasna", "nunique"),
+)
+def robust_scaler_inherited_structure(context: GuaranteeCalculationContext) -> Any:
+    return inherit_property(context, data_parameter="X")
+
+
+@multi_guarantee(
+    guarantee_id="RS-0002",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("pearson", "spearman", "kendall", "skew", "kurtosis", "max_z_score", "max_mad_score"),
+)
+def robust_scaler_positive_affine_invariants(context: GuaranteeCalculationContext) -> Any:
+    """Every feature is shifted and multiplied by a positive constant, which leaves these statistics unchanged."""
+    return inherit_property(context, data_parameter="X")
+
+
+@multi_guarantee(
+    guarantee_id="RS-0003",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("dtype",),
+)
+def robust_scaler_dtype(context: GuaranteeCalculationContext) -> str:
+    return get_float_output_dtype(context, data_parameter="X")
+
+
+@multi_guarantee(
+    guarantee_id="RS-0004",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=(*_LOCATION_PROPERTIES, *(name for name, _ in _SPREAD_PROPERTY_EXPONENTS)),
+    precondition=lambda context: _uses_default_scale_definition(context),
+)
+def robust_scaler_affine_statistics(context: GuaranteeCalculationContext) -> Number:
+    """`z = (x - c) / s`, where `c` is the fitted median and `s` the fitted interquartile range."""
+    center, scale = _fitted_center_and_scale(context)
+    transform_value = inherit_property(context, data_parameter="X")
+    spread_exponents = dict(_SPREAD_PROPERTY_EXPONENTS)
+    if context.property_name in spread_exponents:
+        scaled_value = transform_value / scale ** spread_exponents[context.property_name]
+    else:
+        scaled_value = (transform_value - center) / scale
+    return scaled_value
+
+
+def _uses_default_scale_definition(context: GuaranteeCalculationContext) -> bool:
+    has_default_range = constructor_value_is(context, parameter="quantile_range", expected=_DEFAULT_QUANTILE_RANGE)
+    has_no_unit_variance = constructor_value_is(context, parameter="unit_variance", expected=False)
+    uses_default = has_default_range and has_no_unit_variance
+    return uses_default
+
+
+def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[float, float]:
+    constructor_kwargs = get_constructor_kwargs(context)
+    with_centering = constructor_kwargs.get_const("with_centering")
+    with_scaling = constructor_kwargs.get_const("with_scaling")
+    if not isinstance(with_centering, bool) or not isinstance(with_scaling, bool):
+        raise NotImplementedError("RobustScaler requires statically known with_centering and with_scaling arguments")
+    fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
+    fit_median, fit_q25, fit_q75 = context.state.property_resolver.get_properties(
+        node=fit_data, properties=["median", "q25", "q75"], column_name=context.target_column
+    )
+    center = fit_median if with_centering else 0.0
+    interquartile_range = fit_q75 - fit_q25
+    # sklearn replaces a zero scale by one, leaving constant features unscaled.
+    scale = interquartile_range if with_scaling and interquartile_range != 0 else 1.0
+    return center, scale

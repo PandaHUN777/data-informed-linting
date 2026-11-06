@@ -62,7 +62,7 @@ def _evaluate_rule_for_dataframe(
 
     # Evaluates the rule for each column in each dataframe.
     for df_name in data_arguments:
-        columns = context.state.property_resolver.get_properties(node=df_name, properties="columns")
+        columns = context.state.property_resolver.get_property(node=df_name, property="columns", prop_type=list[str])
         for column in columns:
             merged_kwargs = {**rule_kwargs, **evaluation_state}
             results = rule_method(df_name, column, **merged_kwargs)

@@ -1,4 +1,4 @@
-from typing import cast
+from typing import cast, Type
 
 from astroid import nodes, parse
 
@@ -21,8 +21,8 @@ class FakeKwargs:
 
 
 class FakePropertyResolver:
-    def get_properties(self, node: nodes.NodeNG, properties: str):
-        assert properties == "columns"
+    def get_property(self, node: nodes.NodeNG, property: str, prop_type: Type):
+        assert property == "columns"
         assert isinstance(node, nodes.Const)
         return {"first": ["a", "b"], "second": ["c"]}[node.value]
 

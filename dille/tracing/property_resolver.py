@@ -2,7 +2,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, Optional, Tuple, overload
+from typing import Any, Optional, Tuple, overload, Type
 
 import astroid.nodes as nodes
 
@@ -14,6 +14,7 @@ from dille.base.checker_state import CheckerState
 from dille.exceptions.decorator import raise_as
 from dille.guarantees.calculator import GuaranteeRequest
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -66,22 +67,88 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         self._state = state
         super().__init__(invoker=self, command_prefix="_resolve_property_for_")
 
+    @overload
     def get_property(
-        self, node: nodes.NodeNG, property: str, column_name: Optional[str] = None, with_any_column: bool = False
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        with_any_column: bool = False
     ) -> Any:
+        ...
+
+    @overload
+    def get_property[T](
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: Type[T],
+        with_any_column: bool = False
+    ) -> T: ...
+
+    @overload
+    def get_property[T1, T2](
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: tuple[Type[T1], Type[T2]],
+        with_any_column: bool = False
+    ) -> tuple[T1, T2]: ...
+
+    @overload
+    def get_property[T1, T2, T3](
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: tuple[Type[T1], Type[T2], Type[T3]],
+        with_any_column: bool = False
+    ) -> tuple[T1, T2, T3]: ...
+
+    @overload
+    def get_property[T1, T2, T3, T4](
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: tuple[Type[T1], Type[T2], Type[T3], Type[T4]],
+        with_any_column: bool = False
+    ) -> tuple[T1, T2, T3, T4]: ...
+
+    @overload
+    def get_property(
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: Optional[Type | tuple[Type, ...]] = None,
+        with_any_column: bool = False
+    ) -> Any | tuple[Any]: ...
+
+    def get_property(
+        self,
+        node: nodes.NodeNG,
+        property: str,
+        column_name: Optional[str] = None,
+        *,
+        prop_type: Optional[Type | tuple[Type, ...]] = None,
+        with_any_column: bool = False
+    ) -> Any | tuple[Any]:
         column_name = self._resolve_column_name(node, with_any_column, column_name)
         context = _CalculatePropertyContext(node=node, property_name=property, node_idx=None, column_name=column_name)
         prop = self._resolve_property(context)
-        return prop.value
-
-    @overload
-    def get_properties(
-        self,
-        node: nodes.NodeNG,
-        properties: str,
-        column_name: Optional[str] = None,
-        with_any_column: bool = False,
-    ) -> Any: ...
+        prop_value = prop.value
+        if prop_type is not None:
+            prop_value = check_type(prop_value, prop_type)
+        return prop_value
 
     @overload
     def get_properties(
@@ -89,17 +156,53 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
         node: nodes.NodeNG,
         properties: Sequence[str],
         column_name: Optional[str] = None,
+        *,
         with_any_column: bool = False,
-    ) -> list[Any]: ...
+    ) -> tuple[Any, ...]: ...
+
+    @overload
+    def get_properties[T1, T2](
+        self,
+        node: nodes.NodeNG,
+        properties: Sequence[str],
+        column_name: Optional[str] = None,
+        *,
+        prop_types: tuple[Type[T1], Type[T2]],
+        with_any_column: bool = False,
+    ) -> tuple[T1, T2]: ...
+
+    @overload
+    def get_properties[T1, T2, T3](
+        self,
+        node: nodes.NodeNG,
+        properties: Sequence[str],
+        column_name: Optional[str] = None,
+        *,
+        prop_types: tuple[Type[T1], Type[T2], Type[T3]],
+        with_any_column: bool = False,
+    ) -> tuple[T1, T2, T3]: ...
+
+    @overload
+    def get_properties[T1, T2, T3, T4](
+        self,
+        node: nodes.NodeNG,
+        properties: Sequence[str],
+        column_name: Optional[str] = None,
+        *,
+        prop_types: tuple[Type[T1], Type[T2], Type[T3], Type[T4]],
+        with_any_column: bool = False,
+    ) -> tuple[T1, T2, T3, T4]: ...
 
     @raise_as(PropertyResolverError)
     def get_properties(
         self,
         node: nodes.NodeNG,
-        properties: str | Sequence[str],
+        properties: Sequence[str],
         column_name: Optional[str] = None,
+        *,
+        prop_types: Optional[tuple[Type, ...]] = None,
         with_any_column: bool = False,
-    ) -> Any | list[Any]:
+    ) -> tuple[Any, ...]:
         """
         Implements the main logic to retrieve properties through the control/data flow.
         The `node` is the object for which the properties are retrieved, `properties` specifies
@@ -122,7 +225,10 @@ class PropertyResolver(AstroidCommandHelper[_Property]):
             context = _CalculatePropertyContext(node=node, property_name=prop, node_idx=None, column_name=column_name)
             prop = self._resolve_property(context)
             all_properties.append(prop.value)
-        return all_properties
+        if prop_types is not None:
+            for value, expected_type in zip(all_properties, prop_types, strict=True):
+                check_type(value, expected_type)
+        return tuple(all_properties)
 
     def _resolve_column_name(self, node: nodes.NodeNG, with_any_column: bool, column_name: str | None) -> str | None:
         if with_any_column:

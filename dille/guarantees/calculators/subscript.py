@@ -29,7 +29,7 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
         if isinstance(value, nodes.Const | nodes.List):
             yield from __columns_after_subscript(value, context)
         else:
-            columns = context.state.property_resolver.get_properties(node=slice_node, properties="columns")
+            columns = context.state.property_resolver.get_property(node=slice_node, property="columns", prop_type=list[str])
             yield from columns
     else:
         raise NotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
@@ -45,6 +45,25 @@ def shape_after_subscript(context: GuaranteeCalculationContext) -> Tuple[int, in
     n_cols = column_count_after_subscript(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     df = kwargs.get(keyword="self")
-    shape = context.state.property_resolver.get_properties(node=df, properties="shape")
+    shape = context.state.property_resolver.get_property(node=df, property="shape")
     new_shape = (shape[0], n_cols)
     return new_shape
+
+
+def is_series_subscript(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> bool:
+    """
+    Tests whether a value is assigned a single-label column selection (e.g., `df["a"]`), which returns a Series.
+    The subscript guarantees model such a Series as a single-column frame, so it is otherwise indistinguishable.
+    """
+    if not isinstance(node, AstroidName):
+        # Only names are traced back to their assigned values.
+        return False
+    value = context.state.data_tracer.resolve_to_assigned_value_node(node)
+    if not isinstance(value, nodes.Subscript):
+        # Only subscripts are recognized as a source of a Series.
+        return False
+    slice_node = value.slice
+    if isinstance(slice_node, AstroidName):
+        slice_node = context.state.data_tracer.resolve_to_assigned_value_node(slice_node)
+    is_series = isinstance(slice_node, nodes.Const)
+    return is_series

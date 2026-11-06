@@ -146,7 +146,7 @@ def property_less_than_constructor_hyperparameter(
     source = kwargs.get(data_parameter)
     if not isinstance(source, nodes.NodeNG):
         raise TypeError(f"{data_parameter} must be an astroid node")
-    property_value = context.state.property_resolver.get_properties(node=source, properties=property_name, with_any_column=True)
+    property_value = context.state.property_resolver.get_property(node=source, property=property_name, with_any_column=True)
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
