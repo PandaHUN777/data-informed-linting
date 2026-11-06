@@ -54,6 +54,9 @@ dille analyze your_script.py --dille-only --verbose
 
 ### Pylint Plugin
 
+> **Deprecated:** plugin mode will be removed in a future release. In this mode, Pylint analyzes your source without
+> dille's preprocessing step, so most rules cannot be evaluated. Use the standalone CLI (`dille analyze`) instead.
+
 If you prefer to integrate `dille` into your existing Pylint workflow, you can load it as a plugin.
 
 ```bash

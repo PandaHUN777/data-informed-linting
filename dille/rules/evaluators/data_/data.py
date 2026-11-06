@@ -363,21 +363,29 @@ def max_iqr(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationCon
 def is_normally_distributed(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_p_value: float
 ) -> bool:
+    """
+    Passes when the column is approximately normally distributed. Both tests used here have
+    normality as their null hypothesis, so a column only fails when normality is rejected.
+    D'Agostino-Pearson's normaltest becomes overly sensitive for large samples, so its rejection
+    is double-checked with Anderson-Darling; the column fails only when both tests reject normality.
+    """
     normaltest = context.state.property_resolver.get_property(node=data_argument, property="normaltest", column_name=column)
     normal_p_value = normaltest[1]
     if normal_p_value > max_p_value:
-        return False
-    if _max_iqr_for_column(context, data_argument, column, iqr_ratio=1.5):
+        # normaltest cannot reject normality, so the column is considered normal.
         return True
 
     anderson = context.state.property_resolver.get_property(node=data_argument, property="anderson", column_name=column)
     statistic, critical_values, significance_levels = anderson
-    anderson_p_value = 1.0
+    # Anderson-Darling rejects normality at `max_p_value` when the statistic reaches the critical value
+    # of any significance level at or below `max_p_value`.
+    anderson_rejects_normality = False
     for critical_value, significance_level in zip(critical_values, significance_levels):
-        if statistic < critical_value:
+        if significance_level / 100 <= max_p_value and statistic >= critical_value:
+            anderson_rejects_normality = True
             break
-        anderson_p_value = significance_level / 100
-    return anderson_p_value <= max_p_value / 2 and normal_p_value <= max_p_value / 2
+    is_normal = not anderson_rejects_normality
+    return is_normal
 
 
 def mean_and_variance_are_similar(

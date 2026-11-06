@@ -31,6 +31,11 @@ def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Option
     def __multi_rule_wrapper(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rules = list()
+        # NOTE: The numeric suffix of the generated rule IDs is not stable: when `endpoints` is a set
+        # (e.g., the frozensets in `sklearn_endpoint_sets`), its iteration order depends on string hash
+        # randomization, so `RULE-ID-N` can refer to a different endpoint between runs. This is by design;
+        # rule IDs only need to be unique within a run. Select or reference these rules by their prefix
+        # (`rule_id`), never by a full suffixed ID.
         for idx, endpoint in enumerate(endpoints, start=1):
             rule_endpoint = ".".join((api, endpoint))
             new_rule = Rule(

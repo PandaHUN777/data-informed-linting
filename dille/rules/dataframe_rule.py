@@ -55,11 +55,16 @@ def _evaluate_rule_for_dataframe(
             df_names = [df_names]
         data_arguments.extend(df_names)
 
+    # The decorator kwargs are the initial values of the state that is carried between columns (e.g., a
+    # running minimum). They are copied so every evaluation starts from these initial values, rather than
+    # from the state left behind by a previous evaluation (of this rule or of another rule sharing the evaluator).
+    evaluation_state = dict(decorator_kwargs)
+
     # Evaluates the rule for each column in each dataframe.
     for df_name in data_arguments:
         columns = context.state.property_resolver.get_properties(node=df_name, properties="columns")
         for column in columns:
-            merged_kwargs = {**rule_kwargs, **decorator_kwargs}
+            merged_kwargs = {**rule_kwargs, **evaluation_state}
             results = rule_method(df_name, column, **merged_kwargs)
             if isinstance(results, bool):
                 passed = results
@@ -68,6 +73,6 @@ def _evaluate_rule_for_dataframe(
                 passed, *new_kwargs = results
             if not passed:
                 return False
-            for key, value in zip(decorator_kwargs.keys(), new_kwargs, strict=True):
-                decorator_kwargs[key] = value
+            for key, value in zip(evaluation_state.keys(), new_kwargs, strict=True):
+                evaluation_state[key] = value
     return True

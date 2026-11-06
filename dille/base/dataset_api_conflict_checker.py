@@ -48,6 +48,14 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
+        # TODO: The analysis state (data tracer, call tracer, the imports cached by `CallNameResolver`,
+        # the kwargs cached by `NodeKwargResolver`, and the `functools.cache`d methods in the tracing code)
+        # is created once per checker and never reset between modules. When multiple files are analyzed in
+        # one run, traces of earlier files leak into later ones; e.g., `DataTrace._get_properties_at` assumes
+        # timestamps (line numbers) are inserted in ascending order, which no longer holds across files, so
+        # names can resolve to another file's assignments or fail to resolve at all. We currently assume the
+        # tool is completely restarted for each analyzed file. Fixing this requires resetting (or scoping by
+        # module) all of this state, e.g., in `visit_module`, which is not a trivial change.
         self._state = CheckerState()
         state = self._state
 
@@ -172,6 +180,13 @@ class DatasetApiConflictChecker(BaseChecker):
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
+        # TODO: Reported locations refer to the transformed source, not the user's original source.
+        # `has_identity` is always False in the live pipeline: identities are only set by the unused
+        # astroid transformers in `dille.ast_transformation.transformers`, whereas the live (old) pipeline
+        # in `dille.ast_transformation.old` runs with `get_trace=False` (see `dille.api._do_analysis`), so
+        # its trace is discarded. As a result, every message falls through to the `else` branch and is
+        # reported at the transformed node's line/column. Note that `node_identity` also keys identities
+        # by `id(node)` in a global dict, which leaks memory and can return stale identities after ids are reused.
         if has_identity(node):
             # Grabs the pre-AST-transformed node details.
             origin = get_identity(node)

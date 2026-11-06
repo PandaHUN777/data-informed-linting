@@ -21,6 +21,19 @@ def generate_dataframe(output_path: Path, write_to_file: bool = True) -> pd.Data
     return df
 
 
+@is_data_generator("numeric_normal_dataset")
+def generate_normal_dataframe(output_path: Path, write_to_file: bool = True) -> pd.DataFrame:
+    np.random.seed(defaults.SEED)
+    df_shape = (defaults.SAMPLE_SIZE, defaults.FEATURE_COUNT)
+    # Values are not rounded, as rounding would make the data discrete and thereby non-normal.
+    data = np.random.normal(0, 1, size=df_shape)
+    columns = [f"x{i}" for i in range(defaults.FEATURE_COUNT)]
+    df = pd.DataFrame(data, columns=columns)
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df
+
+
 @is_data_generator("numeric_unequally_scaled_dataset")
 def generate_uniqually_scaled_dataframe(output_path: Path, write_to_file: bool = True) -> pd.DataFrame:
     np.random.seed(defaults.SEED)

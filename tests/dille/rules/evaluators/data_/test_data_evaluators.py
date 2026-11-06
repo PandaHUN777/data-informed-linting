@@ -9,6 +9,7 @@ from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages
 HIGH_UNIQUENESS = "RFC-0101"
 MISSING_FEATURE_DATA = "RFC-0105"
 HIGH_FEATURE_CORRELATION = "RFC-0108"
+NON_NORMAL_SCALER_INPUT_PREFIX = "SS-0104"
 
 
 class TestNoHighUniqueness(DilleCheckerTestCase):
@@ -78,3 +79,26 @@ class TestNoHighPairwiseSpearmanCorrelation(DilleCheckerTestCase):
         self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, HIGH_FEATURE_CORRELATION)
+
+
+class TestIsNormallyDistributed(DilleCheckerTestCase):
+    RUN_SAFE = False
+    TARGET_RULES = [NON_NORMAL_SCALER_INPUT_PREFIX]
+
+    def test_reports_uniformly_distributed_features(self) -> None:
+        script = load_data_based_script("simple_standard_scaler", ["numeric_uniform_dataset"])
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("ss.fit"))
+        transform = find_node(ast.body, string_match("ss.transform"))
+
+        assert_adds_messages(
+            self,
+            RegexMessageTest.from_node(f"{NON_NORMAL_SCALER_INPUT_PREFIX}-.*", fit.value),
+            RegexMessageTest.from_node(f"{NON_NORMAL_SCALER_INPUT_PREFIX}-.*", transform.value),
+        )
+
+    def test_allows_normally_distributed_features(self) -> None:
+        script = load_data_based_script("simple_standard_scaler", ["numeric_normal_dataset"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, f"{NON_NORMAL_SCALER_INPUT_PREFIX}-.*")
