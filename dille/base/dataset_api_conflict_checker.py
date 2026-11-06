@@ -95,8 +95,7 @@ class DatasetApiConflictChecker(BaseChecker):
         )
         self._register_rules()
         alias_endpoint_sources = [
-            entry.api_endpoint
-            for entry in (*self._state.rule_registry.all(), *self._state.guarantee_registry.all())
+            entry.api_endpoint for entry in (*self._state.rule_registry.all(), *self._state.guarantee_registry.all())
         ]
         self._state.call_name_resolver.set_aliases(alias_endpoint_sources)
 

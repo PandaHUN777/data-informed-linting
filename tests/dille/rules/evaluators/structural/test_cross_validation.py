@@ -14,7 +14,7 @@ _MISSING_CV_ID = "RFC-0201"
 
 # Additional arguments that make the generated calls valid scikit-learn calls.
 _CV_EVALUATOR_EXTRA_ARGUMENTS = {
-    "validation_curve": ", param_name=\"max_depth\", param_range=[1, 2]",
+    "validation_curve": ', param_name="max_depth", param_range=[1, 2]',
 }
 _CV_SPLITTER_ARGUMENTS = {
     "LeavePGroupsOut": "n_groups=2",
@@ -45,7 +45,8 @@ class TestMissingCrossValidation(DilleCheckerTestCase):
 
     def test_cross_validation_evaluator_for_same_estimator_is_allowed(self) -> None:
         evaluator_calls = "\n".join(
-            f"sklearn.model_selection.{name}(model, X, y{_CV_EVALUATOR_EXTRA_ARGUMENTS.get(name, '')})" for name in _CV_EVALUATORS
+            f"sklearn.model_selection.{name}(model, X, y{_CV_EVALUATOR_EXTRA_ARGUMENTS.get(name, '')})"
+            for name in _CV_EVALUATORS
         )
         source = dedent("""
             import pandas

@@ -1,5 +1,5 @@
 from dataclasses import replace
-from typing import Callable, Any
+from typing import Any, Callable
 
 import astroid
 import astroid.nodes as nodes
@@ -9,10 +9,10 @@ from pylint.testutils.unittest_linter import UnittestLinter
 import dille.exceptions.safe as safe
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.rules.rule import Rule
-from dille.rules.evaluator import RuleEvaluationContext
-from dille.guarantees.guarantee import Guarantee
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.guarantee import Guarantee
+from dille.rules.evaluator import RuleEvaluationContext
+from dille.rules.rule import Rule
 
 
 class DilleCheckerTestCase(CheckerTestCase):

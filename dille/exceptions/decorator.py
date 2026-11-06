@@ -39,4 +39,5 @@ def raise_as(exception: Type[Exception]):
                 raise exception(*args, **kwargs) from ex
 
         return __raise_as_wrapper
+
     return __raise_as_decorator

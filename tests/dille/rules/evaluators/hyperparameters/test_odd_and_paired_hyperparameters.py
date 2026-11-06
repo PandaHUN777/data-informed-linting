@@ -1,11 +1,11 @@
 from textwrap import dedent
 
-from tests.util.ast_node_finder import find_node, string_match
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
-from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.hyperparameters.hyperparameters import hyperparameter_is_odd
+from tests.util.ast_node_finder import find_node, string_match
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages, assert_not_adds_messages_with_pattern
 
 ODD_RULE_ID = "KNC-0007"
 EVEN_RULE_ID = "TEST-HP-0001"

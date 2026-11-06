@@ -5,21 +5,21 @@ from typing import Iterable
 
 import astroid.nodes as nodes
 
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.base.checker_state import CheckerState
 from dille.exceptions.decorator import raise_as
 from dille.exceptions.safe import safe
+from dille.util.check_type import check_type
 from dille.util.importing.aliases.aliases import Aliases
 from dille.util.importing.dynamic_imports import import_object
-from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
-from dille.util.check_type import check_type
-
 
 logger = logging.getLogger(__name__)
 
 
 class NameResolverError(DilleAstroidNodeException):
     """Exception thats thrown when the name resolution process throws an exception."""
+
 
 # TODO: In some cases, when we fail to resolve a (sub-)name, we return the name
 # that we tried to resolve itself (e.g., when we can't resolve subscript return types,
@@ -112,7 +112,7 @@ class CallNameResolver:
         while isinstance(current, nodes.Attribute):
             parts.append(current.attrname)
             current = current.expr
-        # NOTE: We can make an assumption that current is a name because 
+        # NOTE: We can make an assumption that current is a name because
         # the code is preprocessed such that the root of an attribute chain
         # is always a name.
         # TODO: There are instances where the call is made on a subscript.

@@ -6,11 +6,11 @@ from typing import Tuple, TypeAlias, overload
 import astroid.nodes as nodes
 from astroid.const import Context
 
-from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.types import AstroidName, NameLike
-from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.decorator import raise_as
+from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_trace import DataTrace
 from dille.util.check_type import check_type
 

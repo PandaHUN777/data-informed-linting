@@ -6,13 +6,13 @@ import astroid
 import astroid.nodes as nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.checker_state import CheckerState
-from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.decorator import raise_as
-from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
+from dille.exceptions.dille_exception import DilleException
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
 from dille.util.dicts.safe_dict import SafeDict
 
@@ -25,9 +25,12 @@ class CallTracerException(DilleAstroidNodeException):
     """Error that's raised when the CallTracer fails."""
 
 
-class NoSuchCallException(DilleException): ...
-    # TODO: This exception is almost useless as it's immediately
-    # encapsulated in a CallTracerException. We can probably remove this.
+class NoSuchCallException(DilleException):
+    """Error that's raised when the requested call does not exist."""
+
+
+# TODO: This exception is almost useless as it's immediately
+# encapsulated in a CallTracerException. We can probably remove this.
 
 
 class CallTracer(AstroidCommandHelper[None]):

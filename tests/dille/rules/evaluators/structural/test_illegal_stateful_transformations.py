@@ -27,9 +27,7 @@ _NONEXISTENT_ENDPOINTS = {
     "sklearn.model_selection.GridSearchCV.fit_transform",
     "sklearn.model_selection.RandomizedSearchCV.fit_transform",
 }
-_EXISTING_ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS = sorted(
-    ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS - _NONEXISTENT_ENDPOINTS
-)
+_EXISTING_ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS = sorted(ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS - _NONEXISTENT_ENDPOINTS)
 
 
 class TestIllegalTransformations(DilleCheckerTestCase):
@@ -81,7 +79,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -99,7 +97,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -117,7 +115,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -134,7 +132,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -152,9 +150,9 @@ class TestIllegalTransformations(DilleCheckerTestCase):
     def test_transformation_after_split_is_allowed(self) -> None:
         source = dedent("""
             import sklearn.model_selection
-            import sklearn.preprocessing    
+            import sklearn.preprocessing
             import pandas
-            
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -169,7 +167,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
     def test_transformation_on_unrelated_data_is_allowed(self) -> None:
         source = dedent("""
             import sklearn.model_selection
-            import sklearn.preprocessing            
+            import sklearn.preprocessing
             import pandas
 
             unrelated = pandas.read_csv('my_unrelated_data.csv')
@@ -187,7 +185,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
     def test_each_illegal_split_input_is_reported(self) -> None:
         source = dedent("""
             import sklearn.model_selection
-            import sklearn.preprocessing            
+            import sklearn.preprocessing
             import pandas
 
             X = pandas.read_csv('my_file.csv')
@@ -214,7 +212,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -233,7 +231,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -251,7 +249,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -269,7 +267,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 
@@ -289,7 +287,7 @@ class TestIllegalTransformations(DilleCheckerTestCase):
             import sklearn.model_selection
             import sklearn.preprocessing
             import pandas
-                        
+
             X = pandas.read_csv('my_data.csv')
             y = pandas.read_csv('my_labels.csv')
 

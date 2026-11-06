@@ -11,11 +11,10 @@ from dille import LOG_FORMAT, register
 from dille.ast_transformation.old.transform import preprocess_pycode
 from dille.base.config_loading import load_config
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.exceptions.dille_exception import DilleException
 from dille.exceptions.decorator import raise_as_dille_exception
+from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_exporter import export_pipeline
 from dille.util.virtual_file import virtual_tmp_dir
-
 
 logger = logging.getLogger(__name__)
 

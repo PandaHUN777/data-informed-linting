@@ -7,13 +7,13 @@ from typing import Any, Optional, Tuple, overload
 import astroid.nodes as nodes
 
 from dille.astroid_tools.astroid_command_helper import AstroidCommandHelper
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.types import AstroidName
 from dille.base.checker_state import CheckerState
+from dille.exceptions.decorator import raise_as
 from dille.guarantees.calculator import GuaranteeRequest
 from dille.tracing.data_tracer import DataTrace, format_as_subscript
-from dille.exceptions.decorator import raise_as
-from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 
 logger = logging.getLogger(__name__)
 
