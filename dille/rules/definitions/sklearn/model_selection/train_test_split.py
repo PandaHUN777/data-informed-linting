@@ -10,7 +10,7 @@ from dille.rules.evaluators.structural.illegal_stateful_transformations import (
 _API_ENDPOINT = "sklearn.model_selection.train_test_split"
 
 
-@rule(rule_id="TTS-0201", api_endpoint=_API_ENDPOINT, tags=["structural", "jss-s1"])
+@rule(rule_id="TTS-0201", api_endpoint=_API_ENDPOINT, tags=["structural", "tosem-s1", "tosem"])
 def no_illegal_stateful_transformations_before_splitting(context: RuleEvaluationContext) -> bool:
     splitting_endpoint = context.call_node
     has_illegal_transformation = has_illegal_stateful_transformation_before_splitting(

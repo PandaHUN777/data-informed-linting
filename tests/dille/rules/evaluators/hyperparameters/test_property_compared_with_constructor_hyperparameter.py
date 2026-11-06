@@ -22,7 +22,7 @@ class TestPropertyComparedWithConstructorHyperparameter(DilleCheckerTestCase):
         script = script.replace("import sklearn.ensemble", "import sklearn.ensemble\nimport sklearn.neighbors")
         script = script.replace("rf.fit", "model.fit").replace("rf =", "model =")
 
-        with patch.object(PropertyResolver, "get_properties", return_value=10):
+        with patch.object(PropertyResolver, "get_property", return_value=10):
             ast = self.walk_script(script)
         fit = find_node(ast.body, string_match("model.fit"))
 
@@ -37,7 +37,7 @@ class TestPropertyComparedWithConstructorHyperparameter(DilleCheckerTestCase):
         script = script.replace("import sklearn.ensemble", "import sklearn.ensemble\nimport sklearn.neighbors")
         script = script.replace("rf.fit", "model.fit").replace("rf =", "model =")
 
-        with patch.object(PropertyResolver, "get_properties", return_value=10):
+        with patch.object(PropertyResolver, "get_property", return_value=10):
             self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, PROPERTY_COMPARISON_RULE_ID)

@@ -1,8 +1,12 @@
+from typing import Any
+
 from pandas import DataFrame, Series
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import shadow_property
-from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from
+
+# TODO: we should verify that these objects return basic python
+# objects instead of, e.g., pandas objects.
 
 
 @shadow_property(input_type="either")
@@ -49,7 +53,9 @@ def nunique(series: Series):
 
 @shadow_property()
 def unique(series: Series):
-    return series.unique()
+    # A list keeps the values accessible; a numpy array would be wrapped in an `ObjectProxy` that drops its elements.
+    prop = series.unique().tolist()
+    return prop
 
 
 @shadow_property()
@@ -57,10 +63,11 @@ def hasna(series: Series):
     return series.hasnans
 
 
-@shadow_property(is_numerical=True)
-def value_counts(series: Series):
-    prop = series.value_counts()
-    prop = build_pandas_object_proxy_from(prop)
+@shadow_property()
+def value_counts(series: Series) -> dict[Any, int]:
+    # A dict of native Python values, ordered by descending count as `Series.value_counts` is.
+    counts = series.value_counts()
+    prop = dict(zip(counts.index.tolist(), counts.tolist()))
     return prop
 
 

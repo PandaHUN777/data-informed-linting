@@ -1,9 +1,9 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.13.2-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.13.2)
-[![Project size](https://img.shields.io/badge/Project_size-15435_LOC,_11064_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(70.3_±_21.5)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.13.3-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.13.3)
+[![Project size](https://img.shields.io/badge/Project_size-16724_LOC,_11955_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(70.0_±_21.3)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 [![Code coverage](https://img.shields.io/badge/Coverage-72%25-yellow)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
 
 
@@ -53,6 +53,9 @@ dille analyze your_script.py --dille-only --verbose
 ```
 
 ### Pylint Plugin
+
+> **Deprecated:** plugin mode will be removed in a future release. In this mode, Pylint analyzes your source without
+> dille's preprocessing step, so most rules cannot be evaluated. Use the standalone CLI (`dille analyze`) instead.
 
 If you prefer to integrate `dille` into your existing Pylint workflow, you can load it as a plugin.
 

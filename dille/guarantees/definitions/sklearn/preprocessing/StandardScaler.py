@@ -38,7 +38,8 @@ def _has_constructor_values(context: GuaranteeCalculationContext, **expected: An
     applies_to=("hasna",),
 )
 def standard_scaler_hasna(context: GuaranteeCalculationContext) -> bool:
-    return False
+    """StandardScaler disregards missing values while fitting and keeps them while transforming."""
+    return inherit_property(context, data_parameter="X")
 
 
 @multi_guarantee(

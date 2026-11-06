@@ -9,7 +9,14 @@ from dille.astroid_tools.kwargs.function_interface import FunctionInterface
 
 @dataclass
 class Kwarg:
-    """Data class for a single kwarg."""
+    """
+    Represents a single keyword argument and whether its value is a default.
+
+    Attributes:
+        value (Any): The value of the keyword argument.
+        is_default (bool): True if ``value`` came from a default rather than
+            being supplied explicitly. Defaults to False.
+    """
 
     value: Any
     is_default: bool = False
@@ -56,6 +63,10 @@ class Kwargs:
         return has_key
 
     def is_default_kwarg(self, key: str):
+        """
+        Returns true if the parameter is not explicitly set by the caller and
+        its value is derived from the method's default values.
+        """
         is_default = key not in self._kwargs or self._kwargs[key].is_default
         return is_default
 
@@ -86,6 +97,15 @@ def build_kwargs_from_call(call_node: nodes.Call, interface: FunctionInterface, 
         result.setdefault(interface.varargs, Kwarg(value=vararg_values, is_default=len(vararg_values) == 0))
 
     # Handle keyword arguments
+    # TODO: Dict unpacking (`func(**params)`) is not supported. When the interface has no `**kwargs`
+    # parameter (as is the case for scikit-learn constructors), the unpacked keyword (`keyword.arg is None`)
+    # matches none of the branches below and is silently dropped, after which the defaults are filled in.
+    # Rules then evaluate the defaults instead of the values in `params`, causing false positives (e.g.,
+    # `KNeighborsClassifier(**{"p": 3})` is reported by KNC-0004 as if `p=2`) and false negatives (e.g.,
+    # `RandomForestClassifier(**{"n_estimators": 0})` is not reported). Starred positional arguments
+    # (`func(*args)`) aren't supported either: the whole `Starred` node is bound to a single parameter.
+    # A minimal solution is to mark the affected arguments as unknown so rules skip them; a full solution
+    # resolves the unpacked values through the data tracer.
     for keyword in call_node.keywords:
         if keyword.arg is None and interface.varkw:
             # This is a **kwargs usage: func(**some_dict)

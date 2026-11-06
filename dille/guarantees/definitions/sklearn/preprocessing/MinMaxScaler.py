@@ -97,8 +97,8 @@ def _point_is_minmax_transform(
     fit_max = context.state.property_resolver.get_property(node=fit_data, property="max", column_name=context.target_column)
     delta = fit_max - fit_min
     if delta != 0:
-        transformed_value = context.state.property_resolver.get_properties(
-            node=transformed, properties=context.property_name, column_name=context.target_column
+        transformed_value = context.state.property_resolver.get_property(
+            node=transformed, property=context.property_name, column_name=context.target_column
         )
         scaled = (transformed_value - fit_min) / delta
     else:

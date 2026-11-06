@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dille"
-version = "0.13.2"
+version = "0.13.3"
 description = "`dille` is a pylint plugin for linting data science and machine learning code using data-informed linting."
 readme = "README.md"
 license = { text = "MIT License" }
@@ -13,6 +13,7 @@ requires-python = ">=3.12,<4.0"
 keywords = ["machine learning", "software engineering"]
 dependencies = [
     "scikit-learn==1.7",
+    "imbalanced-learn==0.14.0",
     "toml>=0.10.2,<0.11",
     "pylint>=4.0.4,<5.0.0",
     "astroid>=4.0.2,<5.0.0",
@@ -57,14 +58,15 @@ exclude = '''
     \.git
     | \.venv
     | _build
+    | worktrees
 )/
 '''
 
 [tool.isort]
-skip = 'scripts'
+extend_skip = ['scripts', 'worktrees']
 
 [tool.bumpver]
-current_version = "0.13.2"
+current_version = "0.13.3"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
@@ -91,3 +93,6 @@ push = true
 [tool.pytest.ini_options]
 log_cli = true
 log_cli_level = "INFO"
+testpaths = ["tests"]
+# pytest's defaults plus local-only folders; worktrees/ holds full repo copies whose tests clash with ours.
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "worktrees", "data", "tmp", "prof"]

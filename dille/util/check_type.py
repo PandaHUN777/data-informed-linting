@@ -23,6 +23,10 @@ def check_type[T1, T2, T3, T4, T5](
 ) -> T1 | T2 | T3 | T4 | T5: ...
 
 
+@overload
+def check_type(obj: Any, expected: Type | tuple[Type, ...]) -> Any: ...
+
+
 def check_type(obj: Any, expected: Type | tuple[Type, ...]) -> Any:
     """
     Helper method that checks the type of the object, somewhat reducing the boilerplate code

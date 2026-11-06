@@ -1,6 +1,14 @@
 #!/bin/bash
 set -e
 
+# # Git configs.
+# git -v
+# git config worktree.useRelativePaths true
+# git worktree add ../worktrees/workspace-1 develop
+# git worktree add ../worktrees/workspace-2 develop
+# # requires git version >= 2.48
+# git worktree repair worktrees/workspace-1 worktrees/workspace-2
+
 sudo rm -f /etc/apt/sources.list.d/yarn.list
 
 sudo apt-get update

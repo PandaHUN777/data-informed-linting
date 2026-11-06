@@ -26,13 +26,13 @@ def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_
     """
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(data_parameter)
-    columns = context.state.property_resolver.get_properties(data_argument, properties="columns")
+    columns = context.state.property_resolver.get_property(data_argument, property="columns", prop_type=list[str])
     if len(columns) == 1:
         # If there is only one feature, there is no bias.
         return True
     cardinalities = list()
     for column in columns:
-        cardinality = context.state.property_resolver.get_properties(data_argument, properties="nunique", column_name=column)
+        cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
         cardinalities.append(cardinality)
     n_splits = [n - 1 for n in cardinalities]
     total_splits = sum(n_splits)
@@ -64,11 +64,11 @@ def no_unequal_cardinalities_by_random_chance(
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(data_parameter)
-    columns = context.state.property_resolver.get_properties(data_argument, properties="columns")
+    columns = context.state.property_resolver.get_property(data_argument, property="columns", prop_type=list[str])
     lowest_cardinality = 9999999999999999
     highest_cardinality = 0
     for column in columns:
-        cardinality = context.state.property_resolver.get_properties(data_argument, properties="nunique", column_name=column)
+        cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
         lowest_cardinality = min(lowest_cardinality, cardinality)
         highest_cardinality = max(highest_cardinality, cardinality)
 
@@ -134,7 +134,7 @@ def no_class_imbalance_without_mitigation(
     value_counts = context.state.property_resolver.get_property(
         node=target_input, property="value_counts", with_any_column=True
     )
-    observed = list(value_counts.values)
+    observed = list(value_counts.values())
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
     has_significant_difference = p_value < max_p_value
@@ -363,21 +363,29 @@ def max_iqr(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationCon
 def is_normally_distributed(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_p_value: float
 ) -> bool:
+    """
+    Passes when the column is approximately normally distributed. Both tests used here have
+    normality as their null hypothesis, so a column only fails when normality is rejected.
+    D'Agostino-Pearson's normaltest becomes overly sensitive for large samples, so its rejection
+    is double-checked with Anderson-Darling; the column fails only when both tests reject normality.
+    """
     normaltest = context.state.property_resolver.get_property(node=data_argument, property="normaltest", column_name=column)
     normal_p_value = normaltest[1]
     if normal_p_value > max_p_value:
-        return False
-    if _max_iqr_for_column(context, data_argument, column, iqr_ratio=1.5):
+        # normaltest cannot reject normality, so the column is considered normal.
         return True
 
     anderson = context.state.property_resolver.get_property(node=data_argument, property="anderson", column_name=column)
     statistic, critical_values, significance_levels = anderson
-    anderson_p_value = 1.0
+    # Anderson-Darling rejects normality at `max_p_value` when the statistic reaches the critical value
+    # of any significance level at or below `max_p_value`.
+    anderson_rejects_normality = False
     for critical_value, significance_level in zip(critical_values, significance_levels):
-        if statistic < critical_value:
+        if significance_level / 100 <= max_p_value and statistic >= critical_value:
+            anderson_rejects_normality = True
             break
-        anderson_p_value = significance_level / 100
-    return anderson_p_value <= max_p_value / 2 and normal_p_value <= max_p_value / 2
+    is_normal = not anderson_rejects_normality
+    return is_normal
 
 
 def mean_and_variance_are_similar(

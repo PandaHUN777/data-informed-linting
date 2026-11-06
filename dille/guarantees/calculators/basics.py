@@ -10,8 +10,8 @@ def inherit_property(context: GuaranteeCalculationContext, *, data_parameter: st
     inherited_from = kwargs.get(data_parameter)
     if not isinstance(inherited_from, nodes.NodeNG):
         raise TypeError("inherited_form should be a NodeNG object")
-    prop = context.state.property_resolver.get_properties(
-        node=inherited_from, properties=context.property_name, column_name=context.target_column
+    prop = context.state.property_resolver.get_property(
+        node=inherited_from, property=context.property_name, column_name=context.target_column
     )
     return prop
 

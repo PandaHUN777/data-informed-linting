@@ -38,13 +38,21 @@ class EnrichedKwargs(Kwargs):
         return argument
 
     def get_node[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
-        """Return an astroid argument without resolving names through the data tracer."""
+        """
+        Return an astroid argument without resolving names through the data tracer.
+        Raises a `TypeError` when the returned object is not a `NodeNG` object.
+        """
         argument = super().get(keyword)
         if not isinstance(argument, node_type):
             raise TypeError(f'Expected {node_type} for "{keyword}", received {type(argument)}.')
         return argument
 
     def get_const(self, keyword: str) -> Any:
+        # NOTE: Signed literals such as `-5` are `nodes.UnaryOp`, not `nodes.Const`, so they are not resolved
+        # here and raise `NotImplementedError`. Consequently, hyperparameter rules don't fire for negative
+        # literals (e.g., `RandomForestClassifier(n_estimators=-5)`). This is a deliberate gap: such values are
+        # a type-checking concern, which Dille doesn't cover, and scikit-learn raises an exception for most of
+        # them at runtime anyway (parameter validation).
         argument = self._get_value(keyword)
         if isinstance(argument, nodes.Const):
             return argument.value
