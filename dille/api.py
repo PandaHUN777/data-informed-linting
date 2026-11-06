@@ -99,6 +99,12 @@ def _register_linter(config: Optional[dict], dille_only: bool) -> Tuple[PyLinter
 
 
 def _do_analysis(linter, paths):
+    # TODO: Pylint analyzes the transformed copies written to the temporary directory, so reported
+    # messages refer to those copies: `Message.path` points to a temporary file that is deleted when
+    # this function returns, and line/column numbers refer to the transformed source (which shifts lines,
+    # e.g., when call arguments are extracted into separate assignments). The trace that could map nodes
+    # back to the original source is discarded (`get_trace=False` below). See the corresponding TODO in
+    # `DatasetApiConflictChecker._report_failed_rule`.
     # Run the linting process over the paths
     with virtual_tmp_dir() as temp_dir_str:
         temp_dir = Path(temp_dir_str)
