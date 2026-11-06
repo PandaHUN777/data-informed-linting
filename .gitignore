@@ -171,3 +171,4 @@ uv.lock
 
 # redundant LLM folders
 .claude
+worktrees
