@@ -1,3 +1,4 @@
+import math
 from collections.abc import MutableMapping, Sequence
 from numbers import Number
 from typing import Any, Tuple
@@ -21,12 +22,71 @@ def no_hasna_when_input_is_valid(context: GuaranteeCalculationContext) -> bool:
     return has_na
 
 
-def fillna_correlation(context: GuaranteeCalculationContext) -> Number:
-    raise NotImplementedError("fillna_correlation")
+def fillna_correlation(context: GuaranteeCalculationContext) -> Any:
+    """
+    Correlations are calculated against every column of the frame. Filling any of
+    them changes the pairing of values, which the current properties cannot model,
+    so correlations are only guaranteed when no column contains missing values.
+    """
+    df_self = _get_fillna_self(context)
+    columns = context.state.property_resolver.get_property(node=df_self, property="columns")
+    if any(context.state.property_resolver.get_property(node=df_self, property="hasna", column_name=col) for col in columns):
+        raise NotImplementedError("fillna correlation is not derivable when any column contains missing values")
+    correlation = inherit_property(context, data_parameter="self")
+    return correlation
 
 
-def fillna_variance(context: GuaranteeCalculationContext) -> Number:
-    raise NotImplementedError("fillna_variance")
+def fillna_moments(context: GuaranteeCalculationContext) -> Number:
+    """
+    Calculates the `mean`, `variance`, or `std` after filling `m` missing entries
+    with the scalar `c`, by pooling the `n` non-missing entries with `m` copies of `c`.
+    """
+    df_self = _get_fillna_self(context)
+    hasna = context.state.property_resolver.get_property(node=df_self, property="hasna", column_name=context.target_column)
+    if not hasna:
+        prop = inherit_property(context, data_parameter="self")
+        return prop
+    fill_value = _get_scalar_fill_value(context)
+    value_counts, shape, mean, variance = context.state.property_resolver.get_properties(
+        node=df_self, properties=["value_counts", "shape", "mean", "variance"], column_name=context.target_column
+    )
+    non_missing = int(sum(value_counts.values))
+    missing = shape[0] - non_missing
+    total = non_missing + missing
+    # Empty or single-value groups have no (defined) mean or variance, but contribute nothing to the pooled sums.
+    mean_sum = non_missing * mean if non_missing > 0 else 0.0
+    within_squared_deviations = (non_missing - 1) * variance if non_missing > 1 else 0.0
+    new_mean = (mean_sum + missing * fill_value) / total
+    if context.property_name == "mean":
+        return new_mean
+    if total < 2:
+        # pandas uses `ddof=1`, which leaves the variance of a single value undefined.
+        return math.nan
+    squared_deviations = within_squared_deviations + missing * (fill_value - new_mean) ** 2
+    if non_missing > 0:
+        squared_deviations += non_missing * (mean - new_mean) ** 2
+    new_variance = squared_deviations / (total - 1)
+    if context.property_name == "variance":
+        return new_variance
+    new_std = math.sqrt(new_variance)
+    return new_std
+
+
+def _get_fillna_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
+    df_self = context.state.node_kwarg_resolver.get(context.node).get("self")
+    if not isinstance(df_self, nodes.NodeNG):
+        raise TypeError("self should be a NodeNG object")
+    return df_self
+
+
+def _get_scalar_fill_value(context: GuaranteeCalculationContext) -> Number:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    if kwargs.get_const("limit") is not None:
+        raise NotImplementedError("fillna with a limit fills an unknown subset of the missing values")
+    fill_value = kwargs.get_const("value")
+    if not isinstance(fill_value, Number) or isinstance(fill_value, bool):
+        raise NotImplementedError(f"fillna moments require a numeric scalar fill value, received {fill_value!r}")
+    return fill_value
 
 
 def calculate_hasna_property(context: GuaranteeCalculationContext) -> Any:

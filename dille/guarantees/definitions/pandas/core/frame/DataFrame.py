@@ -9,7 +9,7 @@ from dille.guarantees.calculators.pandas import (
     dropna_rows,
     dropna_value_counts,
     fillna_correlation,
-    fillna_variance,
+    fillna_moments,
 )
 from dille.guarantees.decorators import multi_guarantee
 
@@ -55,10 +55,10 @@ def dataframe_fillna_correlation(context: GuaranteeCalculationContext) -> Any:
 @multi_guarantee(
     guarantee_id="DF-0005",
     api_endpoints=tuple(f"{api}.fillna" for api in DATAFRAME_ENDPOINTS),
-    applies_to=("variance",),
+    applies_to=("mean", "variance", "std"),
 )
-def dataframe_fillna_variance(context: GuaranteeCalculationContext) -> Any:
-    return fillna_variance(context)
+def dataframe_fillna_moments(context: GuaranteeCalculationContext) -> Any:
+    return fillna_moments(context)
 
 
 @multi_guarantee(
