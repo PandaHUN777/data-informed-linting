@@ -68,3 +68,20 @@ def test_dataframe_rule_propagates_boolean_failure():
         return column != "b"
 
     assert not check_column(data_parameter="X", context=_context())
+
+
+def test_dataframe_rule_resets_carried_state_between_evaluations():
+    received_states: list[int | None] = list()
+
+    @dataframe_rule(count=None)
+    def check_column(
+        data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, count: int | None
+    ) -> tuple[bool, int]:
+        received_states.append(count)
+        new_count = 1 if count is None else count + 1
+        return True, new_count
+
+    assert check_column(data_parameter="X", context=_context())
+    assert check_column(data_parameter="X", context=_context())
+    # Each evaluation starts from the decorator's initial value, rather than the state of the previous evaluation.
+    assert received_states == [None, 1, None, 1]
