@@ -1,14 +1,14 @@
 import logging
 import os
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Dict, List, Literal, Optional, Set, Tuple
 
 from pylint.lint import PyLinter
 from pylint.message import Message
 from pylint.reporters.json_reporter import JSONReporter
 
 from dille import LOG_FORMAT
-from dille.ast_transformation.old.transform import preprocess_pycode
+from dille.ast_transformation.transform import preprocess_pyfile
 from dille.base.config_loading import load_config
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.decorator import raise_as_dille_exception
@@ -32,11 +32,11 @@ def analyze(
     _assert_paths_exist(paths)
     _configure_logger(verbose)
     linter, reporter = _register_linter(config, dille_only)
-    _do_analysis(linter, paths)
-    # TODO: Currently, figuring out where your local precomputed
-    # files are is a bit of a mess as they could literally be anywhere.
-    # We should probably output these in some manner.
-    return reporter.messages
+    trans_to_input_py_path_mapping = _do_analysis(linter, paths)
+    messages = reporter.messages
+    dille_msg_ids = set(_get_dille_checker(linter).msgs.keys())
+    _restore_original_paths(messages, trans_to_input_py_path_mapping, dille_msg_ids)
+    return messages
 
 
 @raise_as_dille_exception
@@ -51,15 +51,16 @@ def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: 
     # as we disable all rules anyway.
     linter, _ = _register_linter(config=None, dille_only=False)
     linter.disable("all")
-    # W5201 is a stub rule; this must be enabled, as otherwise
+    # HACK: W5201 is a stub rule; this must be enabled, as otherwise
     # the checker is disabled altogether, meaning the data (etc.)
     # tracers don't update.
     linter.enable("W5201")
     _do_analysis(linter, paths)
-    my_checkers = [checker for checker in linter.get_checkers() if isinstance(checker, DatasetApiConflictChecker)]
-    if len(my_checkers) != 1:
-        raise DilleException(f"Expected exactly one checker of type `DatasetApiConflictChecker`, but found {len(my_checkers)}.")
-    my_checker = my_checkers[0]
+    # TODO: The exported pipelines refer to the transformed code rather than the original file; e.g., the JSON
+    # export contains each node's line and column numbers in the transformed copy. These could be traced back with
+    # `dille.ast_transformation.source_map.find_original_span`, but the source maps are deleted along with the
+    # transformed copies when `_do_analysis` returns, so they must be loaded (or the pipelines exported) before then.
+    my_checker = _get_dille_checker(linter)
     output_path = Path(path).with_suffix(f".export.{export_format}")
     export_pipeline(my_checker, output_path, export_format=export_format)
     return str(output_path)
@@ -98,28 +99,48 @@ def _register_linter(config: Optional[dict], dille_only: bool) -> Tuple[PyLinter
     return linter, reporter
 
 
-def _do_analysis(linter, paths):
-    # TODO: Pylint analyzes the transformed copies written to the temporary directory, so reported
-    # messages refer to those copies: `Message.path` points to a temporary file that is deleted when
-    # this function returns, and line/column numbers refer to the transformed source (which shifts lines,
-    # e.g., when call arguments are extracted into separate assignments). The trace that could map nodes
-    # back to the original source is discarded (`get_trace=False` below). See the corresponding TODO in
-    # `DatasetApiConflictChecker._report_failed_rule`.
-    # Run the linting process over the paths
+def _do_analysis(linter: PyLinter, paths: List[str]) -> Dict[str, str]:
+    """
+    Analyzes the files at the given paths. The files are transformed first, and the transformed copies are
+    analyzed; their source maps allow the analysis to report findings at their location in the original files.
+    Returns a mapping from the paths of the transformed copies to the paths of their original files.
+    """
+    trans_to_input_py_path_mapping = dict()
     with virtual_tmp_dir() as temp_dir_str:
         temp_dir = Path(temp_dir_str)
-        transformed_paths = list()
-        for path in paths:
-            py_path = Path(path)
-            with open(py_path, "r", encoding="utf-8") as py_file:
-                py_code = py_file.read()
-            transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
-            if transformed_pycode is None:
-                raise ValueError("Preprocessing returned no source code.")
-            if not isinstance(transformed_pycode, str):
-                raise TypeError(f"Expected str, received {type(transformed_pycode)}")
-            output_py_path = temp_dir.joinpath(py_path.name)
-            with open(output_py_path, "w+", encoding="utf-8") as output_py_file:
-                output_py_file.write(transformed_pycode)
-            transformed_paths.append(str(output_py_path))
-        linter.check(transformed_paths)
+        for index, input_path in enumerate(paths):
+            input_py_path = Path(input_path)
+            # Each file gets its own directory, so files with the same name (and their auxiliary files) don't collide.
+            trans_py_path = temp_dir.joinpath(str(index), input_py_path.name)
+            trans_py_path.parent.mkdir()
+            preprocess_pyfile(input_path=input_py_path, output_path=trans_py_path)
+            trans_to_input_py_path_mapping[str(trans_py_path)] = input_path
+        linter.check(list(trans_to_input_py_path_mapping.keys()))
+    return trans_to_input_py_path_mapping
+
+
+def _get_dille_checker(linter: PyLinter) -> DatasetApiConflictChecker:
+    my_checkers = [checker for checker in linter.get_checkers() if isinstance(checker, DatasetApiConflictChecker)]
+    if len(my_checkers) != 1:
+        raise DilleException(f"Expected exactly one checker of type `DatasetApiConflictChecker`, but found {len(my_checkers)}.")
+    my_checker = my_checkers[0]
+    return my_checker
+
+
+def _restore_original_paths(messages: List[Message], trans_to_input_py_path_mapping: Dict[str, str], dille_msg_ids: Set[str]) -> None:
+    """
+    Updates dille's messages about the transformed copies of files to refer to the original files instead,
+    as dille reports them at their location in the original files. Messages of pylint's own checkers refer
+    to locations in the transformed copies, so they are left as is.
+    """
+    for message in messages:
+        if message.msg_id not in dille_msg_ids:
+            continue
+        original_path = trans_to_input_py_path_mapping.get(message.abspath)
+        if original_path is None:
+            original_path = trans_to_input_py_path_mapping.get(message.path)
+        if original_path is None:
+            # The message is not about one of the transformed copies.
+            continue
+        message.path = original_path
+        message.abspath = os.path.abspath(original_path)

@@ -3,9 +3,8 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Optional
 
-from dille.ast_transformation.old.steps.helpers.name_replacer import NameReplacer
-
-from .trace_decorator import trace_new_nodes
+from dille.ast_transformation.steps.helpers.name_replacer import NameReplacer
+from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 
 
 class SelfDefinedFunctionUnfolder(ast.NodeTransformer):

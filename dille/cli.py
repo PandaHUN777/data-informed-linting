@@ -27,8 +27,6 @@ def analyze(
     """
 
     messages = api_analyze(paths, dille_only, verbose)
-    # TODO: `message.path` and `message.line` currently refer to the transformed copy of the
-    # analyzed file, not the original file. See the TODO in `dille.api._do_analysis`.
     for message in messages:
         typer.echo(f"{message.path}:{message.line}:{message.column}: {message.msg_id} ({message.symbol}) {message.msg}")
     typer.echo(f"Found {len(messages)} issue(s).")

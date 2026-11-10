@@ -33,7 +33,7 @@ class PicklePrecomputeReadWriter(PrecomputeReadWriter):
 
     def write(self, path: str | Path, data: dict):
         with open(path, "wb") as prec_file:
-            pickle.dump(data, prec_file)
+            pickle.dump(data, prec_file, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def get_read_writer(read_write_type: str) -> "PrecomputeReadWriter":

@@ -3,12 +3,10 @@ import logging
 import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 
-from dille.ast_transformation.node_identity import get_identity, has_identity
+from dille.ast_transformation.source_map import find_original_span
 from dille.astroid_tools.call_name_resolver import CallNameResolver
 from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
-
-# from dille.ast_transformation.old.transform import MLCodeTransformer
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.precomputed.writer import PrecomputeWriter
 from dille.exceptions.safe import safe
@@ -63,9 +61,6 @@ class DatasetApiConflictChecker(BaseChecker):
 
         state.data_tracer = DataTracer()
         state.call_tracer = CallTracer(state)
-
-        # TODO: Add something like this back when the Code Transformer is fixed.
-        # self._tree_transformer = MLCodeTransformer()
 
         state.call_name_resolver = CallNameResolver(state)
         state.node_kwarg_resolver = NodeKwargResolver(state)
@@ -180,23 +175,23 @@ class DatasetApiConflictChecker(BaseChecker):
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
-        # TODO: Reported locations refer to the transformed source, not the user's original source.
-        # `has_identity` is always False in the live pipeline: identities are only set by the unused
-        # astroid transformers in `dille.ast_transformation.transformers`, whereas the live (old) pipeline
-        # in `dille.ast_transformation.old` runs with `get_trace=False` (see `dille.api._do_analysis`), so
-        # its trace is discarded. As a result, every message falls through to the `else` branch and is
-        # reported at the transformed node's line/column. Note that `node_identity` also keys identities
-        # by `id(node)` in a global dict, which leaks memory and can return stale identities after ids are reused.
-        if has_identity(node):
-            # Grabs the pre-AST-transformed node details.
-            origin = get_identity(node)
-            self.add_message(
-                failed_rule.id,
-                line=origin.lineno,
-                end_lineno=origin.end_lineno,
-                col_offset=origin.col_offset,
-                end_col_offset=origin.end_col_offset,
-            )
-        else:
-            logger.warning("Reporting failed contract without traced identity")
+        # TODO: Loop unrolling and function unfolding duplicate code, so multiple analyzed calls can stem from the
+        # same call in the original source. These are separate faults, so each is reported (at the same location).
+        # There is an opportunity for optimization here: skipping the rule if it would be evaluated a second time
+        # on a node with the same source node. Note that copies can be evaluated in different contexts, though
+        # (e.g., different values of an unrolled loop variable), so results are not necessarily the same.
+        original_span = find_original_span(node)
+        if original_span is None:
+            # The analyzed code cannot be traced back to an original source (e.g., in plugin mode or in tests).
+            logger.debug("Reporting failed rule at its location in the analyzed code, as it has no traced origin.")
             self.add_message(failed_rule.id, node=node)
+            return
+        # Pylint requires a node for node-scoped messages; the explicitly passed location takes precedence.
+        self.add_message(
+            failed_rule.id,
+            node=node,
+            line=original_span.lineno,
+            col_offset=original_span.col_offset,
+            end_lineno=original_span.end_lineno,
+            end_col_offset=original_span.end_col_offset,
+        )

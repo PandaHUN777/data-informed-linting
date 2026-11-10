@@ -2,6 +2,8 @@ import ast
 from collections.abc import Sequence
 from copy import deepcopy
 
+from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
+
 
 class NameReplacer(ast.NodeTransformer):
     def __init__(
@@ -15,6 +17,7 @@ class NameReplacer(ast.NodeTransformer):
             new_names = [new_names]
         self._mapping = {old_name.id: new_name for old_name, new_name in zip(old_names, new_names, strict=True)}
 
+    @trace_new_nodes
     def visit_Name(self, node: ast.Name):
         if node.id in self._mapping:
             new_name_id = self._mapping[node.id]

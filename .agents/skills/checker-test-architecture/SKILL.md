@@ -101,12 +101,12 @@ When adding a checker test:
 5. Use `walk_script(source)` to parse the source and walk the resulting Astroid
    tree through the checker. It parses once with Astroid transforms disabled
    and once with them enabled, walks the latter, and returns the former for
-   finding expected diagnostic locations. It does **not** run Dille's old
+   finding expected diagnostic locations. It does **not** run Dille's
    source-preprocessing pipeline described below.
-6. Write individual-rule test snippets in the normalized shape that the old
+6. Write individual-rule test snippets in the normalized shape that the
    production preprocessing pipeline presents to the checker, rather than
    relying on that pipeline to rewrite the snippet. Production analysis calls
-   [`preprocess_pycode`](../../../dille/ast_transformation/old/transform.py)
+   [`preprocess_pycode`](../../../dille/ast_transformation/transform.py)
    before Pylint; `walk_script` does not. In particular:
    - Expand import aliases in uses (for example, use
      `sklearn.ensemble.RandomForestClassifier()` rather than an alias imported
