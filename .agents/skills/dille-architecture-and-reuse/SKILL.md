@@ -12,12 +12,13 @@ parallel mechanisms.
 
 ## Repository role and entry points
 
-Dille is a Pylint plugin for data-informed static analysis of machine-learning
+Dille is a Pylint-based tool for data-informed static analysis of machine-learning
 and statistical Python code.
 
-- [`dille/plugin.py`](../../../dille/plugin.py) registers the Pylint checker.
 - [`dille/api.py`](../../../dille/api.py) provides the programmatic `analyze`
-  and `extract` entry points.
+  and `extract` entry points. It preprocesses the source, creates a
+  `PyLinter`, and registers the checker. Dille is not loadable as a Pylint
+  plugin, because plugin mode would skip the preprocessing step.
 - [`dille/cli.py`](../../../dille/cli.py) exposes the command-line interface.
 - [`dille/base/dataset_api_conflict_checker.py`](../../../dille/base/dataset_api_conflict_checker.py)
   is the orchestration boundary. It owns checker lifecycle methods, receives
@@ -32,8 +33,8 @@ Extend the appropriate subsystem and let the checker coordinate it.
 The analysis is a staged pipeline:
 
 1. Incoming source is preprocessed by
-   [`dille/ast_transformation/old/transform.py`](../../../dille/ast_transformation/old/transform.py).
-   The old transformation pipeline canonicalizes code before Pylint sees it:
+   [`dille/ast_transformation/transform.py`](../../../dille/ast_transformation/transform.py).
+   The transformation pipeline canonicalizes code before Pylint sees it:
    it expands imports, extracts and unfolds local functions/classes where
    applicable, rewrites in-place operations, unrolls statically known loops,
    extracts call arguments, splits chains, removes classes, and turns bare
@@ -151,7 +152,7 @@ existing pattern:
   lineage, timestamps, data traces, and property resolution.
 - [`dille/astroid_tools/`](../../../dille/astroid_tools): API-name resolution,
   enriched arguments, node utilities, and Astroid dispatch helpers.
-- [`dille/ast_transformation/old/`](../../../dille/ast_transformation/old):
+- [`dille/ast_transformation/`](../../../dille/ast_transformation/):
   canonical source transformations used before checker analysis.
 - [`dille/extract_pipeline/`](../../../dille/extract_pipeline): explicit
   pipeline graph extraction and exporters.

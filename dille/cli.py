@@ -23,12 +23,10 @@ def analyze(
 ):
     """
     Run the dille linter on the specified files or directories.
-    This acts as a wrapper around pylint, automatically loading the dille plugin.
+    The code is preprocessed by dille and then analyzed with dille's Pylint-based checker.
     """
 
     messages = api_analyze(paths, dille_only, verbose)
-    # TODO: `message.path` and `message.line` currently refer to the transformed copy of the
-    # analyzed file, not the original file. See the TODO in `dille.api._do_analysis`.
     for message in messages:
         typer.echo(f"{message.path}:{message.line}:{message.column}: {message.msg_id} ({message.symbol}) {message.msg}")
     typer.echo(f"Found {len(messages)} issue(s).")

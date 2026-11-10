@@ -1,8 +1,9 @@
 import ast
 
+from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
+
 # TODO: Now that this exists, we can purge nodes.Expr from the rest of the codebase,
 # as it's literally impossible to have them now.
-# NOTE: This transformation does not exist in `astroid.ast_transformation.transformers` yet.
 
 
 class ExpressionToAssignment(ast.NodeTransformer):
@@ -14,6 +15,7 @@ class ExpressionToAssignment(ast.NodeTransformer):
     def __init__(self) -> None:
         self._counter = 0
 
+    @trace_new_nodes
     def visit_Expr(self, node: ast.Expr) -> ast.Assign | ast.stmt:
         name_node = ast.Name(self._next_name(), ctx=ast.Load())
         assign_node = ast.Assign(targets=[name_node], value=node.value)
