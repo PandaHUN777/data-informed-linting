@@ -5,18 +5,18 @@ from typing import Tuple
 
 import astor
 
-from dille.ast_transformation.old.source_map import SourceMap, build_source_map, get_source_map_path
-from dille.ast_transformation.old.steps.call_argument_extractor import CallArgumentExtractor
-from dille.ast_transformation.old.steps.chain_splitter import ChainSplitter
-from dille.ast_transformation.old.steps.expression_to_assignment import ExpressionToAssignment
-from dille.ast_transformation.old.steps.extract_self_defined_functions_and_classes import ExtractSelfDefinedFunctionsAndClasses
-from dille.ast_transformation.old.steps.identity_tracer import IdentityTracer
-from dille.ast_transformation.old.steps.import_expander import ImportExpander
-from dille.ast_transformation.old.steps.inplace_assignments import InplaceToExplicitAssignment
-from dille.ast_transformation.old.steps.remove_classes import ClassRemover
-from dille.ast_transformation.old.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
-from dille.ast_transformation.old.steps.trace_decorator import trace_untraced_nodes
-from dille.ast_transformation.old.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
+from dille.ast_transformation.source_map import SourceMap, build_source_map, get_source_map_path
+from dille.ast_transformation.steps.call_argument_extractor import CallArgumentExtractor
+from dille.ast_transformation.steps.chain_splitter import ChainSplitter
+from dille.ast_transformation.steps.expression_to_assignment import ExpressionToAssignment
+from dille.ast_transformation.steps.extract_self_defined_functions_and_classes import ExtractSelfDefinedFunctionsAndClasses
+from dille.ast_transformation.steps.identity_tracer import IdentityTracer
+from dille.ast_transformation.steps.import_expander import ImportExpander
+from dille.ast_transformation.steps.inplace_assignments import InplaceToExplicitAssignment
+from dille.ast_transformation.steps.remove_classes import ClassRemover
+from dille.ast_transformation.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
+from dille.ast_transformation.steps.trace_decorator import trace_untraced_nodes
+from dille.ast_transformation.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
 
 
 def preprocess_pyfile(input_path: Path, output_path: Path) -> None:

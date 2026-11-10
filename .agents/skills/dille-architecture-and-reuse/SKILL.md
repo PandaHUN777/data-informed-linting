@@ -33,8 +33,8 @@ Extend the appropriate subsystem and let the checker coordinate it.
 The analysis is a staged pipeline:
 
 1. Incoming source is preprocessed by
-   [`dille/ast_transformation/old/transform.py`](../../../dille/ast_transformation/old/transform.py).
-   The old transformation pipeline canonicalizes code before Pylint sees it:
+   [`dille/ast_transformation/transform.py`](../../../dille/ast_transformation/transform.py).
+   The transformation pipeline canonicalizes code before Pylint sees it:
    it expands imports, extracts and unfolds local functions/classes where
    applicable, rewrites in-place operations, unrolls statically known loops,
    extracts call arguments, splits chains, removes classes, and turns bare
@@ -152,7 +152,7 @@ existing pattern:
   lineage, timestamps, data traces, and property resolution.
 - [`dille/astroid_tools/`](../../../dille/astroid_tools): API-name resolution,
   enriched arguments, node utilities, and Astroid dispatch helpers.
-- [`dille/ast_transformation/old/`](../../../dille/ast_transformation/old):
+- [`dille/ast_transformation/`](../../../dille/ast_transformation/):
   canonical source transformations used before checker analysis.
 - [`dille/extract_pipeline/`](../../../dille/extract_pipeline): explicit
   pipeline graph extraction and exporters.

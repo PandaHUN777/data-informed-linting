@@ -1,6 +1,6 @@
 """
 Source maps relate the positions of nodes in the transformed source code to the positions of their origins
-in the original source code. A source map is built after the (old) AST transformations by parsing the
+in the original source code. A source map is built after the AST transformations by parsing the
 transformed code again and aligning it with the traced, transformed tree. This way, the positions in the
 source map are the exact positions that `ast` and `astroid` assign when parsing the transformed code. The
 source map is stored next to the transformed file, so the analysis can report findings in terms of the
@@ -17,7 +17,7 @@ from weakref import WeakKeyDictionary
 
 import astroid.nodes as nodes
 
-from dille.ast_transformation.old.origin import NodeOrigin, SourceSpan, get_trace
+from dille.ast_transformation.origin import NodeOrigin, SourceSpan, get_trace
 
 logger = logging.getLogger(__name__)
 

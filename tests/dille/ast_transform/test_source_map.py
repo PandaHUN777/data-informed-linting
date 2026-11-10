@@ -13,9 +13,9 @@ import astroid
 import astroid.nodes as nodes
 import pytest
 
-from dille.ast_transformation.old.origin import SourceSpan, get_trace, set_trace
-from dille.ast_transformation.old.source_map import SourceMap, build_source_map, find_original_span, get_source_map_path
-from dille.ast_transformation.old.steps.identity_tracer import IdentityTracer
+from dille.ast_transformation.origin import SourceSpan, get_trace, set_trace
+from dille.ast_transformation.source_map import SourceMap, build_source_map, find_original_span, get_source_map_path
+from dille.ast_transformation.steps.identity_tracer import IdentityTracer
 
 TRANSFORMED_CALL_SPAN = SourceSpan(lineno=2, col_offset=4, end_lineno=2, end_col_offset=8)
 ORIGINAL_CALL_SPAN = SourceSpan(lineno=1, col_offset=4, end_lineno=1, end_col_offset=8)

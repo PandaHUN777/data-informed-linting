@@ -1,5 +1,5 @@
 """
-Specifies line traceability through the complete (old) AST transformation pipeline: calls in the
+Specifies line traceability through the complete AST transformation pipeline: calls in the
 transformed code, as parsed by astroid during analysis, must map to their call in the original code.
 """
 
@@ -10,9 +10,9 @@ from textwrap import dedent
 import astroid
 from astroid import nodes
 
-from dille.ast_transformation.old.origin import SourceSpan
-from dille.ast_transformation.old.source_map import SourceMap
-from dille.ast_transformation.old.transform import preprocess_pycode
+from dille.ast_transformation.origin import SourceSpan
+from dille.ast_transformation.source_map import SourceMap
+from dille.ast_transformation.transform import preprocess_pycode
 
 RESOURCE_SCRIPTS_DIR = Path(__file__).parents[3].joinpath("resources", "scripts")
 

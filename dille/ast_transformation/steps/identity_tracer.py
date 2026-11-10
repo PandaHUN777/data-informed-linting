@@ -1,6 +1,6 @@
 import ast
 
-from dille.ast_transformation.old.origin import (
+from dille.ast_transformation.origin import (
     NodeOrigin,
     NodeTrace,
     SourceSpan,

@@ -18,8 +18,8 @@ from pylint.message import Message
 from pylint.typing import MessageLocationTuple
 
 from dille.api import _restore_original_paths, analyze
-from dille.ast_transformation.old.origin import SourceSpan
-from dille.ast_transformation.old.transform import preprocess_pyfile
+from dille.ast_transformation.origin import SourceSpan
+from dille.ast_transformation.transform import preprocess_pyfile
 from tests.util.ast_node_finder import find_node, string_match
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 from tests.util.regex_message_test import RegexMessageTest, assert_adds_messages_strict

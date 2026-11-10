@@ -1,11 +1,11 @@
-"""Specifies the old `InplaceToExplicitAssignment` transformation."""
+"""Specifies the `InplaceToExplicitAssignment` transformation."""
 
 import ast
 from textwrap import dedent
 
 import astor
 
-from dille.ast_transformation.old.steps.inplace_assignments import InplaceToExplicitAssignment
+from dille.ast_transformation.steps.inplace_assignments import InplaceToExplicitAssignment
 
 
 def _transform(source: str) -> str:

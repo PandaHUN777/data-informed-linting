@@ -3,7 +3,7 @@ import logging
 import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
 
-from dille.ast_transformation.old.source_map import find_original_span
+from dille.ast_transformation.source_map import find_original_span
 from dille.astroid_tools.call_name_resolver import CallNameResolver
 from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState

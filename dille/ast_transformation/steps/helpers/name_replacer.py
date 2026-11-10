@@ -2,7 +2,7 @@ import ast
 from collections.abc import Sequence
 from copy import deepcopy
 
-from dille.ast_transformation.old.steps.trace_decorator import trace_new_nodes
+from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 
 
 class NameReplacer(ast.NodeTransformer):

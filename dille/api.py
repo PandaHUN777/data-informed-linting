@@ -7,13 +7,8 @@ from pylint.lint import PyLinter
 from pylint.message import Message
 from pylint.reporters.json_reporter import JSONReporter
 
-<<<<<<< HEAD
 from dille import LOG_FORMAT
-from dille.ast_transformation.old.transform import preprocess_pycode
-=======
-from dille import LOG_FORMAT, register
-from dille.ast_transformation.old.transform import preprocess_pyfile
->>>>>>> e306a08 (upgraded line tracing)
+from dille.ast_transformation.transform import preprocess_pyfile
 from dille.base.config_loading import load_config
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.decorator import raise_as_dille_exception
@@ -37,19 +32,11 @@ def analyze(
     _assert_paths_exist(paths)
     _configure_logger(verbose)
     linter, reporter = _register_linter(config, dille_only)
-<<<<<<< HEAD
-    _do_analysis(linter, paths)
-    # TODO: Currently, figuring out where your local precomputed
-    # files are is a bit of a mess as they could literally be anywhere.
-    # We should probably output these in some manner.
-    return reporter.messages
-=======
     trans_to_input_py_path_mapping = _do_analysis(linter, paths)
     messages = reporter.messages
     dille_msg_ids = set(_get_dille_checker(linter).msgs.keys())
     _restore_original_paths(messages, trans_to_input_py_path_mapping, dille_msg_ids)
     return messages
->>>>>>> e306a08 (upgraded line tracing)
 
 
 @raise_as_dille_exception
@@ -71,7 +58,7 @@ def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: 
     _do_analysis(linter, paths)
     # TODO: The exported pipelines refer to the transformed code rather than the original file; e.g., the JSON
     # export contains each node's line and column numbers in the transformed copy. These could be traced back with
-    # `dille.ast_transformation.old.source_map.find_original_span`, but the source maps are deleted along with the
+    # `dille.ast_transformation.source_map.find_original_span`, but the source maps are deleted along with the
     # transformed copies when `_do_analysis` returns, so they must be loaded (or the pipelines exported) before then.
     my_checker = _get_dille_checker(linter)
     output_path = Path(path).with_suffix(f".export.{export_format}")

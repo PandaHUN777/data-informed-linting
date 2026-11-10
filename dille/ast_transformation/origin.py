@@ -1,5 +1,5 @@
 """
-Data structures that describe the origin of AST nodes during the (old) AST transformations; i.e., the
+Data structures that describe the origin of AST nodes during the AST transformations; i.e., the
 node in the original (untransformed) source code that a node in the transformed tree stems from.
 """
 

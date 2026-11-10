@@ -1,14 +1,14 @@
 """
 Specifies how the origin of AST nodes (i.e., their corresponding node in the untransformed
-source) is traced through the old AST transformations by `IdentityTracer` and `trace_new_nodes`.
+source) is traced through the AST transformations by `IdentityTracer` and `trace_new_nodes`.
 """
 
 import ast
 from copy import deepcopy
 
-from dille.ast_transformation.old.origin import SourceSpan, TraceDerivation, get_trace
-from dille.ast_transformation.old.steps.identity_tracer import IdentityTracer
-from dille.ast_transformation.old.steps.trace_decorator import trace_new_nodes
+from dille.ast_transformation.origin import SourceSpan, TraceDerivation, get_trace
+from dille.ast_transformation.steps.identity_tracer import IdentityTracer
+from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 
 
 class CallRebuilder(ast.NodeTransformer):

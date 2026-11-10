@@ -1,5 +1,5 @@
 """
-Traces the origin of new AST nodes through the (old) AST transformations, such that nodes in the
+Traces the origin of new AST nodes through the AST transformations, such that nodes in the
 transformed tree can be traced back to the respective node in the original (untransformed) tree.
 """
 
@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from functools import wraps
 from typing import Any, Optional
 
-from dille.ast_transformation.old.origin import NodeOrigin, NodeTrace, TraceDerivation, get_trace, is_traceable, set_trace
+from dille.ast_transformation.origin import NodeOrigin, NodeTrace, TraceDerivation, get_trace, is_traceable, set_trace
 
 
 class ParentSnapshot:
