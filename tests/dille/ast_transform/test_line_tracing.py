@@ -14,7 +14,7 @@ from dille.ast_transformation.origin import SourceSpan
 from dille.ast_transformation.source_map import SourceMap
 from dille.ast_transformation.transform import preprocess_pycode
 
-RESOURCE_SCRIPTS_DIR = Path(__file__).parents[3].joinpath("resources", "scripts")
+RESOURCE_SCRIPTS_DIR = Path(__file__).parents[2].joinpath("resources", "scripts")
 
 
 def _transform(source: str, directory: Path) -> tuple[nodes.Module, SourceMap]:
@@ -28,8 +28,7 @@ def _transform(source: str, directory: Path) -> tuple[nodes.Module, SourceMap]:
 def _original_span(source: str, code: str, *, node_type: type[ast.AST] = ast.Call) -> SourceSpan:
     """Returns the span of the unique `node_type` node in the original source that unparses to `code`."""
     matches = [
-        SourceSpan.of(node) for node in ast.walk(ast.parse(source))
-        if isinstance(node, node_type) and ast.unparse(node) == code
+        SourceSpan.of(node) for node in ast.walk(ast.parse(source)) if isinstance(node, node_type) and ast.unparse(node) == code
     ]
     assert len(matches) == 1, f"Expected exactly one node matching {code!r}, found {len(matches)}."
     span = matches[0]

@@ -127,7 +127,9 @@ def _get_dille_checker(linter: PyLinter) -> DatasetApiConflictChecker:
     return my_checker
 
 
-def _restore_original_paths(messages: List[Message], trans_to_input_py_path_mapping: Dict[str, str], dille_msg_ids: Set[str]) -> None:
+def _restore_original_paths(
+    messages: List[Message], trans_to_input_py_path_mapping: Dict[str, str], dille_msg_ids: Set[str]
+) -> None:
     """
     Updates dille's messages about the transformed copies of files to refer to the original files instead,
     as dille reports them at their location in the original files. Messages of pylint's own checkers refer
