@@ -39,10 +39,9 @@ class TestExternalScript:
 
     @only_when_file_exists
     def test_ast_transformation(self):
-        # transformer = MLCodeTransformer()
         with open(SCRIPT_PATH) as input_file:
             code = input_file.read()
-        transformed = preprocess_pycode(code, SCRIPT_PATH.parent)
+        transformed, _ = preprocess_pycode(code, SCRIPT_PATH.parent)
         assert isinstance(transformed, str)
         output_file = SCRIPT_PATH.with_name(f"transformed_{SCRIPT_PATH.name}").with_suffix(".py")
         with open(output_file, "w+") as output_file:

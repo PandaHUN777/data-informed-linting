@@ -5,6 +5,7 @@ from typing import Tuple
 
 import astor
 
+from dille.ast_transformation.old.source_map import SourceMap, build_source_map, get_source_map_path
 from dille.ast_transformation.old.steps.call_argument_extractor import CallArgumentExtractor
 from dille.ast_transformation.old.steps.chain_splitter import ChainSplitter
 from dille.ast_transformation.old.steps.expression_to_assignment import ExpressionToAssignment
@@ -14,70 +15,29 @@ from dille.ast_transformation.old.steps.import_expander import ImportExpander
 from dille.ast_transformation.old.steps.inplace_assignments import InplaceToExplicitAssignment
 from dille.ast_transformation.old.steps.remove_classes import ClassRemover
 from dille.ast_transformation.old.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
-from dille.ast_transformation.old.steps.trace_decorator import ROOT_KEY
+from dille.ast_transformation.old.steps.trace_decorator import trace_untraced_nodes
 from dille.ast_transformation.old.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
-from dille.util.depricated import dille_deprecated
-
-# TODO: Replace this with the proper MLTransformer...
 
 
-def _preprocess_pycode(pycode: str, directory: Path, transformers: Sequence[ast.NodeTransformer]) -> Tuple[str, dict]:
-    tree = ast.parse(pycode)
-    for transformer in transformers:
-        try:
-            tree = transformer.visit(tree)
-        except Exception as ex:
-            raise ex
-
-    tree = ast.fix_missing_locations(tree)
-    # NOTE: uncomment the following when it crashes to see where it goes wrong.
-    # with open('output.txt', 'w+') as output_file:
-    #     output_file.write(ast.dump(tree, indent=4, annotate_fields=True, include_attributes=True))
-    serialized_trace = serialize_node(tree)
-    pycode = astor.to_source(tree)
-    return pycode, serialized_trace
-
-
-def __serialize_node(node: ast.AST):
+def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     """
-    Recursively serialize an AST node into a dict:
-    - 'type': node type
-    - 'children': list of serialized child nodes
-    - 'meta': metadata stored on the node
+    Transforms the Python file at `input_path` and writes the transformed code to `output_path`. The source
+    map, which traces the transformed code back to the input file, is written next to it (see
+    `get_source_map_path`), as are auxiliary files (e.g., the extracted self-defined functions).
     """
-    if not isinstance(node, ast.AST):
-        return node  # primitive leaf
-
-    # Extract metadata if present
-    meta = getattr(node, ROOT_KEY, None)
-    # NOTE: Retrieving the new linenumbers etc. doesn't work here, as they're
-    # incorrect, even if you use `ast.fix_missing_locations` first.
-
-    children = dict()
-    for field, value in ast.iter_fields(node):
-        if field == ROOT_KEY:
-            continue
-        if not isinstance(value, ast.AST) and not (isinstance(value, list) and all(isinstance(ele, ast.AST) for ele in value)):
-            continue
-        if isinstance(value, list):
-            children[field] = [__serialize_node(v) for v in value]
-        elif isinstance(value, ast.AST):
-            children[field] = __serialize_node(value)
-        # ignore other primitive fields
-
-    res = {"__ast_type": type(node).__name__, ROOT_KEY: meta, **children}
-    return res
+    with open(input_path, "r", encoding="utf-8") as input_file:
+        pycode = input_file.read()
+    transformed_pycode, source_map = preprocess_pycode(pycode, output_path.parent)
+    with open(output_path, "w+", encoding="utf-8") as output_file:
+        output_file.write(transformed_pycode)
+    source_map.save(get_source_map_path(output_path))
 
 
-@dille_deprecated("Should be replaced with dille.ast_transform.transform.MLCodeTransformer")
-def serialize_node(node: ast.AST):
-    """helper method  to serialize ast nodes."""
-    res = __serialize_node(node)
-    return res
-
-
-@dille_deprecated("Should be replaced with dille.ast_transform.transform.MLCodeTransformer")
-def preprocess_pycode(pycode: str, directory: Path, get_trace: bool = False) -> str | Tuple[str, dict]:
+def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
+    """
+    Transforms the Python code to the canonical form that the analysis expects. If `get_trace` is set,
+    it also returns the source map that traces the transformed code back to the original code.
+    """
     # TODOforming statements like `df.dropna(inplace=True)` to become an assignment without the inplace.
     transformers = [
         # Doesn't transform anything, but allows us to trace the code back to the original script.
@@ -105,8 +65,18 @@ def preprocess_pycode(pycode: str, directory: Path, get_trace: bool = False) -> 
         ExpressionToAssignment(),
     ]
 
-    pycode, serialized_trace = _preprocess_pycode(pycode, directory, transformers)
-    if get_trace:
-        return pycode, serialized_trace
-    else:
-        return pycode
+    pycode, tree = _preprocess_pycode(pycode, transformers)
+    source_map = build_source_map(tree, pycode)
+    return pycode, source_map
+
+
+def _preprocess_pycode(pycode: str, transformers: Sequence[ast.NodeTransformer]) -> Tuple[str, ast.AST]:
+    tree = ast.parse(pycode)
+    for transformer in transformers:
+        tree = transformer.visit(tree)
+        # Traces the nodes created by transformation steps (or parts thereof) without a trace decorator.
+        trace_untraced_nodes(tree, context=None, traced_by=type(transformer).__name__)
+
+    tree = ast.fix_missing_locations(tree)
+    pycode = astor.to_source(tree)
+    return pycode, tree
