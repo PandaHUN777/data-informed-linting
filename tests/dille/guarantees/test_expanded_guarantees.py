@@ -494,12 +494,12 @@ class TestGetDummiesGuarantees(_FitArgumentTestCase):
     def test_rejects_correlations_with_columns_of_other_sources(self):
         self._walk_get_dummies("X = pandas.get_dummies(data)")
         for column in ["color_red", "x1"]:
-            with pytest.raises(NotImplementedError):
+            with pytest.raises(GuaranteeCalculationError):
                 self.fit_property("X", "spearman", column)
 
     def test_rejects_series_input(self):
         self._walk_get_dummies('color = data["color"]\nX = pandas.get_dummies(color)')
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "columns")
 
 
@@ -526,7 +526,7 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         correlation = self.fit_property("X", "spearman", "x1")
         assert correlation["x3"] == pytest.approx(expected["x1"].corr(expected["x3"], method="spearman"))
         for column, property_name in [("x3", "variance"), ("size", "value_counts")]:
-            with pytest.raises(NotImplementedError):
+            with pytest.raises(GuaranteeCalculationError):
                 self.fit_property("X", property_name, column)
 
     def test_rejects_rows_with_several_missing_columns(self):
@@ -534,7 +534,7 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "columns") == ["x1", "x2", "x3"]
         assert self.fit_property("X", "hasna", "x2") is False
         for property_name, column in [("row_count", None), ("shape", None), ("variance", "x1"), ("nunique", "x3")]:
-            with pytest.raises(NotImplementedError):
+            with pytest.raises(GuaranteeCalculationError):
                 self.fit_property("X", property_name, column)
 
     def test_considers_only_the_subset(self):
@@ -547,11 +547,11 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         self._walk_dropna(["x1", "x2"], 'subset = ["x1"]\nX = X.dropna(subset=subset)')
         assert self.fit_property("X", "row_count") == original["x1"].notna().sum()
         assert self.fit_property("X", "hasna", "x1") is False
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "hasna", "x2")
 
     def test_rejects_unsupported_configurations(self):
         for arguments in ['how="all"', "thresh=1", "axis=1"]:
             self._walk_dropna(["x1", "x3"], f"X = X.dropna({arguments})")
-            with pytest.raises(NotImplementedError):
+            with pytest.raises(GuaranteeCalculationError):
                 self.fit_property("X", "row_count")

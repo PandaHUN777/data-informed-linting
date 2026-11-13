@@ -1,4 +1,3 @@
-import re
 from unittest.mock import Mock
 
 import astroid
@@ -93,10 +92,12 @@ def test_calculate_raises_calculation_error_without_a_unique_applicable_guarante
     with pytest.raises(GuaranteeCalculationError) as raised:
         GuaranteeCalculator(state).calculate(request)
 
-    assert f"`{CALL_SOURCE}`" in str(raised.value)
+    error_message = str(raised.value)
+    assert f"`{CALL_SOURCE}`" in error_message
+    assert f"'property_name': '{PROPERTY_NAME}'" in error_message
     cause = raised.value.__cause__
     assert isinstance(cause, ValueError)
-    assert re.search(rf"example\.transform.*mean.*found {match_count}.*{candidate_ids}", str(cause))
+    assert f"found {match_count} (candidates: {candidate_ids})" in str(cause)
     for calculator in calculators.values():
         calculator.assert_not_called()
 
