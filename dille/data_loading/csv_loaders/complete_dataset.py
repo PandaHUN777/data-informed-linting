@@ -19,8 +19,8 @@ class CompleteDatasetCalculator(BasePandasReadCSVPropertyCalculator):
         filepath = Path(filepath).absolute()
         self._csv_filename = str(filepath)
 
-        if not os.path.exists(self._csv_filename):
-            raise FileNotFoundError(f'Used CSV file could not be found: "{self._csv_filename}"')
+        if not os.path.exists(filepath):
+            raise FileNotFoundError(f'Used CSV file could not be found: "{filepath}"')
 
         # TODO: This only works when the csv is UTF-8 encoded. It crashes otherwise.
         try:
