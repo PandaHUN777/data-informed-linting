@@ -114,3 +114,17 @@ def min(series: Series):
 @shadow_property(is_numerical=True)
 def max(series: Series):
     return series.max()
+
+
+@shadow_property()
+def is_numeric(series: Series):
+    # TODO: Apparently a bunch of deprecated guarantees and rules
+    # reference this, but it does not have an implementation...
+    raise NotImplementedError('is_categorical')
+
+
+@shadow_property()
+def is_categorical(series: Series):
+    # TODO: Apparently a bunch of deprecated guarantees and rules
+    # reference this, but it does not have an implementation...
+    raise NotImplementedError('is_categorical')
