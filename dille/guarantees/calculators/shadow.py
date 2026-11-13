@@ -18,6 +18,10 @@ logger = logging.getLogger(__name__)
 _DEFAULT_SUBPACKAGE_NAME = "dille.guarantees.calculators.shadow_properties.properties"
 
 
+class CalculateShadowPropertyException(Exception):
+    """Raised when calculating a shadow property fails."""
+
+
 class DatasetCalculator:
     def __init__(self, subpackage_name: str = _DEFAULT_SUBPACKAGE_NAME) -> None:
         self._csv_calculators: dict[int, BasePandasReadCSVPropertyCalculator] = dict()
@@ -34,7 +38,11 @@ class DatasetCalculator:
         # Grab the property from the stored file.
         prop_calculator = self._get_property_calculator(context)
         calculator = self._calculator_methods[context.property_name]
-        raw_prop = prop_calculator.calculate(calculator, context)
+        try:
+            raw_prop = prop_calculator.calculate(calculator, context)
+        except Exception as ex:
+            msg = f'Calculator {prop_calculator} failed to calculate {context.property_name}'
+            raise CalculateShadowPropertyException(msg) from ex
         prop = _wrap_up_object(raw_prop)
         logger.debug(f'Successfully calculated property "{context.property_name}" with shadow')
         return prop
