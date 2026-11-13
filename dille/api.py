@@ -113,7 +113,7 @@ def _do_analysis(linter: PyLinter, paths: List[str]) -> Dict[str, str]:
             # Each file gets its own directory, so files with the same name (and their auxiliary files) don't collide.
             trans_py_path = temp_dir.joinpath(str(index), input_py_path.name)
             trans_py_path.parent.mkdir()
-            preprocess_pyfile(input_path=input_py_path, output_path=trans_py_path)
+            preprocess_pyfile(input_py_path, output_path=trans_py_path)
             trans_to_input_py_path_mapping[str(trans_py_path)] = input_path
         linter.check(list(trans_to_input_py_path_mapping.keys()))
     return trans_to_input_py_path_mapping

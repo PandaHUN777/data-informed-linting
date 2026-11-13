@@ -3,8 +3,11 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Tuple
 
+
 import astor
 
+from dille.exceptions.safe import safe
+from dille.exceptions.decorator import raise_as
 from dille.ast_transformation.source_map import SourceMap, build_source_map, get_source_map_path
 from dille.ast_transformation.steps.call_argument_extractor import CallArgumentExtractor
 from dille.ast_transformation.steps.chain_splitter import ChainSplitter
@@ -19,6 +22,11 @@ from dille.ast_transformation.steps.trace_decorator import trace_untraced_nodes
 from dille.ast_transformation.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
 
 
+class ASTPreprocessingError(Exception):
+    """Raised when the AST preprocessing fails with an exception."""
+
+
+@safe
 def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     """
     Transforms the Python file at `input_path` and writes the transformed code to `output_path`. The source
@@ -33,6 +41,7 @@ def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     source_map.save(get_source_map_path(output_path))
 
 
+@raise_as(ASTPreprocessingError)
 def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
     """
     Transforms the Python code to the canonical form that the analysis expects. If `get_trace` is set,
@@ -66,6 +75,7 @@ def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
     ]
 
     pycode, tree = _preprocess_pycode(pycode, transformers)
+
     source_map = build_source_map(tree, pycode)
     return pycode, source_map
 
