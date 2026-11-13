@@ -21,8 +21,9 @@ def raise_as_dille_exception(func):
 
     return __raise_as_dille_exception_wrapper
 
-
 def raise_as(exception: Type[Exception]):
+    # TODO: add a parameter such that you can exclude specific arguments (e.g., very long strings).
+    # These currently completely clutter the error output.
     def __raise_as_decorator(func):
         """
         Simple decorator that wraps raised exceptions

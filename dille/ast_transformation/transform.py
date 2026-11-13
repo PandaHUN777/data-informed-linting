@@ -27,6 +27,7 @@ class ASTPreprocessingError(Exception):
 
 
 @safe
+@raise_as(ASTPreprocessingError)
 def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     """
     Transforms the Python file at `input_path` and writes the transformed code to `output_path`. The source
@@ -41,7 +42,6 @@ def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     source_map.save(get_source_map_path(output_path))
 
 
-@raise_as(ASTPreprocessingError)
 def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
     """
     Transforms the Python code to the canonical form that the analysis expects. If `get_trace` is set,
