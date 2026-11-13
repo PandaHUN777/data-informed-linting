@@ -1,5 +1,4 @@
 import logging
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,12 +6,11 @@ import astroid.nodes as nodes
 
 from dille.base.checker_state import CheckerState
 from dille.guarantees.guarantee import Guarantee
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
+from dille.util.check_type import check_type
+from dille.exceptions.decorator import raise_as
 
 logger = logging.getLogger(__name__)
-
-
-class GuaranteeSelectionError(RuntimeError):
-    """Raised when a request does not resolve to exactly one guarantee."""
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -33,6 +31,16 @@ class GuaranteeRequest:
         return f"{self.node} for property '{self.property_name}' " f"(idx={self.output_idx}, col={self.target_column})"
 
 
+class GuaranteeCalculationError(DilleAstroidNodeException):
+    """
+    Raised when a guarantee calculation request raised an exception.
+    """
+
+    def __init__(self, calculator: "GuaranteeCalculator", request: GuaranteeRequest):
+        request_kwargs = {key: value for key, value in request.__dict__.items() if not key.startswith("_")}
+        super().__init__(calculator, request, **request_kwargs)
+
+
 @dataclass(kw_only=True, frozen=True)
 class GuaranteeCalculationContext(GuaranteeRequest):
     """The request enriched with the objects needed to evaluate a guarantee."""
@@ -44,11 +52,11 @@ class GuaranteeCalculator:
     def __init__(self, state: CheckerState):
         self._state = state
 
+    @raise_as(GuaranteeCalculationError)
     def calculate(self, request: GuaranteeRequest) -> Any:
         if isinstance(request.node, nodes.Call):
             api_endpoint = self._state.call_name_resolver.resolve(request.node)
-            if not isinstance(api_endpoint, str):
-                raise GuaranteeSelectionError(f"Could not resolve API endpoint for call: {request.node}")
+            api_endpoint = check_type(api_endpoint, str)
         elif isinstance(request.node, nodes.Subscript):
             api_endpoint = "dille.guarantees.subscript"
         else:
@@ -61,8 +69,13 @@ class GuaranteeCalculator:
             if guarantee.precondition is None or guarantee.precondition(context):
                 eligible.append((guarantee, context))
 
-        guarantee, context = _select_single_guarantee(eligible, api_endpoint, request.property_name)
-        return guarantee.calculator(context)
+        if len(eligible) != 1:
+            candidate_ids = ", ".join(guarantee.id for guarantee, _ in eligible) or "none"
+            raise ValueError(f"Expected exactly one guarantee for, found {len(eligible)} (candidates: {candidate_ids})")
+
+        guarantee, context = eligible[0]
+        result = guarantee.calculator(context)
+        return result
 
     def _find_guarantees(self, api_endpoint: str, property_name: str) -> list[Guarantee]:
         return [
@@ -81,17 +94,3 @@ class GuaranteeCalculator:
             target_column=request.target_column,
             guarantee=guarantee,
         )
-
-
-def _select_single_guarantee(
-    eligible: Sequence[tuple[Guarantee, GuaranteeCalculationContext]],
-    api_endpoint: str,
-    property_name: str,
-) -> tuple[Guarantee, GuaranteeCalculationContext]:
-    if len(eligible) != 1:
-        candidate_ids = ", ".join(guarantee.id for guarantee, _ in eligible) or "none"
-        raise GuaranteeSelectionError(
-            f"Expected exactly one guarantee for '{api_endpoint}' and property "
-            f"'{property_name}', found {len(eligible)} (candidates: {candidate_ids})"
-        )
-    return eligible[0]

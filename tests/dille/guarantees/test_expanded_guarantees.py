@@ -17,7 +17,7 @@ import pandas
 import pytest
 import sklearn.preprocessing
 
-from dille.guarantees.calculator import GuaranteeSelectionError
+from dille.guarantees.calculator import GuaranteeCalculationError
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from tests.resources.resource_management import get_dataset_path
@@ -117,7 +117,7 @@ class TestSimpleImputerGuarantee(_FitArgumentTestCase):
         )
         self.walk_script(source)
         assert self.fit_property("X", "hasna", "x1") is False
-        with pytest.raises(GuaranteeSelectionError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "column_count")
 
 
@@ -191,7 +191,7 @@ class TestScalerGuarantees(_FitArgumentTestCase):
             for property_name, value in self._statistics(expected[column]).items():
                 assert self.fit_property("X", property_name, column) == pytest.approx(value), (column, property_name)
             assert self.fit_property("X", "dtype", column) == "float64"
-        with pytest.raises(GuaranteeSelectionError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "l2_norm", "x1")
 
     def test_calculates_max_abs_scaler_statistics(self):
@@ -282,7 +282,7 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
     def test_rejects_unknown_feature_statistics(self):
         self._walk_sampler('"auto"')
         for property_name in ["mean", "value_counts", "spearman"]:
-            with pytest.raises(GuaranteeSelectionError):
+            with pytest.raises(GuaranteeCalculationError):
                 self.fit_property("X", property_name, "x1")
 
 
@@ -320,17 +320,17 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
         self._walk_concatenation('X = pandas.concat([X1, X3], axis="columns")')
         assert self.fit_property("X", "columns") == ["x1", "x2", "x4", "x5"]
         assert self.fit_property("X", "column_count") == 4
-        with pytest.raises(GuaranteeSelectionError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "row_count")
 
     def test_rejects_columns_of_columnwise_pandas_concat_with_duplicate_labels(self):
         self._walk_concatenation('X = pandas.concat([X1, X2], axis="columns")')
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "columns")
 
     def test_rejects_pandas_concat_of_series(self):
         self._walk_concatenation('S = data["x7"]\nX = pandas.concat([X1, S])')
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "columns")
 
     def test_calculates_numpy_concatenation_shapes(self):
@@ -348,7 +348,7 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
 
     def test_rejects_numpy_concatenation_with_mismatched_shapes(self):
         self._walk_concatenation("A1 = numpy.array(X1)\nA4 = numpy.array(X4)\nX = numpy.concatenate([A1, A4])")
-        with pytest.raises(ValueError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "shape")
 
 
@@ -383,12 +383,12 @@ class TestFillnaGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "nunique", "color") == filled.nunique()
         assert self.fit_property("X", "value_counts", "color") == filled.value_counts().to_dict()
         assert self.fit_property("X", "hasna", "color") is False
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "min", "color")
 
     def test_rejects_missingness_with_fill_limit(self):
         self._walk_fillna(["x1", "x2"], "100.0, limit=1")
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "hasna", "x1")
         assert self.fit_property("X", "hasna", "x2") is False
 
@@ -401,12 +401,12 @@ class TestFillnaGuarantees(_FitArgumentTestCase):
 
     def test_rejects_moments_with_fill_limit(self):
         self._walk_fillna(["x1", "x2"], "100.0, limit=1")
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "mean", "x1")
 
     def test_rejects_correlation_when_another_column_is_filled(self):
         self._walk_fillna(["x1", "x2"], "100.0")
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(GuaranteeCalculationError):
             self.fit_property("X", "spearman", "x2")
 
     def test_preserves_correlation_without_missing_values(self):
