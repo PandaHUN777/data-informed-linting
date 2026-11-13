@@ -33,7 +33,7 @@ def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
 @guarantee(
     guarantee_id="MMS-0004",
     api_endpoint=f"{_ENDPOINT}.transform",
-    applies_to=("mean", "min", "max", "std", "var"),
+    applies_to=("mean", "min", "max", "std", "variance"),
 )
 def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X", previous_target="X", from_previous=_TRANSFORM_PREVIOUS)
@@ -51,7 +51,7 @@ def minmax_scaler_transform_l2_norm(context: GuaranteeCalculationContext) -> Num
 @guarantee(
     guarantee_id="MMS-0006",
     api_endpoint=f"{_ENDPOINT}.fit_transform",
-    applies_to=("mean", "min", "max", "std", "var"),
+    applies_to=("mean", "min", "max", "std", "variance"),
 )
 def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X")
