@@ -17,7 +17,9 @@ import pandas
 import pytest
 import sklearn.preprocessing
 
-from dille.guarantees.calculator import GuaranteeCalculationError
+from dille.guarantees.calculator import GuaranteeCalculatorError
+from dille.guarantees.decorators import GuaranteeCalculationError, GuaranteePreconditionError
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.rules.decorators import rule
 from dille.rules.evaluator import RuleEvaluationContext
 from tests.resources.resource_management import get_dataset_path
@@ -117,8 +119,65 @@ class TestSimpleImputerGuarantee(_FitArgumentTestCase):
         )
         self.walk_script(source)
         assert self.fit_property("X", "hasna", "x1") is False
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "column_count")
+
+    def _walk_imputation(self, columns: list[str], arguments: str = 'strategy="mean"') -> None:
+        source = _script(
+            f"""
+            X = data[{columns!r}]
+            y = labels["y"]
+            imputer = sklearn.impute.SimpleImputer({arguments})
+            X = imputer.fit_transform(X)
+            """,
+            data="numeric_dataset_with_missing_values",
+            labels="binary_labels",
+        )
+        self.walk_script(source)
+
+    def test_correlation_is_not_derivable_when_missing_values_are_imputed(self):
+        self._walk_imputation(["x1", "x2"])
+        for column in ["x1", "x2"]:
+            with pytest.raises(GuaranteeCalculatorError) as raised:
+                self.fit_property("X", "spearman", column)
+            cause = raised.value.__cause__
+            assert isinstance(cause, GuaranteeNotDerivableError), column
+            assert cause.guarantee_id == "SI-0005-2", column
+
+    def test_correlation_is_not_derivable_with_constant_fill_value(self):
+        self._walk_imputation(["x1", "x2"], 'strategy="constant", fill_value=0')
+        with pytest.raises(GuaranteeCalculatorError) as raised:
+            self.fit_property("X", "spearman", "x2")
+        assert isinstance(raised.value.__cause__, GuaranteeNotDerivableError)
+
+    @pytest.mark.parametrize(
+        ("columns", "arguments"),
+        [
+            # The input contains no missing values.
+            (["x2", "x3"], 'strategy="mean"'),
+            # The placeholder marks entries that the `hasna` property does not detect.
+            (["x1", "x2"], "missing_values=0"),
+        ],
+    )
+    def test_correlation_is_not_claimed_non_derivable_without_imputing_missing_values(self, columns: list[str], arguments: str):
+        self._walk_imputation(columns, arguments)
+        with pytest.raises(GuaranteeCalculatorError) as raised:
+            self.fit_property("X", "spearman", "x2")
+        # No guarantee applies yet, which differs from one that can never exist.
+        cause = raised.value.__cause__
+        assert isinstance(cause, ValueError)
+        assert "found 0 (candidates: none)" in str(cause)
+
+    @pytest.mark.parametrize(
+        "arguments",
+        ["missing_values=numpy.nan", "missing_values=-1", 'strategy="constant", fill_value=numpy.nan'],
+    )
+    def test_correlation_is_not_claimed_non_derivable_with_unresolved_arguments(self, arguments: str):
+        self._walk_imputation(["x1", "x2"], arguments)
+        with pytest.raises(GuaranteeCalculatorError) as raised:
+            self.fit_property("X", "spearman", "x2")
+        # Only constant literals are resolved, so the precondition fails rather than claiming non-derivability.
+        assert isinstance(raised.value.__cause__, GuaranteePreconditionError)
 
 
 class TestMissingDataRuleThroughTransformers(DilleCheckerTestCase):
@@ -191,7 +250,7 @@ class TestScalerGuarantees(_FitArgumentTestCase):
             for property_name, value in self._statistics(expected[column]).items():
                 assert self.fit_property("X", property_name, column) == pytest.approx(value), (column, property_name)
             assert self.fit_property("X", "dtype", column) == "float64"
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "l2_norm", "x1")
 
     def test_calculates_max_abs_scaler_statistics(self):
@@ -282,7 +341,7 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
     def test_rejects_unknown_feature_statistics(self):
         self._walk_sampler('"auto"')
         for property_name in ["mean", "value_counts", "spearman"]:
-            with pytest.raises(GuaranteeCalculationError):
+            with pytest.raises(GuaranteeCalculatorError):
                 self.fit_property("X", property_name, "x1")
 
 
@@ -320,17 +379,17 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
         self._walk_concatenation('X = pandas.concat([X1, X3], axis="columns")')
         assert self.fit_property("X", "columns") == ["x1", "x2", "x4", "x5"]
         assert self.fit_property("X", "column_count") == 4
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "row_count")
 
     def test_rejects_columns_of_columnwise_pandas_concat_with_duplicate_labels(self):
         self._walk_concatenation('X = pandas.concat([X1, X2], axis="columns")')
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "columns")
 
     def test_rejects_pandas_concat_of_series(self):
         self._walk_concatenation('S = data["x7"]\nX = pandas.concat([X1, S])')
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "columns")
 
     def test_calculates_numpy_concatenation_shapes(self):
@@ -348,7 +407,7 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
 
     def test_rejects_numpy_concatenation_with_mismatched_shapes(self):
         self._walk_concatenation("A1 = numpy.array(X1)\nA4 = numpy.array(X4)\nX = numpy.concatenate([A1, A4])")
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "shape")
 
 
@@ -383,12 +442,12 @@ class TestFillnaGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "nunique", "color") == filled.nunique()
         assert self.fit_property("X", "value_counts", "color") == filled.value_counts().to_dict()
         assert self.fit_property("X", "hasna", "color") is False
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "min", "color")
 
     def test_rejects_missingness_with_fill_limit(self):
         self._walk_fillna(["x1", "x2"], "100.0, limit=1")
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "hasna", "x1")
         assert self.fit_property("X", "hasna", "x2") is False
 
@@ -401,13 +460,16 @@ class TestFillnaGuarantees(_FitArgumentTestCase):
 
     def test_rejects_moments_with_fill_limit(self):
         self._walk_fillna(["x1", "x2"], "100.0, limit=1")
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "mean", "x1")
 
-    def test_rejects_correlation_when_another_column_is_filled(self):
+    def test_correlation_is_not_derivable_when_another_column_is_filled(self):
         self._walk_fillna(["x1", "x2"], "100.0")
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError) as raised:
             self.fit_property("X", "spearman", "x2")
+        cause = raised.value.__cause__
+        assert isinstance(cause, GuaranteeNotDerivableError)
+        assert cause.guarantee_id.startswith("DF-0013-")
 
     def test_preserves_correlation_without_missing_values(self):
         self._walk_fillna(["x2", "x3"], "100.0")
@@ -491,15 +553,19 @@ class TestGetDummiesGuarantees(_FitArgumentTestCase):
                     correlation = self.fit_property("X", method, column)
                     assert correlation == pytest.approx(expected_correlations[column].to_dict()), (body, method, column)
 
-    def test_rejects_correlations_with_columns_of_other_sources(self):
+    def test_correlations_with_columns_of_other_sources_are_not_derivable(self):
         self._walk_get_dummies("X = pandas.get_dummies(data)")
         for column in ["color_red", "x1"]:
-            with pytest.raises(GuaranteeCalculationError):
+            with pytest.raises(GuaranteeCalculatorError) as raised:
                 self.fit_property("X", "spearman", column)
+            # The error is raised by a regular calculator, which wraps it as a calculation error.
+            calculation_error = raised.value.__cause__
+            assert isinstance(calculation_error, GuaranteeCalculationError), column
+            assert isinstance(calculation_error.__cause__, GuaranteeNotDerivableError), column
 
     def test_rejects_series_input(self):
         self._walk_get_dummies('color = data["color"]\nX = pandas.get_dummies(color)')
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "columns")
 
 
@@ -526,7 +592,7 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         correlation = self.fit_property("X", "spearman", "x1")
         assert correlation["x3"] == pytest.approx(expected["x1"].corr(expected["x3"], method="spearman"))
         for column, property_name in [("x3", "variance"), ("size", "value_counts")]:
-            with pytest.raises(GuaranteeCalculationError):
+            with pytest.raises(GuaranteeCalculatorError):
                 self.fit_property("X", property_name, column)
 
     def test_rejects_rows_with_several_missing_columns(self):
@@ -534,7 +600,7 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "columns") == ["x1", "x2", "x3"]
         assert self.fit_property("X", "hasna", "x2") is False
         for property_name, column in [("row_count", None), ("shape", None), ("variance", "x1"), ("nunique", "x3")]:
-            with pytest.raises(GuaranteeCalculationError):
+            with pytest.raises(GuaranteeCalculatorError):
                 self.fit_property("X", property_name, column)
 
     def test_considers_only_the_subset(self):
@@ -547,11 +613,11 @@ class TestDropnaGuarantees(_FitArgumentTestCase):
         self._walk_dropna(["x1", "x2"], 'subset = ["x1"]\nX = X.dropna(subset=subset)')
         assert self.fit_property("X", "row_count") == original["x1"].notna().sum()
         assert self.fit_property("X", "hasna", "x1") is False
-        with pytest.raises(GuaranteeCalculationError):
+        with pytest.raises(GuaranteeCalculatorError):
             self.fit_property("X", "hasna", "x2")
 
     def test_rejects_unsupported_configurations(self):
         for arguments in ['how="all"', "thresh=1", "axis=1"]:
             self._walk_dropna(["x1", "x3"], f"X = X.dropna({arguments})")
-            with pytest.raises(GuaranteeCalculationError):
+            with pytest.raises(GuaranteeCalculatorError):
                 self.fit_property("X", "row_count")

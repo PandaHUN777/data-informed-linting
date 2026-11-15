@@ -1,18 +1,17 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
 from dille.guarantees.calculators.pandas import (
     calculate_hasna_property,
     dataframe_drop_columns,
     dropna_column_property,
     dropna_hasna,
     dropna_rows,
-    fillna_correlation,
     fillna_hasna,
     fillna_moments,
 )
-from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 
 _DATAFRAME_ENDPOINTS = ("pandas.DataFrame", "pandas.core.frame.DataFrame")
 
@@ -48,9 +47,22 @@ def dataframe_fillna_statistics(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0004",
     api_endpoints=tuple(f"{api}.fillna" for api in _DATAFRAME_ENDPOINTS),
     applies_to=("spearman", "pearson", "kendall"),
+    precondition=lambda context: not any_column_has_missing_values(context, data_parameter="self"),
 )
 def dataframe_fillna_correlation(context: GuaranteeCalculationContext) -> Any:
-    return fillna_correlation(context)
+    """Without missing values, nothing is filled, so the correlations are unchanged."""
+    return inherit_property(context, data_parameter="self")
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="DF-0013",
+    api_endpoints=tuple(f"{api}.fillna" for api in _DATAFRAME_ENDPOINTS),
+    applies_to=("spearman", "pearson", "kendall"),
+    precondition=lambda context: any_column_has_missing_values(context, data_parameter="self"),
+    reason="Filling missing values changes how values are paired across columns, which depends on the joint distribution",
+)
+def dataframe_fillna_correlation_with_missing_values() -> None:
+    """Correlations are calculated against every column, so filling any column affects all of them."""
 
 
 @multi_guarantee(

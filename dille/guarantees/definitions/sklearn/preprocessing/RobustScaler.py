@@ -3,7 +3,7 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.sklearn import (
+from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
     get_fitted_input,

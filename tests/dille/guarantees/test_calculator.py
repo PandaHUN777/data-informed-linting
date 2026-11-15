@@ -5,13 +5,15 @@ import astroid.nodes as nodes
 import pytest
 
 from dille.base.checker_state import CheckerState
-from dille.guarantees.calculator import GuaranteeCalculationError, GuaranteeCalculator, GuaranteeRequest
+from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeCalculatorError, GuaranteeRequest
 from dille.guarantees.guarantee import Guarantee, GuaranteeMethod, GuaranteePrecondition
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError, NonDerivableGuarantee, calculate_not_derivable
 
 API_ENDPOINT = "example.transform"
 PROPERTY_NAME = "mean"
 CALL_SOURCE = "transform(values)"
+NOT_DERIVABLE_REASON = "no transformation rule exists"
 
 
 def _guarantee(guarantee_id: str, calculator: GuaranteeMethod, precondition: GuaranteePrecondition | None) -> Guarantee:
@@ -23,6 +25,19 @@ def _guarantee(guarantee_id: str, calculator: GuaranteeMethod, precondition: Gua
         tags=set(),
         calculator=calculator,
         precondition=precondition,
+    )
+    return guarantee
+
+
+def _non_derivable_guarantee(guarantee_id: str) -> NonDerivableGuarantee:
+    guarantee = NonDerivableGuarantee(
+        id=guarantee_id,
+        name=f"test {guarantee_id}",
+        api_endpoint=API_ENDPOINT,
+        applies_to=(PROPERTY_NAME,),
+        tags=set(),
+        calculator=calculate_not_derivable,
+        reason=NOT_DERIVABLE_REASON,
     )
     return guarantee
 
@@ -89,7 +104,7 @@ def test_calculate_raises_calculation_error_without_a_unique_applicable_guarante
     state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
     request = _call_request(state)
 
-    with pytest.raises(GuaranteeCalculationError) as raised:
+    with pytest.raises(GuaranteeCalculatorError) as raised:
         GuaranteeCalculator(state).calculate(request)
 
     error_message = str(raised.value)
@@ -108,7 +123,7 @@ def test_calculate_raises_calculation_error_when_call_endpoint_is_unresolved():
     state = _build_state(guarantees, resolved_endpoint=None)
     request = _call_request(state)
 
-    with pytest.raises(GuaranteeCalculationError) as raised:
+    with pytest.raises(GuaranteeCalculatorError) as raised:
         GuaranteeCalculator(state).calculate(request)
 
     assert isinstance(raised.value.__cause__, TypeError)
@@ -121,17 +136,51 @@ def test_calculate_wraps_exceptions_raised_by_the_selected_guarantee():
     state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
     request = _call_request(state)
 
-    with pytest.raises(GuaranteeCalculationError) as raised:
+    with pytest.raises(GuaranteeCalculatorError) as raised:
         GuaranteeCalculator(state).calculate(request)
 
     assert raised.value.__cause__ is failure
+
+
+def test_calculate_raises_not_derivable_error_for_the_unique_applicable_non_derivable_guarantee():
+    state = _build_state([_non_derivable_guarantee(guarantee_id="never")], resolved_endpoint=API_ENDPOINT)
+    request = _call_request(state)
+
+    with pytest.raises(GuaranteeCalculatorError) as raised:
+        GuaranteeCalculator(state).calculate(request)
+
+    cause = raised.value.__cause__
+    assert isinstance(cause, GuaranteeNotDerivableError)
+    assert cause.guarantee_id == "never"
+    assert cause.api_endpoint == API_ENDPOINT
+    assert cause.property_name == PROPERTY_NAME
+    assert cause.reason == NOT_DERIVABLE_REASON
+    assert f"`{CALL_SOURCE}`" in str(cause)
+
+
+def test_calculate_rejects_non_derivable_guarantee_that_overlaps_an_applicable_guarantee():
+    calculator = Mock(return_value=42)
+    guarantees = [
+        _guarantee(guarantee_id="derivable", calculator=calculator, precondition=None),
+        _non_derivable_guarantee(guarantee_id="never"),
+    ]
+    state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
+    request = _call_request(state)
+
+    with pytest.raises(GuaranteeCalculatorError) as raised:
+        GuaranteeCalculator(state).calculate(request)
+
+    cause = raised.value.__cause__
+    assert isinstance(cause, ValueError)
+    assert "found 2 (candidates: derivable, never)" in str(cause)
+    calculator.assert_not_called()
 
 
 def test_calculation_error_reports_the_request():
     state = _build_state(list(), resolved_endpoint=API_ENDPOINT)
     request = _call_request(state)
 
-    error = GuaranteeCalculationError(None, request) # type: ignore
+    error = GuaranteeCalculatorError(None, request)  # type: ignore
 
     assert f"`{CALL_SOURCE}`" in str(error)
     assert f"'property_name': '{PROPERTY_NAME}'" in str(error)

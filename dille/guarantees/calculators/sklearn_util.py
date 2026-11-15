@@ -8,6 +8,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
+from dille.util.check_type import check_type
 
 PRESERVED_FLOAT_DTYPES = ("float64", "float32", "float16")
 DEFAULT_FLOAT_DTYPE = "float64"
@@ -15,11 +16,9 @@ DEFAULT_FLOAT_DTYPE = "float64"
 
 def get_constructor_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwargs:
     """Returns the arguments of the constructor of the estimator on which the current method is called."""
-    if not isinstance(context.node, nodes.Call):
-        raise TypeError(f"Expected nodes.Call, received {type(context.node)}")
-    constructor = context.state.call_tracer.get_constructor_of(context.node)
-    if not isinstance(constructor, nodes.Call):
-        raise TypeError(f"Expected nodes.Call for the constructor, received {type(constructor)}")
+    call_node = check_type(context.node, nodes.Call)
+    constructor = context.state.call_tracer.get_constructor_of(call_node)
+    constructor = check_type(constructor, nodes.Call)
     kwargs = context.state.node_kwarg_resolver.get(constructor)
     return kwargs
 

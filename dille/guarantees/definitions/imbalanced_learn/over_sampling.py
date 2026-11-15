@@ -5,7 +5,7 @@ import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.sklearn import constructor_value_is, get_constructor_kwargs
+from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee
 
 _RANDOM_OVER_SAMPLER = "imblearn.over_sampling.RandomOverSampler.fit_resample"

@@ -12,6 +12,7 @@ from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.subscript import is_series_subscript
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 
 _DUMMIES_ENCODED_DTYPES = ("object", "string", "str")
 _DUMMIES_UNSUPPORTED_DTYPES = ("category",)
@@ -40,25 +41,6 @@ def fillna_hasna(context: GuaranteeCalculationContext) -> bool:
     _ = _get_scalar_fill_value(context, require_numeric=False)
     # Every missing value is replaced by the validated, non-missing fill value.
     return False
-
-
-def fillna_correlation(context: GuaranteeCalculationContext) -> Any:
-    """
-    Correlations are calculated against every column of the frame. Filling any of
-    them changes the pairing of values, which the current properties cannot model,
-    so correlations are only guaranteed when no column contains missing values.
-    """
-    df_self = _get_fillna_self(context)
-    # Every column is checked, not only the target column, as the target is correlated against all of them.
-    columns = context.state.property_resolver.get_property(node=df_self, property="columns", prop_type=list[str])
-    any_col_hasna = any(
-        context.state.property_resolver.get_property(node=df_self, property="hasna", column_name=col, prop_type=bool)
-        for col in columns
-    )
-    if any_col_hasna:
-        raise NotImplementedError("fillna correlation is not derivable when any column contains missing values")
-    correlation = inherit_property(context, data_parameter="self")
-    return correlation
 
 
 def fillna_moments(context: GuaranteeCalculationContext) -> float:
@@ -288,7 +270,10 @@ def get_dummies_correlation(context: GuaranteeCalculationContext) -> dict[Any, f
         return prop
     sources = {column.source for column in layout}
     if len(sources) != 1 or any(column.kind == "passthrough" for column in layout):
-        raise NotImplementedError("Correlations between indicators and columns of other sources are not derivable")
+        raise GuaranteeNotDerivableError(
+            context,
+            reason="Correlations between indicators and columns of other sources depend on their joint distribution",
+        )
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     indicator_counts = {
         column.name: _get_indicator_count(context, data=data, output_column=column, row_count=row_count) for column in layout
