@@ -86,10 +86,7 @@ def shadow_property(
         # Construct wrapper.
         wrapper = __shadow_property_wrapper
         new_property = ShadowProperty(
-            name=property_calculator.__name__,
-            input_type=input_type,
-            tags=frozenset(tags),
-            calculator=wrapper
+            name=property_calculator.__name__, input_type=input_type, tags=frozenset(tags), calculator=wrapper
         )
         _tattoo_wrapper(wrapper, new_property)
         return wrapper

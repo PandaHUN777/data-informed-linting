@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, get_shadow_property, ShadowProperty
+from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, ShadowProperty, get_shadow_property
 from dille.util.check_type import check_type
 
 

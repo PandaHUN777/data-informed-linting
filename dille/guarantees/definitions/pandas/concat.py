@@ -1,4 +1,3 @@
-from dille.util.check_type import check_type
 from collections.abc import Sequence
 from typing import Any
 
@@ -11,6 +10,7 @@ from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import select_target_columns
+from dille.util.check_type import check_type
 
 _ENDPOINT = "pandas.concat"
 _AXIS_ALIASES = dict([(0, 0), ("index", 0), ("rows", 0), (1, 1), ("columns", 1)])
@@ -75,7 +75,8 @@ def concat_value_counts(context: GuaranteeCalculationContext) -> Any:
     if is_columnwise:
         owner, source_column = _get_column_source(context, inputs)
         prop = context.state.property_resolver.get_property(
-            node=owner, property=context.property_name, column_name=source_column)
+            node=owner, property=context.property_name, column_name=source_column
+        )
         return prop
     value_counts = _stacked_value_counts(context, inputs)
     if context.property_name == "nunique":

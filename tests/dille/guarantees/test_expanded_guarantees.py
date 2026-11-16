@@ -1147,7 +1147,9 @@ class TestColumnTraceability(_FitArgumentTestCase):
         self._assert_traces(self._imputed_x1(), imputed_column="x1")
 
     def test_traces_stacked_columns(self):
-        self._walk_imputation('imputed = imputer.fit_transform(X[["x1"]])\nrest = X[["x2", "x3"]]\nX = numpy.hstack([imputed, rest])')
+        self._walk_imputation(
+            'imputed = imputer.fit_transform(X[["x1"]])\nrest = X[["x2", "x3"]]\nX = numpy.hstack([imputed, rest])'
+        )
         self._assert_traces(self._imputed_x1(), imputed_column="x1")
 
     def test_traces_stacked_columns_through_a_dataframe_without_labels(self):
@@ -1168,7 +1170,9 @@ class TestColumnTraceability(_FitArgumentTestCase):
         self._assert_traces(expected, imputed_column="x3")
 
     def test_traces_the_columns_of_an_imputed_frame(self):
-        self._walk_imputation("imputed = imputer.fit_transform(X)\nX = pandas.DataFrame(imputed, columns=X.columns, index=X.index)")
+        self._walk_imputation(
+            "imputed = imputer.fit_transform(X)\nX = pandas.DataFrame(imputed, columns=X.columns, index=X.index)"
+        )
         data = _load("mixed_dataset_with_missing_values")[["x1", "x2", "x3"]]
         expected = pandas.DataFrame(sklearn.impute.SimpleImputer(strategy="mean").fit_transform(data), columns=data.columns)
         assert self.fit_property("X", "columns") == list(expected.columns)

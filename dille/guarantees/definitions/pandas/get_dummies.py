@@ -181,7 +181,9 @@ def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> 
         raise GuaranteeNotImplementedError("get_dummies guarantees do not support sparse results")
     prefix_sep = kwargs.get_const("prefix_sep")
     if not isinstance(prefix_sep, str):
-        raise GuaranteeNotImplementedError(f"get_dummies guarantees require a single string prefix_sep, received {prefix_sep!r}")
+        raise GuaranteeNotImplementedError(
+            f"get_dummies guarantees require a single string prefix_sep, received {prefix_sep!r}"
+        )
     data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     input_columns = list(data_columns)
     is_series = is_series_subscript(context, node=data)
@@ -245,7 +247,9 @@ def _get_encoded_columns(context: GuaranteeCalculationContext, *, data: nodes.No
     for column in encoded_columns:
         dtype = _get_column_dtype(context, node=data, column=column)
         if dtype in _UNSUPPORTED_DTYPES:
-            raise GuaranteeNotImplementedError("get_dummies of a categorical column includes unused categories, which are unknown")
+            raise GuaranteeNotImplementedError(
+                "get_dummies of a categorical column includes unused categories, which are unknown"
+            )
     return encoded_columns
 
 

@@ -34,7 +34,7 @@ def shadow_property_names() -> set[str]:
     # so its keys are exactly the properties the shadow calculator can provide.
     calculator = DatasetCalculator()
     names = set(calculator._calculator_methods.keys())
-    assert len(names) > 0, 'Did not load any calculator methods.'
+    assert len(names) > 0, "Did not load any calculator methods."
     return names
 
 

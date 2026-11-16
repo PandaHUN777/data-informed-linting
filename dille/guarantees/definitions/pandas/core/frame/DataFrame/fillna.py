@@ -211,7 +211,9 @@ def _get_scalar_fill_value(context: GuaranteeCalculationContext, *, require_nume
     fill_value = kwargs.get_const("value")
     is_missing_value = fill_value is None or not is_scalar(fill_value) or pandas.isna(fill_value)
     if is_missing_value:
-        raise GuaranteeNotImplementedError(f"fillna guarantees require a non-missing scalar fill value, received {fill_value!r}")
+        raise GuaranteeNotImplementedError(
+            f"fillna guarantees require a non-missing scalar fill value, received {fill_value!r}"
+        )
     is_number = isinstance(fill_value, Number) and not isinstance(fill_value, bool)
     if require_numeric and not is_number:
         raise GuaranteeNotImplementedError(f"fillna statistics require a numeric fill value, received {fill_value!r}")

@@ -54,4 +54,3 @@ def smoteenn_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def smoteenn_resampled_values() -> None:
     """Unlike plain SMOTE, whose class counts follow from `sampling_strategy`, ENN removes an unknown number of rows."""
-

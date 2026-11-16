@@ -2,8 +2,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.decorators import guarantee
 from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
+from dille.guarantees.decorators import guarantee
 
 _ENDPOINT = "sklearn.preprocessing.LabelEncoder.fit_transform"
 

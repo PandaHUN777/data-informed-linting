@@ -6,9 +6,9 @@ import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
-from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 
 _ENDPOINT = "sklearn.preprocessing.StandardScaler"
 _FIT_TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")

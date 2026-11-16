@@ -3,11 +3,7 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.sklearn_util import (
-    get_fitted_input,
-    get_float_output_dtype,
-    transformer_output_is_nd_array,
-)
+from dille.guarantees.calculators.sklearn_util import get_fitted_input, get_float_output_dtype, transformer_output_is_nd_array
 from dille.guarantees.decorators import multi_guarantee
 
 _ENDPOINT = "sklearn.preprocessing.MaxAbsScaler"

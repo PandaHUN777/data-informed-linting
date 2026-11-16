@@ -13,10 +13,7 @@ from collections.abc import Mapping
 from functools import cache
 from types import MappingProxyType
 
-from dille.guarantees.calculators.shadow_properties.annotations import (
-    ShadowProperty,
-    get_shadow_property,
-)
+from dille.guarantees.calculators.shadow_properties.annotations import ShadowProperty, get_shadow_property
 
 logger = logging.getLogger(__name__)
 

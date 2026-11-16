@@ -50,7 +50,18 @@ def dataframe_dropna_hasna(context: GuaranteeCalculationContext) -> bool:
 @multi_guarantee(
     guarantee_id="DF-0009",
     api_endpoints=_DROPNA_ENDPOINTS,
-    applies_to=(*_STRUCTURE_PROPERTIES, "l2_norm", "min", "max", "spearman", "pearson", "kendall", "variance", "nunique", "value_counts"),
+    applies_to=(
+        *_STRUCTURE_PROPERTIES,
+        "l2_norm",
+        "min",
+        "max",
+        "spearman",
+        "pearson",
+        "kendall",
+        "variance",
+        "nunique",
+        "value_counts",
+    ),
 )
 def dataframe_dropna_inherited_properties(context: GuaranteeCalculationContext) -> Any:
     """

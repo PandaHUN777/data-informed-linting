@@ -3,11 +3,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Tuple
 
-
 import astor
 
-from dille.exceptions.safe import safe
-from dille.exceptions.decorator import raise_as
 from dille.ast_transformation.source_map import SourceMap, build_source_map, get_source_map_path
 from dille.ast_transformation.steps.call_argument_extractor import CallArgumentExtractor
 from dille.ast_transformation.steps.chain_splitter import ChainSplitter
@@ -20,6 +17,8 @@ from dille.ast_transformation.steps.remove_classes import ClassRemover
 from dille.ast_transformation.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
 from dille.ast_transformation.steps.trace_decorator import trace_untraced_nodes
 from dille.ast_transformation.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
+from dille.exceptions.decorator import raise_as
+from dille.exceptions.safe import safe
 
 
 class ASTPreprocessingError(Exception):

@@ -91,7 +91,9 @@ def hstack_column_properties(context: GuaranteeCalculationContext) -> Any:
         raise KeyError(f"Column {context.target_column!r} is not part of the stacked result")
     _require_uniform_numeric_kind(context, inputs, input_columns)
     owner = owners[0]
-    prop = context.state.property_resolver.get_property(node=owner, property=context.property_name, column_name=context.target_column)
+    prop = context.state.property_resolver.get_property(
+        node=owner, property=context.property_name, column_name=context.target_column
+    )
     return prop
 
 
