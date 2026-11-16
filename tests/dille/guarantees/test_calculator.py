@@ -112,6 +112,8 @@ def test_calculate_raises_calculation_error_without_a_unique_applicable_guarante
     assert f"'property_name': '{PROPERTY_NAME}'" in error_message
     cause = raised.value.__cause__
     assert isinstance(cause, ValueError)
+    # The endpoint is only known after resolving the call, so the cause is the only place that reports it.
+    assert f"for '{API_ENDPOINT}' and property '{PROPERTY_NAME}'" in str(cause)
     assert f"found {match_count} (candidates: {candidate_ids})" in str(cause)
     for calculator in calculators.values():
         calculator.assert_not_called()

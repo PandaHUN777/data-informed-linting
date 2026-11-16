@@ -43,6 +43,11 @@ class _DataTraceKey:
 class DataTracer:
     """Data container for storing named objects: names, dicts, etc."""
 
+    # TODO: A Series is currently only recognized syntactically, as a single-label subscript such as `df["a"]` (see
+    # `is_series_subscript`), so Series obtained otherwise (e.g., `df.a` or `df.pop("a")`) are treated as frames. We could
+    # inject a trace for every column when the root dataset is first loaded. As nothing is ever assigned to these
+    # traces, they would remain empty unless we overhaul how tracing works.
+
     def __init__(self):
         self._data: dict[DataTraceKey, DataTrace] = dict()
         self._key_resolver = _DataTracerKeyResolver(data_tracer=self)

@@ -26,7 +26,3 @@ def any_column_has_missing_values(context: GuaranteeCalculationContext, *, data_
         for column in columns
     )
     return has_missing_values
-
-
-def not_implemented_stub(context: GuaranteeCalculationContext) -> Any:
-    raise NotImplementedError("not_implemented_stub")

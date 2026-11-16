@@ -6,14 +6,29 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
+from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.util.check_type import check_type
 
 PRESERVED_FLOAT_DTYPES = ("float64", "float32", "float16")
 DEFAULT_FLOAT_DTYPE = "float64"
+_SET_OUTPUT_METHOD = ".set_output"
 
 
+# TODO: This is a utility, not a calculator: it tests a precondition rather than calculating the requested property.
+# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str, expected: Any) -> bool:
+    """Tests whether a constructor argument statically resolves to the expected value."""
+    kwargs = get_constructor_kwargs(context)
+    value = kwargs.get_const(parameter)
+    is_expected = value == expected
+    return is_expected
+
+
+# TODO: This is a utility, not a calculator: it resolves arguments rather than calculating the requested property. Move
+# it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
 def get_constructor_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwargs:
     """Returns the arguments of the constructor of the estimator on which the current method is called."""
     call_node = check_type(context.node, nodes.Call)
@@ -23,14 +38,8 @@ def get_constructor_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwar
     return kwargs
 
 
-def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str, expected: Any) -> bool:
-    """Tests whether a constructor argument statically resolves to the expected value."""
-    kwargs = get_constructor_kwargs(context)
-    value = kwargs.get_const(parameter)
-    is_expected = value == expected
-    return is_expected
-
-
+# TODO: This is a utility, not a calculator: it resolves the fitted data rather than calculating the requested property.
+# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
 def get_fitted_input(
     context: GuaranteeCalculationContext,
     *,
@@ -72,3 +81,25 @@ def get_float_output_dtype(
     input_dtype = context.state.property_resolver.get_property(node=data, property="dtype", column_name=context.target_column)
     output_dtype = input_dtype if input_dtype in preserved_float_dtypes else default_float_dtype
     return output_dtype
+
+
+def transformer_output_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    """
+    Calculates the `is_nd_array` property of a transformer's output. scikit-learn transformers return NumPy arrays,
+    unless `set_output` configures another container, which is not resolved.
+    """
+    # TODO: The global configuration (`sklearn.set_config(transform_output=...)`) is not considered.
+    call_node = check_type(context.node, nodes.Call)
+    call_time = get_timestamp_from(call_node)
+    traced_calls = context.state.call_tracer.get_trace(call_node)
+    for traced_call in traced_calls:
+        if not isinstance(traced_call, nodes.Call):
+            continue
+        traced_call_time = get_timestamp_from(traced_call)
+        if traced_call_time >= call_time:
+            continue
+        endpoint = context.state.call_name_resolver.resolve(traced_call)
+        if isinstance(endpoint, str) and endpoint.endswith(_SET_OUTPUT_METHOD):
+            raise GuaranteeNotImplementedError("The output container configured with `set_output` is not resolved")
+    # Without `set_output`, scikit-learn transformers return NumPy arrays.
+    return True

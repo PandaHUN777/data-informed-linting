@@ -8,6 +8,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
+from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 
 _ENDPOINT = "sklearn.preprocessing.StandardScaler"
 _FIT_TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -64,7 +65,7 @@ def standard_scaler_transform_structure(context: GuaranteeCalculationContext) ->
     guarantee_id="SS-0005",
     api_endpoint=f"{_ENDPOINT}.transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count", "hasna", "dtype", "is_nd_array"),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
@@ -182,7 +183,7 @@ def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext
     guarantee_id="SS-0015",
     api_endpoint=f"{_ENDPOINT}.fit_transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count"),
+    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count", "hasna", "dtype", "is_nd_array"),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_fit_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
@@ -341,3 +342,12 @@ def _fit_and_transform_data(
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise TypeError("StandardScaler inputs must resolve to AST nodes")
     return fit_data, transformed
+
+
+@multi_guarantee(
+    guarantee_id="SS-0021",
+    api_endpoints=_FIT_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def standard_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

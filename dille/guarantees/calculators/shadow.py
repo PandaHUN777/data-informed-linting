@@ -1,21 +1,16 @@
-import importlib
-import inspect
 import logging
-import pkgutil
 from typing import Any
 
 from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator
 from dille.data_loading.data_loader import get_csv_loader_from_config
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, is_property_calculator
+from dille.guarantees.calculators.shadow_properties.registry import DEFAULT_SHADOW_PROPERTIES_PACKAGE, load_shadow_properties
 from dille.util.serialization.object_proxy import ObjectProxy
 from dille.util.serialization.pandas_object_proxy import build_pandas_object_proxy_from, is_supported_pandas_object
 from dille.util.typing import is_standard_object
+from dille.exceptions.decorator import raise_as
 
 logger = logging.getLogger(__name__)
-
-
-_DEFAULT_SUBPACKAGE_NAME = "dille.guarantees.calculators.shadow_properties.properties"
 
 
 class CalculateShadowPropertyException(Exception):
@@ -23,14 +18,16 @@ class CalculateShadowPropertyException(Exception):
 
 
 class DatasetCalculator:
-    def __init__(self, subpackage_name: str = _DEFAULT_SUBPACKAGE_NAME) -> None:
+    def __init__(self, subpackage_name: str = DEFAULT_SHADOW_PROPERTIES_PACKAGE) -> None:
         self._csv_calculators: dict[int, BasePandasReadCSVPropertyCalculator] = dict()
-        self._calculator_methods = _load_property_calculators(subpackage_name)
+        shadow_properties = load_shadow_properties(subpackage_name)
+        self._calculator_methods = {name: shadow_property.calculator for name, shadow_property in shadow_properties.items()}
 
     def get_csv_calculators(self) -> list[BasePandasReadCSVPropertyCalculator]:
         calcs = list(self._csv_calculators.values())
         return calcs
 
+    @raise_as(CalculateShadowPropertyException)
     def calculate_properties(self, context: GuaranteeCalculationContext) -> Any:
         if context.property_name not in self._calculator_methods:
             raise KeyError(f"No shadow property calculator is registered for '{context.property_name}'")
@@ -38,11 +35,7 @@ class DatasetCalculator:
         # Grab the property from the stored file.
         prop_calculator = self._get_property_calculator(context)
         calculator = self._calculator_methods[context.property_name]
-        try:
-            raw_prop = prop_calculator.calculate(calculator, context)
-        except Exception as ex:
-            msg = f'Calculator {prop_calculator} failed to calculate {context.property_name}'
-            raise CalculateShadowPropertyException(msg) from ex
+        raw_prop = prop_calculator.calculate(calculator, context)
         prop = _wrap_up_object(raw_prop)
         logger.debug(f'Successfully calculated property "{context.property_name}" with shadow')
         return prop
@@ -84,26 +77,6 @@ def calculate_properties_with_shadow(context: GuaranteeCalculationContext) -> An
     calculator = load_property_calculator()
     prop = calculator.calculate_properties(context)
     return prop
-
-
-def _load_property_calculators(package_name: str) -> dict[str, PropertyCalculator]:
-    """Loads all data generator methods from package."""
-    subpackage = importlib.import_module(package_name)
-    subpackage_path = subpackage.__path__
-
-    property_calculators = dict()
-    for module_info in pkgutil.iter_modules(subpackage_path):
-        module_name = f"{package_name}.{module_info.name}"
-        module = importlib.import_module(module_name)
-        for calc_name, calc_func in inspect.getmembers(module, inspect.isfunction):
-            is_generator = is_property_calculator(calc_func)
-            if not is_generator:
-                continue
-            if calc_name in property_calculators:
-                raise ValueError(f"Duplicate shadow property calculator: {calc_name}")
-            property_calculators[calc_name] = calc_func
-    logger.info(f"Loaded {len(property_calculators)} property calculators")
-    return property_calculators
 
 
 def _wrap_up_object(raw_prop: Any) -> ObjectProxy:

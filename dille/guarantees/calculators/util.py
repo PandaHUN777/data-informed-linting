@@ -5,6 +5,8 @@ import astroid.nodes as nodes
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
+# TODO: This is a utility, not a calculator: it resolves an argument rather than calculating the requested property. Move
+# it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
 def get_target_from_previous_or_self(
     context: GuaranteeCalculationContext,
     *,

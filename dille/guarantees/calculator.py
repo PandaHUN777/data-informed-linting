@@ -71,7 +71,10 @@ class GuaranteeCalculator:
 
         if len(eligible) != 1:
             candidate_ids = ", ".join(guarantee.id for guarantee, _ in eligible) or "none"
-            raise ValueError(f"Expected exactly one guarantee for, found {len(eligible)} (candidates: {candidate_ids})")
+            raise ValueError(
+                f"Expected exactly one guarantee for '{api_endpoint}' and property '{request.property_name}', "
+                f"found {len(eligible)} (candidates: {candidate_ids})"
+            )
 
         guarantee, context = eligible[0]
         result = guarantee.calculator(context)

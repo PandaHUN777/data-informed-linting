@@ -12,6 +12,7 @@ from dille.guarantees.calculators.sklearn_util import (
     get_constructor_kwargs,
     get_fitted_input,
     get_float_output_dtype,
+    transformer_output_is_nd_array,
 )
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 
@@ -49,6 +50,8 @@ def simple_imputer_has_no_missing_values(context: GuaranteeCalculationContext) -
 def simple_imputer_feature_structure(context: GuaranteeCalculationContext) -> Any:
     """Features are retained one-to-one unless features that were empty during fitting are dropped."""
     if _may_drop_empty_features(context) and _has_empty_fitted_feature(context):
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError("SimpleImputer drops features that are empty during fitting")
     structure = inherit_property(context, data_parameter="X")
     return structure
@@ -131,3 +134,12 @@ def _has_empty_fitted_feature(context: GuaranteeCalculationContext) -> bool:
         for column in columns
     )
     return has_empty_feature
+
+
+@multi_guarantee(
+    guarantee_id="SI-0006",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def simple_imputer_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

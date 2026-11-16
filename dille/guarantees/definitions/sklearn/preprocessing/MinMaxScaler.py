@@ -7,6 +7,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
+from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 
 _ENDPOINT = "sklearn.preprocessing.MinMaxScaler"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -139,3 +140,12 @@ def _l2_minmax_transform(
     beta = range_min - alpha * fit_min
     sum_squares = alpha**2 * l2_norm**2 + 2 * alpha * beta * data_sum + row_count * beta**2
     return numpy.sqrt(sum_squares)
+
+
+@multi_guarantee(
+    guarantee_id="MMS-0008",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def minmax_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

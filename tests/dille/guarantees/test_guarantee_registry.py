@@ -1,6 +1,8 @@
 import dataclasses
 import inspect
+import itertools
 import re
+from collections import defaultdict
 from typing import get_type_hints
 
 import pytest
@@ -12,6 +14,7 @@ from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.guarantees.non_derivable_guarantee import NonDerivableGuarantee, calculate_not_derivable
 
 _NOT_DERIVABLE_REASON = "no transformation rule exists"
+_WILDCARD_PROPERTY = "*"
 
 
 @guarantee(
@@ -154,3 +157,71 @@ def test_non_derivable_guarantee_requires_a_reason():
             calculator=calculate_not_derivable,
             reason=" ",
         )
+
+
+def test_detects_shared_properties_without_listing_all_properties():
+    # Checks the overlap rules on synthetic guarantees, so the registry test below cannot pass vacuously.
+    every_property = _guarantee_stub(applies_to=(_WILDCARD_PROPERTY,))
+    every_property_but_mean = _guarantee_stub(applies_to=(_WILDCARD_PROPERTY,), applies_not_to=("mean",))
+    mean = _guarantee_stub(applies_to=("mean",))
+    std = _guarantee_stub(applies_to=("std",))
+
+    assert _share_a_property(every_property, every_property_but_mean)
+    assert not _share_a_property(every_property_but_mean, mean)
+    assert _share_a_property(every_property_but_mean, std)
+    assert _share_a_property(mean, mean)
+    assert not _share_a_property(mean, std)
+
+
+def test_guarantees_without_precondition_do_not_overlap():
+    """
+    A guarantee without a precondition is eligible for every request of its properties, so no other guarantee of the
+    same endpoint may address any of them: both would be eligible whenever the other's precondition holds.
+    """
+    # TODO: Two guarantees that both have a precondition still overlap whenever both preconditions hold, which cannot be
+    # checked statically. We could approximate this with a test like the bulk test cases, which evaluates the
+    # preconditions of all candidates for every property request in the test scripts and asserts that at most one of
+    # them is eligible.
+    registry = GuaranteeRegistry()
+    registry.discover_package()
+    guarantees_per_endpoint = defaultdict(list)
+    for entry in registry.all():
+        guarantees_per_endpoint[entry.api_endpoint].append(entry)
+
+    overlaps = [
+        (first.id, second.id)
+        for entries in guarantees_per_endpoint.values()
+        for first, second in itertools.combinations(entries, 2)
+        if (first.precondition is None or second.precondition is None) and _share_a_property(first, second)
+    ]
+
+    assert overlaps == list(), f"These guarantees are eligible for the same requests: {overlaps}"
+
+
+def _share_a_property(first: Guarantee, second: Guarantee) -> bool:
+    """Tests whether some property is addressed by both guarantees, which needs no list of all properties."""
+    first_excluded = set(first.applies_not_to or ())
+    second_excluded = set(second.applies_not_to or ())
+    first_is_wildcard = _WILDCARD_PROPERTY in first.applies_to
+    second_is_wildcard = _WILDCARD_PROPERTY in second.applies_to
+    if first_is_wildcard and second_is_wildcard:
+        # Two complements of finite sets always intersect.
+        return True
+    if first_is_wildcard:
+        return not set(second.applies_to) - second_excluded <= first_excluded
+    if second_is_wildcard:
+        return not set(first.applies_to) - first_excluded <= second_excluded
+    shares_a_property = len((set(first.applies_to) - first_excluded) & (set(second.applies_to) - second_excluded)) > 0
+    return shares_a_property
+
+
+def _guarantee_stub(*, applies_to: tuple[str, ...], applies_not_to: tuple[str, ...] | None = None) -> Guarantee:
+    stub = Guarantee(
+        id="TEST-G-0006",
+        name="guarantee_stub",
+        api_endpoint="test.transform",
+        applies_to=applies_to,
+        applies_not_to=applies_not_to,
+        calculator=inline_guarantee,
+    )
+    return stub

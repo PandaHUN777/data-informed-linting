@@ -1,6 +1,7 @@
 import inspect
-from collections.abc import Callable
-from typing import Any, Final, Literal, TypeAlias, TypeVar
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from typing import Final, Literal, TypeAlias, TypeVar
 
 from pandas import DataFrame
 
@@ -10,10 +11,18 @@ from dille.guarantees.calculators.shadow_properties.helper import preprocess_for
 
 T = TypeVar("T")
 PropertyCalculator: TypeAlias = Callable[[GuaranteeCalculationContext, DataFrame], T]
+ShadowPropertyInputType: TypeAlias = Literal["series", "dataset", "either"]
 
+# Tags describe how a shadow property relates to the columns of a dataset, so guarantees can select every property that
+# an operation affects in the same way. Load the properties with `shadow_properties.registry` and filter them by tag.
+# A column statistic summarizes the values of a single column, independently of all other columns (e.g., `mean` or
+# `nunique`): it is kept when other columns are added, removed, or relabelled, but changes when rows are added or
+# removed. Type information, such as `dtype`, describes the column rather than its values, so it is not tagged as such.
+COLUMN_STATISTIC_TAG = "column_statistic"
+# A correlation maps the label of every column to the correlation of the target column with that column.
+CORRELATION_TAG = "correlation"
 
-_IS_PROP_CALCULATOR_FLAG = "__dille_is_property_calculator"
-_PROP_CALCULATOR_NAME = "__dille_property_calculator_name"
+_PROPERTY_FLAG = "__dille_property"
 
 _CONTEXT_PARAMETER = "context"
 _DATASET_PARAMETER = "dataset"
@@ -22,7 +31,22 @@ _SERIES_PARAMETER = "series"
 _LEGAL_METHOD_PARAMETERS: Final[frozenset[str]] = frozenset({_CONTEXT_PARAMETER, _DATASET_PARAMETER, _SERIES_PARAMETER})
 
 
-def shadow_property(input_type: Literal["series", "dataset", "either"] = "series", *, is_numerical: bool = False):
+@dataclass(frozen=True, kw_only=True)
+class ShadowProperty:
+    """A property that the shadow calculator calculates on a dataset, as registered with `shadow_property`."""
+
+    name: str
+    input_type: ShadowPropertyInputType
+    tags: frozenset[str] = field(default_factory=frozenset)
+    calculator: PropertyCalculator
+
+
+def shadow_property(
+    input_type: ShadowPropertyInputType = "series",
+    *,
+    is_numerical: bool = False,
+    tags: Collection[str] = tuple(),
+):
     def __shadow_property_decorator(
         property_calculator: Callable[..., T],
     ) -> Callable[[GuaranteeCalculationContext, DataFrame], T]:
@@ -61,7 +85,13 @@ def shadow_property(input_type: Literal["series", "dataset", "either"] = "series
 
         # Construct wrapper.
         wrapper = __shadow_property_wrapper
-        _tattoo_wrapper(wrapper, property_calculator)
+        new_property = ShadowProperty(
+            name=property_calculator.__name__,
+            input_type=input_type,
+            tags=frozenset(tags),
+            calculator=wrapper
+        )
+        _tattoo_wrapper(wrapper, new_property)
         return wrapper
 
     # Decorator input validation.
@@ -70,17 +100,10 @@ def shadow_property(input_type: Literal["series", "dataset", "either"] = "series
     return __shadow_property_decorator
 
 
-def _tattoo_wrapper(wrapper: Callable, property_calculator: Callable):
-    setattr(wrapper, _IS_PROP_CALCULATOR_FLAG, True)
-    name = f"{property_calculator.__module__}.{property_calculator.__qualname__}"
-    setattr(wrapper, _PROP_CALCULATOR_NAME, name)
+def _tattoo_wrapper(wrapper: Callable, shadow_property: ShadowProperty) -> None:
+    setattr(wrapper, _PROPERTY_FLAG, shadow_property)
 
 
-def is_property_calculator(calc_func: Callable) -> bool:
-    is_property_calculator = getattr(calc_func, _IS_PROP_CALCULATOR_FLAG, False)
-    return is_property_calculator
-
-
-def get_property_calculator_name(calc_func: Callable) -> Any | None:
-    name = getattr(calc_func, _PROP_CALCULATOR_NAME, None)
-    return name
+def get_shadow_property(wrapper: object) -> ShadowProperty | None:
+    prop = getattr(wrapper, _PROPERTY_FLAG, None)
+    return prop

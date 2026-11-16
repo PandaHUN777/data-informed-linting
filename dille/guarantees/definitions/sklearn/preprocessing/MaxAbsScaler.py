@@ -3,7 +3,11 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.sklearn_util import get_fitted_input, get_float_output_dtype
+from dille.guarantees.calculators.sklearn_util import (
+    get_fitted_input,
+    get_float_output_dtype,
+    transformer_output_is_nd_array,
+)
 from dille.guarantees.decorators import multi_guarantee
 
 _ENDPOINT = "sklearn.preprocessing.MaxAbsScaler"
@@ -66,3 +70,12 @@ def _fitted_max_abs(context: GuaranteeCalculationContext) -> float:
     # sklearn replaces a zero scale by one, leaving all-zero features unchanged.
     scale = max_abs if max_abs != 0 else 1.0
     return scale
+
+
+@multi_guarantee(
+    guarantee_id="MAS-0005",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def max_abs_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

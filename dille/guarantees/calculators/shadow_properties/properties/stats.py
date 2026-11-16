@@ -4,26 +4,26 @@ from scipy import stats
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 from statsmodels.tools.tools import add_constant
 
-from dille.guarantees.calculators.shadow_properties.annotations import shadow_property
+from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG, shadow_property
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def skew(series: Series):
     return stats.skew(series)
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def l2_norm(series: Series):
     return numpy.linalg.norm(series)
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def shapiro(series: Series):
     return stats.shapiro(series)
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def anderson(series: Series):
     # `AndersonResult` holds a `FitParams` object which cannot be pickled, which breaks
     # writing precomputed files. Only keep the (picklable) values that the rules consume.
@@ -32,12 +32,12 @@ def anderson(series: Series):
     return prop
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def normaltest(series: Series):
     return stats.normaltest(series)
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def pearson(series: Series, dataset: DataFrame):
     prop = dict()
     for col in dataset.columns:
@@ -46,7 +46,7 @@ def pearson(series: Series, dataset: DataFrame):
     return prop
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def spearman(series: Series, dataset: DataFrame):
     prop = dict()
     for col in dataset.columns:
@@ -55,7 +55,7 @@ def spearman(series: Series, dataset: DataFrame):
     return prop
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def kendall(series: Series, dataset: DataFrame):
     prop = dict()
     for col in dataset.columns:
@@ -64,7 +64,7 @@ def kendall(series: Series, dataset: DataFrame):
     return prop
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def max_z_score(series: Series):
     mn = series.mean()
     _std = series.std()
@@ -76,13 +76,13 @@ def max_z_score(series: Series):
     return max_z
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def kurtosis(series: Series):
     kurt = stats.kurtosis(series)
     return kurt
 
 
-@shadow_property(is_numerical=True)
+@shadow_property(is_numerical=True, tags=(COLUMN_STATISTIC_TAG,))
 def max_mad_score(series: Series):
     """Median Absolute Deviation (MAD)"""
     median = series.median()

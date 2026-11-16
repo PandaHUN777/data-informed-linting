@@ -1,0 +1,17 @@
+"""Guarantees of `DataFrame.copy`."""
+
+from typing import Any
+
+from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints
+
+
+@multi_guarantee(
+    guarantee_id="DF-0007",
+    api_endpoints=get_method_endpoints(method="copy"),
+    applies_to=("*",),
+)
+def dataframe_copy_properties(context: GuaranteeCalculationContext) -> Any:
+    return inherit_property(context, data_parameter="self")
