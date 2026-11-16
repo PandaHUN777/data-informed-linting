@@ -7,6 +7,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
+from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 
 _ENDPOINT = "sklearn.preprocessing.MinMaxScaler"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -33,7 +34,7 @@ def minmax_scaler_inherited_structure(context: GuaranteeCalculationContext):
 @guarantee(
     guarantee_id="MMS-0004",
     api_endpoint=f"{_ENDPOINT}.transform",
-    applies_to=("mean", "min", "max", "std", "var"),
+    applies_to=("mean", "min", "max", "std", "variance"),
 )
 def minmax_scaler_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X", previous_target="X", from_previous=_TRANSFORM_PREVIOUS)
@@ -51,7 +52,7 @@ def minmax_scaler_transform_l2_norm(context: GuaranteeCalculationContext) -> Num
 @guarantee(
     guarantee_id="MMS-0006",
     api_endpoint=f"{_ENDPOINT}.fit_transform",
-    applies_to=("mean", "min", "max", "std", "var"),
+    applies_to=("mean", "min", "max", "std", "variance"),
 )
 def minmax_scaler_fit_transform_point_statistic(context: GuaranteeCalculationContext) -> float:
     return _point_is_minmax_transform(context, target="X")
@@ -139,3 +140,12 @@ def _l2_minmax_transform(
     beta = range_min - alpha * fit_min
     sum_squares = alpha**2 * l2_norm**2 + 2 * alpha * beta * data_sum + row_count * beta**2
     return numpy.sqrt(sum_squares)
+
+
+@multi_guarantee(
+    guarantee_id="MMS-0008",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def minmax_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

@@ -4,11 +4,11 @@ from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.base.checker_state import CheckerState
-from dille.guarantees.guarantee import Guarantee
 from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
-from dille.util.check_type import check_type
+from dille.base.checker_state import CheckerState
 from dille.exceptions.decorator import raise_as
+from dille.guarantees.guarantee import Guarantee
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ class GuaranteeRequest:
         return f"{self.node} for property '{self.property_name}' " f"(idx={self.output_idx}, col={self.target_column})"
 
 
-class GuaranteeCalculationError(DilleAstroidNodeException):
+class GuaranteeCalculatorError(DilleAstroidNodeException):
     """
     Raised when a guarantee calculation request raised an exception.
     """
@@ -52,7 +52,7 @@ class GuaranteeCalculator:
     def __init__(self, state: CheckerState):
         self._state = state
 
-    @raise_as(GuaranteeCalculationError)
+    @raise_as(GuaranteeCalculatorError)
     def calculate(self, request: GuaranteeRequest) -> Any:
         if isinstance(request.node, nodes.Call):
             api_endpoint = self._state.call_name_resolver.resolve(request.node)
@@ -63,7 +63,7 @@ class GuaranteeCalculator:
             raise TypeError(f"Unsupported guarantee request node: {type(request.node).__name__}")
 
         candidates = self._find_guarantees(api_endpoint, request.property_name)
-        eligible = []
+        eligible = list()
         for guarantee in candidates:
             context = self._build_context(guarantee, request)
             if guarantee.precondition is None or guarantee.precondition(context):
@@ -71,7 +71,10 @@ class GuaranteeCalculator:
 
         if len(eligible) != 1:
             candidate_ids = ", ".join(guarantee.id for guarantee, _ in eligible) or "none"
-            raise ValueError(f"Expected exactly one guarantee for, found {len(eligible)} (candidates: {candidate_ids})")
+            raise ValueError(
+                f"Expected exactly one guarantee for '{api_endpoint}' and property '{request.property_name}', "
+                f"found {len(eligible)} (candidates: {candidate_ids})"
+            )
 
         guarantee, context = eligible[0]
         result = guarantee.calculator(context)
