@@ -17,8 +17,16 @@ from dille.ast_transformation.steps.remove_classes import ClassRemover
 from dille.ast_transformation.steps.self_defined_function_unfolder import SelfDefinedFunctionUnfolder
 from dille.ast_transformation.steps.trace_decorator import trace_untraced_nodes
 from dille.ast_transformation.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
+from dille.exceptions.decorator import raise_as
+from dille.exceptions.safe import safe
 
 
+class ASTPreprocessingError(Exception):
+    """Raised when the AST preprocessing fails with an exception."""
+
+
+@safe
+@raise_as(ASTPreprocessingError)
 def preprocess_pyfile(input_path: Path, output_path: Path) -> None:
     """
     Transforms the Python file at `input_path` and writes the transformed code to `output_path`. The source
@@ -66,6 +74,7 @@ def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
     ]
 
     pycode, tree = _preprocess_pycode(pycode, transformers)
+
     source_map = build_source_map(tree, pycode)
     return pycode, source_map
 

@@ -5,7 +5,7 @@ import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.sklearn import constructor_value_is, get_constructor_kwargs
+from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee
 
 _RANDOM_OVER_SAMPLER = "imblearn.over_sampling.RandomOverSampler.fit_resample"
@@ -99,6 +99,8 @@ def _resampled_class_counts(context: GuaranteeCalculationContext) -> dict[Any, i
     elif isinstance(strategy, Real) and not isinstance(strategy, bool):
         resampled = _resample_with_ratio(class_counts, float(strategy))
     else:
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError(f"Unsupported RandomOverSampler sampling_strategy: {strategy!r}")
     return resampled
 
@@ -112,6 +114,8 @@ def _sampling_strategy(constructor_kwargs: EnrichedKwargs) -> Any:
         strategy = strategy_node.value
         return strategy
     if not isinstance(strategy_node, nodes.Dict):
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError("RandomOverSampler requires a statically resolvable sampling_strategy")
     strategy = dict()
     for key, value in strategy_node.items:
@@ -134,6 +138,8 @@ def _resample_with_dict(class_counts: dict[Any, int], strategy: dict[Any, int]) 
 
 def _resample_with_string(class_counts: dict[Any, int], strategy: str) -> dict[Any, int]:
     if strategy not in _STRING_STRATEGIES:
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError(f"Unsupported RandomOverSampler sampling_strategy: {strategy!r}")
     resamples_minority, resamples_others = _STRING_STRATEGIES[strategy]
     majority_count = max(class_counts.values())

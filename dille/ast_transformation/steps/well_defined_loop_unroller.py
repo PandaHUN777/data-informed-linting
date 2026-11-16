@@ -255,6 +255,8 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
         all_unwrapped = list()
         for seq_ele in sequence:
             # Sets the target vars to their new values
+            if isinstance(seq_ele, ast.Tuple):
+                raise NotImplementedError("Unrolling a well-defined list that contains Tuple elements.")
             for ivar_name, loop_ele in zip(new_ivar_names, seq_ele):
                 seq_ele_value = deepcopy(loop_ele)
                 unwrapped_ivar_assign = ast.Assign(

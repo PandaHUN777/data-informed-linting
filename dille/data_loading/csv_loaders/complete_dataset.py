@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +18,9 @@ class CompleteDatasetCalculator(BasePandasReadCSVPropertyCalculator):
         filepath = kwargs.get_const(keyword="filepath_or_buffer")
         filepath = Path(filepath).absolute()
         self._csv_filename = str(filepath)
+
+        if not os.path.exists(filepath):
+            raise FileNotFoundError(f'Used CSV file could not be found: "{filepath}"')
 
         # TODO: This only works when the csv is UTF-8 encoded. It crashes otherwise.
         try:

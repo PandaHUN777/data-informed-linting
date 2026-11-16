@@ -6,6 +6,8 @@ from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
 
 
+# TODO: The subscript calculators below are specific to subscripts. Move them to their guarantee definitions in
+# `dille.guarantees.definitions.pandas.subscript`, as the calculators package is meant for reusable calculators.
 def columns_after_subscript(context: GuaranteeCalculationContext) -> list[str]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     slice_node = kwargs.get(keyword="slice")
@@ -32,6 +34,8 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
             columns = context.state.property_resolver.get_property(node=slice_node, property="columns", prop_type=list[str])
             yield from columns
     else:
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
 
 
@@ -50,6 +54,8 @@ def shape_after_subscript(context: GuaranteeCalculationContext) -> Tuple[int, in
     return new_shape
 
 
+# TODO: This is a utility, not a calculator: it tests how a value was obtained rather than calculating the requested
+# property. Move it to `dille.guarantees.util`.
 def is_series_subscript(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> bool:
     """
     Tests whether a value is assigned a single-label column selection (e.g., `df["a"]`), which returns a Series.

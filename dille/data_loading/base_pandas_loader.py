@@ -7,7 +7,8 @@ if TYPE_CHECKING:
 from dille.astroid_tools.node_to_string import node_to_string
 from dille.base.config_loading import DatasetApiConflictCheckerConfig
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, get_property_calculator_name
+from dille.guarantees.calculators.shadow_properties.annotations import PropertyCalculator, ShadowProperty, get_shadow_property
+from dille.util.check_type import check_type
 
 
 class BasePandasReadCSVPropertyCalculator(ABC):
@@ -55,12 +56,14 @@ class BasePandasReadCSVPropertyCalculator(ABC):
     def _build_cache_key(
         self, calculator: PropertyCalculator, context: GuaranteeCalculationContext
     ) -> Tuple[str | Any | None, ...]:
+        shadow_prop = get_shadow_property(calculator)
+        shadow_prop = check_type(shadow_prop, ShadowProperty)
         key = (
             node_to_string(context.node),
             context.property_name,
             context.output_idx,
             context.target_column,
-            get_property_calculator_name(calculator),
+            shadow_prop.name,
         )
         return key
 

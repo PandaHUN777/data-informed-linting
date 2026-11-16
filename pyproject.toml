@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dille"
-version = "0.13.4"
+version = "0.13.5"
 description = "`dille` is a static analysis tool for linting data science and machine learning code using data-informed linting."
 readme = "README.md"
 license = { text = "MIT License" }
@@ -27,6 +27,7 @@ dependencies = [
     "graphviz>=0.21,<0.22",
     "matplotlib>=3.10.8,<4.0.0",
     "seaborn>=0.13.2,<0.14.0",
+    "numpy>=2.5.4",
 ]
 
 [project.urls]
@@ -47,6 +48,8 @@ dev = [
     "flake8>=7.3.0,<8.0.0",
     "pytest-order>=1.3.0",
     "deadcode>=2.4.1",
+    "isort>=9.0.2",
+    "gprof2dot>=2025.4.14",
 ]
 
 [tool.black]
@@ -66,7 +69,7 @@ exclude = '''
 extend_skip = ['scripts', 'worktrees']
 
 [tool.bumpver]
-current_version = "0.13.4"
+current_version = "0.13.5"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"

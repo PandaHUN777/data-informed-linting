@@ -1,0 +1,56 @@
+from typing import Any
+
+from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
+from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
+from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+
+_SMOTEENN = "imblearn.combine.SMOTEENN.fit_resample"
+_INPUT_PARAMETERS = ("X", "y")
+_SHADOW_PROPERTIES = load_shadow_properties()
+_CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
+# Statistics of the resampled values. `hasna` is guaranteed separately; `is_parseable_to_numeric` is not resampled
+# away, as SMOTE only accepts numeric features.
+_RESAMPLED_STATISTICS = tuple(
+    name
+    for name, prop in _SHADOW_PROPERTIES.items()
+    if COLUMN_STATISTIC_TAG in prop.tags and name not in ("hasna", "is_parseable_to_numeric")
+)
+
+
+@guarantee(
+    guarantee_id="SMEN-0001",
+    api_endpoint=_SMOTEENN,
+    applies_to=("columns", "column_count", "dtype", "is_nd_array"),
+)
+def smoteenn_inherited_structure(context: GuaranteeCalculationContext) -> Any:
+    """imbalanced-learn returns the container type of its inputs, with the same labels and dtypes."""
+    if context.output_idx is None or context.output_idx not in range(len(_INPUT_PARAMETERS)):
+        raise ValueError("SMOTEENN.fit_resample results must be unpacked into X and y")
+    input_parameter = _INPUT_PARAMETERS[context.output_idx]
+    prop = inherit_property(context, data_parameter=input_parameter)
+    return prop
+
+
+@guarantee(
+    guarantee_id="SMEN-0002",
+    api_endpoint=_SMOTEENN,
+    applies_to=("hasna",),
+)
+def smoteenn_hasna(context: GuaranteeCalculationContext) -> bool:
+    """SMOTE and ENN reject inputs with missing values, so the resampled data never contains them."""
+    return False
+
+
+@non_derivable_guarantee(
+    guarantee_id="SMEN-0003",
+    api_endpoint=_SMOTEENN,
+    applies_to=("row_count", "shape", *_RESAMPLED_STATISTICS, *_CORRELATION_PROPERTIES, "vif"),
+    reason=(
+        "SMOTE interpolates synthetic samples at random positions, and ENN removes samples based on the labels of their "
+        "nearest neighbours; both depend on the geometry of the feature space"
+    ),
+)
+def smoteenn_resampled_values() -> None:
+    """Unlike plain SMOTE, whose class counts follow from `sampling_strategy`, ENN removes an unknown number of rows."""

@@ -3,11 +3,12 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.sklearn import (
+from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
     get_fitted_input,
     get_float_output_dtype,
+    transformer_output_is_nd_array,
 )
 from dille.guarantees.decorators import multi_guarantee
 
@@ -82,6 +83,8 @@ def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[floa
     with_centering = constructor_kwargs.get_const("with_centering")
     with_scaling = constructor_kwargs.get_const("with_scaling")
     if not isinstance(with_centering, bool) or not isinstance(with_scaling, bool):
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
+        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
         raise NotImplementedError("RobustScaler requires statically known with_centering and with_scaling arguments")
     fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
     fit_median, fit_q25, fit_q75 = context.state.property_resolver.get_properties(
@@ -92,3 +95,12 @@ def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[floa
     # sklearn replaces a zero scale by one, leaving constant features unscaled.
     scale = interquartile_range if with_scaling and interquartile_range != 0 else 1.0
     return center, scale
+
+
+@multi_guarantee(
+    guarantee_id="RS-0005",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("is_nd_array",),
+)
+def robust_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    return transformer_output_is_nd_array(context)

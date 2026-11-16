@@ -6,7 +6,7 @@ from dille.api import analyze, extract
 from dille.ast_transformation.transform import preprocess_pycode
 
 # from dille.exceptions.safe import set_global_run_safe
-from tests.external_script_test.external_script_test_case import SCRIPT_PATH, only_when_file_exists
+from tests.external_script_test.external_script_test_case import SCRIPT_PATH, external_file_exists
 
 logging.basicConfig(level=logging.DEBUG)
 
@@ -21,32 +21,32 @@ class TestExternalScript:
     # def setup_method(self):
     #     set_global_run_safe(run_safe=False)
 
-    @only_when_file_exists
     def test_api_extract_puml(self):
-        extract(str(SCRIPT_PATH), verbose=True, export_format="puml")
-        pass
+        if external_file_exists():
+            extract(str(SCRIPT_PATH), verbose=True, export_format="puml")
+            pass
 
-    @only_when_file_exists
     def test_api_extract_html(self):
-        extract(str(SCRIPT_PATH), verbose=True, export_format="html")
-        pass
+        if external_file_exists():
+            extract(str(SCRIPT_PATH), verbose=True, export_format="html")
+            pass
 
-    @only_when_file_exists
     def test_api_analyze(self):
-        detected_faults = analyze([str(SCRIPT_PATH)], dille_only=True, verbose=True)
-        print(detected_faults)
-        pass
+        if external_file_exists():
+            detected_faults = analyze([str(SCRIPT_PATH)], dille_only=True, verbose=True)
+            print(detected_faults)
+            pass
 
-    @only_when_file_exists
     def test_ast_transformation(self):
-        with open(SCRIPT_PATH) as input_file:
-            code = input_file.read()
-        transformed, _ = preprocess_pycode(code, SCRIPT_PATH.parent)
-        assert isinstance(transformed, str)
-        output_file = SCRIPT_PATH.with_name(f"transformed_{SCRIPT_PATH.name}").with_suffix(".py")
-        with open(output_file, "w+") as output_file:
-            output_file.write(transformed)
+        if external_file_exists():
+            with open(SCRIPT_PATH) as input_file:
+                code = input_file.read()
+            transformed, _ = preprocess_pycode(code, SCRIPT_PATH.parent)
+            assert isinstance(transformed, str)
+            output_file = SCRIPT_PATH.with_name(f"transformed_{SCRIPT_PATH.name}").with_suffix(".py")
+            with open(output_file, "w+") as output_file:
+                output_file.write(transformed)
 
-        # Parses the transformed file to an astroid AST, as this will crash when there's a syntax error.
-        _ = astroid.parse(transformed, module_name="", path=str(output_file), apply_transforms=False)
-        pass
+            # Parses the transformed file to an astroid AST, as this will crash when there's a syntax error.
+            _ = astroid.parse(transformed, module_name="", path=str(output_file), apply_transforms=False)
+            pass

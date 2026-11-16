@@ -3,11 +3,22 @@ from collections.abc import Sequence
 from typing import Any
 
 import astroid.nodes as nodes
+from pandas.api.types import is_numeric_dtype, pandas_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.decorators import guarantee
+from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
+from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
+from dille.guarantees.calculators.subscript import is_series_subscript
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
+from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import select_target_columns
+from dille.util.check_type import check_type
 
 _SHAPE_PROPERTIES = ("row_count", "column_count", "shape")
+_HSTACK_ENDPOINT = "numpy.hstack"
+_SHADOW_PROPERTIES = load_shadow_properties()
+_COLUMN_STATISTICS = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if COLUMN_STATISTIC_TAG in prop.tags)
+_CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
 
 
 @guarantee(
@@ -17,7 +28,8 @@ _SHAPE_PROPERTIES = ("row_count", "column_count", "shape")
 )
 def concatenate_shape(context: GuaranteeCalculationContext) -> Any:
     shapes = _input_shapes(context, data_parameter="arrays")
-    axis = context.state.node_kwarg_resolver.get(context.node).get_const("axis")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    axis = kwargs.get_const(keyword="axis")
     if axis is None:
         # `axis=None` flattens all inputs before concatenating them.
         shapes = [(math.prod(shape),) for shape in shapes]
@@ -43,25 +55,90 @@ def vstack_shape(context: GuaranteeCalculationContext) -> Any:
 
 @guarantee(
     guarantee_id="NA-0004",
-    api_endpoint="numpy.hstack",
+    api_endpoint=_HSTACK_ENDPOINT,
     applies_to=_SHAPE_PROPERTIES,
 )
 def hstack_shape(context: GuaranteeCalculationContext) -> Any:
     shapes = _input_shapes(context, data_parameter="tup")
     # `hstack` concatenates one-dimensional inputs along their only axis.
-    axis = 0 if all(len(shape) == 1 for shape in shapes) else 1
+    is_one_dimensional = all(len(shape) == 1 for shape in shapes)
+    axis = 0 if is_one_dimensional else 1
     shape = _concatenated_shape(shapes, axis=axis)
     prop = _select_shape_property(context, shape)
     return prop
 
 
+@guarantee(
+    guarantee_id="NA-0005",
+    api_endpoint=_HSTACK_ENDPOINT,
+    applies_to=("columns", *_COLUMN_STATISTICS),
+)
+def hstack_column_properties(context: GuaranteeCalculationContext) -> Any:
+    """
+    `hstack` places the columns of 2-D inputs side by side, so every column keeps the label and the values of the input
+    it comes from. A column's properties are therefore inherited from that input, like `pandas.concat` along columns.
+    """
+    inputs = _input_arrays(context, data_parameter="tup")
+    input_columns = _hstack_input_columns(context, inputs)
+    columns = [column for columns in input_columns for column in columns]
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if columns.count(context.target_column) > 1:
+        raise GuaranteeNotImplementedError("numpy.hstack guarantees do not support duplicate column labels")
+    owners = [item for item, columns in zip(inputs, input_columns) if context.target_column in columns]
+    if len(owners) == 0:
+        raise KeyError(f"Column {context.target_column!r} is not part of the stacked result")
+    _require_uniform_numeric_kind(context, inputs, input_columns)
+    owner = owners[0]
+    prop = context.state.property_resolver.get_property(
+        node=owner, property=context.property_name, column_name=context.target_column
+    )
+    return prop
+
+
+@non_derivable_guarantee(
+    guarantee_id="NA-0006",
+    api_endpoint=_HSTACK_ENDPOINT,
+    applies_to=_CORRELATION_PROPERTIES,
+    precondition=lambda context: _has_several_inputs(context, data_parameter="tup"),
+    reason="Correlations between columns of different inputs depend on how their rows are jointly distributed",
+)
+def hstack_correlation_across_inputs() -> None:
+    """The correlations of a column are calculated against every column, including those of the other inputs."""
+
+
+@multi_guarantee(
+    guarantee_id="NA-0007",
+    api_endpoints=("numpy.concatenate", "numpy.vstack", _HSTACK_ENDPOINT),
+    applies_to=("is_nd_array",),
+)
+def concatenation_is_nd_array(context: GuaranteeCalculationContext) -> bool:
+    # NumPy concatenation always returns an array.
+    return True
+
+
+def _has_several_inputs(context: GuaranteeCalculationContext, *, data_parameter: str) -> bool:
+    arrays = _input_arrays(context, data_parameter=data_parameter)
+    has_several_inputs = len(arrays) > 1
+    return has_several_inputs
+
+
 def _input_shapes(context: GuaranteeCalculationContext, *, data_parameter: str) -> list[tuple[int, ...]]:
+    arrays = _input_arrays(context, data_parameter=data_parameter)
+    shapes = list()
+    for array in arrays:
+        shape = context.state.property_resolver.get_property(node=array, property="shape")
+        shapes.append(tuple(shape))
+    return shapes
+
+
+def _input_arrays(context: GuaranteeCalculationContext, *, data_parameter: str) -> list[nodes.NodeNG]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     arrays = kwargs.get_value(data_parameter)
-    if not isinstance(arrays, nodes.List | nodes.Tuple):
-        raise NotImplementedError("NumPy concatenation requires a literal sequence of inputs")
-    shapes = [tuple(context.state.property_resolver.get_property(node=array, property="shape")) for array in arrays.elts]
-    return shapes
+    arrays = check_type(arrays, (nodes.List, nodes.Tuple))
+    array_nodes = arrays.elts
+    return array_nodes
 
 
 def _concatenated_shape(shapes: Sequence[tuple[int, ...]], *, axis: int) -> tuple[int, ...]:
@@ -89,6 +166,35 @@ def _select_shape_property(context: GuaranteeCalculationContext, shape: tuple[in
         row_count = shape[0]
         return row_count
     if len(shape) != 2:
-        raise NotImplementedError("column_count is defined only for two-dimensional results")
+        raise ValueError("column_count is defined only for two-dimensional results")
     column_count = shape[1]
     return column_count
+
+
+def _hstack_input_columns(context: GuaranteeCalculationContext, inputs: Sequence[nodes.NodeNG]) -> list[list[Any]]:
+    """Returns the column labels of every input, which must be 2-D: `hstack` joins 1-D inputs into one long array."""
+    input_columns = list()
+    for item in inputs:
+        shape = context.state.property_resolver.get_property(node=item, property="shape")
+        is_series = is_series_subscript(context, node=item)
+        if len(shape) != 2 or is_series:
+            raise GuaranteeNotImplementedError("numpy.hstack column guarantees support only 2-D inputs")
+        item_columns = context.state.property_resolver.get_property(node=item, property="columns")
+        columns = list(item_columns)
+        input_columns.append(columns)
+    return input_columns
+
+
+def _require_uniform_numeric_kind(
+    context: GuaranteeCalculationContext, inputs: Sequence[nodes.NodeNG], input_columns: list[list[Any]]
+) -> None:
+    """NumPy converts every value to a string or an object when numeric and non-numeric columns are stacked together."""
+    numeric_kinds = set()
+    for item, columns in zip(inputs, input_columns):
+        for column in columns:
+            dtype = context.state.property_resolver.get_property(node=item, property="dtype", column_name=column)
+            pandas_column_dtype = pandas_dtype(dtype)
+            is_numeric = is_numeric_dtype(pandas_column_dtype)
+            numeric_kinds.add(is_numeric)
+    if len(numeric_kinds) > 1:
+        raise GuaranteeNotImplementedError("numpy.hstack converts the values of mixed numeric and other columns")
