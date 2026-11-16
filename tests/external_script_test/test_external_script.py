@@ -6,7 +6,7 @@ from dille.api import analyze, extract
 from dille.ast_transformation.transform import preprocess_pycode
 
 # from dille.exceptions.safe import set_global_run_safe
-from tests.external_script_test.external_script_test_case import SCRIPT_PATH, external_file_exists, only_when_file_exists
+from tests.external_script_test.external_script_test_case import SCRIPT_PATH, external_file_exists
 
 logging.basicConfig(level=logging.DEBUG)
 
