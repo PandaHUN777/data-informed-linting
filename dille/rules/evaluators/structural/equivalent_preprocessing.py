@@ -38,10 +38,15 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         pipelines: list[Pipeline] = list()
         for data_node in [xtrain, xtest]:
             data_leaf = self._extract_pipeline_node_for_data(data_node)
-            data_steps = self._get_pipeline_steps(data_leaf)
+            data_steps = self._get_pipeline_steps_cached(data_leaf)
             pipelines.append(data_steps)
         train_steps, test_steps = pipelines
-        are_equivalent = self._are_equivalent_pipelines(train_steps, test_steps)
+        are_equivalent = self._are_equivalent_pipelines_cached(train_steps, test_steps)
+
+        # Internal cache that's used to prevent path explosion
+        # during pipeline discovery AND analysis.
+        self._steps_cache = dict()
+        self._equivalence_cache = dict()
         return are_equivalent
 
     def _get_train_test_data(self) -> tuple[AstroidName, AstroidName]:
@@ -71,6 +76,18 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         if not isinstance(pipeline_node, PipelineNode):
             raise TypeError(f"Expected AstroidName, received {type(pipeline_node)} for node '{node_to_string(data_node)}'")
         return pipeline_node
+
+    def _get_pipeline_steps_cached(self, node: PipelineNode) -> Pipeline:
+        """
+        Helper method that caches results to avoid visiting
+        the same pipeline nodes multiple times.
+        """
+        node_id = id(node)
+        if node_id in self._steps_cache:
+            return self._steps_cache[node_id]
+        result = self._get_pipeline_steps(node)
+        self._steps_cache[node_id] = result
+        return result
 
     def _get_pipeline_steps(self, node: PipelineNode) -> Pipeline:
         """Returns all data transformation nodes in the pipeline preceeding the specified node."""
@@ -103,13 +120,24 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
             else:
                 # When preprocessing steps are applied to specific columns of
                 # the dataset, their paths diverge.
-                sub_pipelines = [self._get_pipeline_steps(parent) for parent in current.parents]
+                sub_pipelines = [self._get_pipeline_steps_cached(parent) for parent in current.parents]
                 # We generate empty pipelines when the only object in the pipeline was the train_test_split call.
                 sub_pipelines = [pipeline for pipeline in sub_pipelines if len(pipeline) > 0]
                 steps.append(sub_pipelines)
                 # We can break as any preceding step is contained in one of the sub_pipelines.
                 break
         return steps
+
+    def _are_equivalent_pipelines_cached(self, train_pipeline: Pipeline, test_pipeline: Pipeline) -> bool:
+        """
+        Helper method to avoid comparing the same pipelines multiple times.
+        """
+        key = (id(train_pipeline), id(test_pipeline))
+        if key in self._equivalence_cache:
+            return self._equivalence_cache[key]
+        result = self._are_equivalent_pipelines(train_pipeline, test_pipeline)
+        self._equivalence_cache[key] = result
+        return result
 
     def _are_equivalent_pipelines(self, train_pipeline: Pipeline, test_pipeline: Pipeline) -> bool:
         if len(train_pipeline) != len(test_pipeline):
@@ -121,7 +149,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
             train_is_sub_pipeline = isinstance(train_step, list)
             test_is_sub_pipeline = isinstance(test_step, list)
             if train_is_sub_pipeline and test_is_sub_pipeline:
-                are_equal = self._are_equivalent_pipelines(train_step, test_step)  # type: ignore
+                are_equal = self._are_equivalent_pipelines_cached(train_step, test_step)  # type: ignore
             elif not train_is_sub_pipeline and not test_is_sub_pipeline:
                 are_equal = self._are_equivalent_steps(train_step, test_step)
             else:
@@ -199,7 +227,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
 
         # If they're the same canonical name, they might still be fitted on different data.
         if not (isinstance(test_step.ast_node, nodes.Call) and isinstance(train_step.ast_node, nodes.Call)):
-            raise TypeError()  # TODO: this.
+            raise TypeError("Expected test step and train step to be nodes.Call")
         train_fit_call = self._context.state.call_tracer.get_last_call_of_type(
             train_step.ast_node, method_name=("*.fit", "*.fit_transform"), inclusive=True
         )
