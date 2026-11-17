@@ -19,7 +19,10 @@ class TestExternalScript:
     `test_external_script_copy.py`. That file is ignored by the .gitignore.
     """
 
-    class _TimeoutException(Exception):
+    class _TimeoutException(BaseException):
+        # NOTE: This class must inherit BaseException to avoid getting caught
+        # by any method decorated as `@safe`. If we don't, the test won't be
+        # timed out.
         pass
 
     @staticmethod
@@ -82,11 +85,19 @@ class TestExternalScript:
             output_path = Path("./prof/test_profile_analyze_with_timeout.prof").absolute().resolve()
             logger.info(output_path)
             with self._run_with_profiler(output_path):
-                self.test_analyze_with_timeout()
+                try:
+                    self.test_analyze_with_timeout()
+                except self._TimeoutException:
+                    # Silencing exception to get profiling results.
+                    pass
 
     def test_profile_extract_with_timeout(self):
         if external_file_exists():
             output_path = Path("./prof/test_profile_extract_with_timeout.prof").absolute().resolve()
             logger.info(output_path)
             with self._run_with_profiler(output_path):
-                self.test_extract_with_timeout()
+                try:
+                    self.test_extract_with_timeout()
+                except self._TimeoutException:
+                    # Silencing exception to get profiling results.
+                    pass

@@ -73,6 +73,8 @@ def safe(func: Callable[..., Any]) -> Callable[..., Any | None]:
         try:
             return func(*args, **kwargs)
         except Exception as ex:
+            # NOTE: this handler can be skipped by raising an exception that inherits BaseException
+            # directly (e.g., KeyBoardInterrupt), which will just cause any safe call to fail.
             return _handle_exception(func, func_tag, ex)
 
     return __safe_call_wrapper
