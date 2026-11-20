@@ -1,6 +1,8 @@
 from numbers import Number
 from typing import Any
 
+import astroid.nodes as nodes
+
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.sklearn_util import (
@@ -10,6 +12,7 @@ from dille.guarantees.calculators.sklearn_util import (
     get_float_output_dtype,
     transformer_output_is_nd_array,
 )
+from dille.guarantees.calculators.value_mapping import map_value_counts
 from dille.guarantees.decorators import multi_guarantee
 
 _ENDPOINT = "sklearn.preprocessing.RobustScaler"
@@ -69,6 +72,31 @@ def robust_scaler_affine_statistics(context: GuaranteeCalculationContext) -> Num
     else:
         scaled_value = (transform_value - center) / scale
     return scaled_value
+
+
+@multi_guarantee(
+    guarantee_id="RS-0006",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("value_counts",),
+    precondition=lambda context: _uses_default_scale_definition(context),
+)
+def robust_scaler_value_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
+    """
+    Maps every distinct value through `z = (x - c) / s` with the fitted median `c` and interquartile range `s`, in the
+    same order of floating-point operations as scikit-learn. Missing values remain missing.
+    """
+    center, scale = _fitted_center_and_scale(context)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get("X", nodes.NodeNG)
+    mapped = map_value_counts(
+        context,
+        node=data,
+        column=context.target_column,
+        function=lambda value: (float(value) - center) / scale,
+        maps_missing_values=False,
+    )
+    value_counts = mapped.get_property("value_counts")
+    return value_counts
 
 
 def _uses_default_scale_definition(context: GuaranteeCalculationContext) -> bool:

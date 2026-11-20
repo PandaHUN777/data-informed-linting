@@ -55,9 +55,13 @@ def standard_scaler_dtype(context: GuaranteeCalculationContext) -> str:
 @guarantee(
     guarantee_id="SS-0004",
     api_endpoint=f"{_ENDPOINT}.transform",
-    applies_to=("columns", "column_count", "shape", "nunique", "row_count"),
+    applies_to=("columns", "column_count", "shape", "nunique", "row_count", "spearman"),
 )
 def standard_scaler_transform_structure(context: GuaranteeCalculationContext) -> Any:
+    """
+    Every feature is mapped by a positive affine function (a zero scale is replaced by one), which keeps distinct values
+    distinct and preserves their ranks.
+    """
     return inherit_property(context, data_parameter="X")
 
 
@@ -351,3 +355,16 @@ def _fit_and_transform_data(
 )
 def standard_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="SS-0022",
+    api_endpoints=(f"{_ENDPOINT}.inverse_transform",),
+    applies_to=("columns", "column_count", "shape", "row_count", "nunique", "hasna", "spearman"),
+)
+def standard_scaler_inverse_transform(context: GuaranteeCalculationContext) -> Any:
+    """
+    `inverse_transform` applies the inverse positive affine map per feature and keeps missing values, so the structure,
+    missingness, distinct values, and ranks are unchanged.
+    """
+    return inherit_property(context, data_parameter="X")

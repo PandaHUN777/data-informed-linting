@@ -1,11 +1,19 @@
+import math
 from typing import Any
+
+import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
-from dille.guarantees.decorators import guarantee
+from dille.guarantees.calculators.sklearn_util import get_fitted_input, transformer_output_is_nd_array
+from dille.guarantees.decorators import guarantee, multi_guarantee
+from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import get_value_counts_dict
 
-_ENDPOINT = "sklearn.preprocessing.LabelEncoder.fit_transform"
+_ESTIMATOR = "sklearn.preprocessing.LabelEncoder"
+_ENDPOINT = f"{_ESTIMATOR}.fit_transform"
+_TRANSFORM = f"{_ESTIMATOR}.transform"
+_INVERSE_TRANSFORM = f"{_ESTIMATOR}.inverse_transform"
 
 
 @guarantee(
@@ -34,3 +42,116 @@ def label_encoder_inherited_properties(context: GuaranteeCalculationContext) -> 
 )
 def label_encoder_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="LE-0004",
+    api_endpoints=(_TRANSFORM, _INVERSE_TRANSFORM),
+    applies_to=("columns", "column_count", "row_count", "shape"),
+)
+def label_encoder_structure(context: GuaranteeCalculationContext) -> Any:
+    """The labels are encoded (or decoded) one by one, so the result has the shape of `y`."""
+    return inherit_property(context, data_parameter="y")
+
+
+@multi_guarantee(
+    guarantee_id="LE-0005",
+    api_endpoints=(_TRANSFORM,),
+    applies_to=("nunique", "hasna", "spearman", "value_counts"),
+)
+def label_encoder_transform_statistics(context: GuaranteeCalculationContext) -> Any:
+    """
+    The codes are the positions of the labels among the sorted classes of the fitted `y`, in which a missing value is a
+    class of its own (sorted last). Encoding is therefore bijective and order-preserving: every distinct label,
+    including a missing one, gets its own code, and no code is missing (mirroring LE-0001).
+    """
+    labels = _get_labels(context)
+    nunique, hasna = context.state.property_resolver.get_properties(
+        node=labels, properties=["nunique", "hasna"], column_name=context.target_column
+    )
+    code_count = nunique + (1 if hasna else 0)
+    match context.property_name:
+        case "nunique":
+            prop = code_count
+        case "hasna":
+            # Every label, including a missing one, is encoded as a code.
+            return False
+        case "value_counts":
+            prop = _encode_value_counts(context, labels=labels)
+        case _:
+            prop = _self_correlation(context, distinct_count=code_count)
+    return prop
+
+
+@multi_guarantee(
+    guarantee_id="LE-0006",
+    api_endpoints=(_INVERSE_TRANSFORM,),
+    applies_to=("nunique", "hasna", "spearman"),
+)
+def label_encoder_inverse_transform_statistics(context: GuaranteeCalculationContext) -> Any:
+    """
+    Decoding maps every code to its class bijectively and in sorted order. A code decodes to a missing value only if the
+    fitted `y` had missing values, whose class is sorted last.
+    """
+    codes = _get_labels(context)
+    code_counts = get_value_counts_dict(context, node=codes, column=context.target_column)
+    fit_labels = get_fitted_input(context, estimator_endpoint=_ESTIMATOR, data_parameter="y")
+    fit_nunique = context.state.property_resolver.get_property(node=fit_labels, property="nunique", with_any_column=True)
+    fit_hasna = context.state.property_resolver.get_property(node=fit_labels, property="hasna", with_any_column=True)
+    # The class of missing values is sorted after the `fit_nunique` other classes.
+    decodes_missing_values = fit_hasna and fit_nunique in code_counts
+    present_count = len(code_counts) - (1 if decodes_missing_values else 0)
+    match context.property_name:
+        case "nunique":
+            prop = present_count
+        case "hasna":
+            prop = decodes_missing_values
+        case _:
+            prop = _self_correlation(context, distinct_count=present_count)
+    return prop
+
+
+def _encode_value_counts(context: GuaranteeCalculationContext, *, labels: nodes.NodeNG) -> dict[int, int]:
+    """
+    Every label is counted under its code, the position of its class among the sorted classes of the fitted `y`
+    (`numpy.unique` order, with a missing value as the last class).
+    """
+    fit_labels = get_fitted_input(context, estimator_endpoint=_ESTIMATOR, data_parameter="y")
+    fit_value_counts = context.state.property_resolver.get_property(
+        node=fit_labels, property="value_counts", with_any_column=True
+    )
+    fit_counts = dict(fit_value_counts)
+    try:
+        classes = sorted(fit_counts)
+    except TypeError as ex:
+        raise GuaranteeNotImplementedError("The classes cannot be ordered like numpy.unique orders them") from ex
+    codes = {label: code for code, label in enumerate(classes)}
+    label_counts = get_value_counts_dict(context, node=labels, column=context.target_column)
+    row_count = context.state.property_resolver.get_property(node=labels, property="row_count")
+    missing_count = row_count - sum(label_counts.values())
+    unknown_labels = [label for label in label_counts if label not in codes]
+    if len(unknown_labels) > 0:
+        raise ValueError(f"y contains previously unseen labels: {unknown_labels!r}")
+    code_counts = {codes[label]: count for label, count in label_counts.items()}
+    if missing_count > 0:
+        # The class of missing values is sorted after every other class.
+        code_counts[len(classes)] = missing_count
+    sorted_counts = sorted(code_counts.items(), key=lambda item: item[1], reverse=True)
+    value_counts = dict(sorted_counts)
+    return value_counts
+
+
+def _get_labels(context: GuaranteeCalculationContext) -> nodes.NodeNG:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    labels = kwargs.get("y", nodes.NodeNG)
+    return labels
+
+
+def _self_correlation(context: GuaranteeCalculationContext, *, distinct_count: int) -> dict[Any, float]:
+    """
+    The result is one-dimensional, so its correlations only include itself: perfect, unless it is constant. The ranks of
+    the codes follow the sorted classes, which the `spearman` property also uses to rank labels that are not numeric.
+    """
+    correlation = 1.0 if distinct_count > 1 else math.nan
+    spearman = dict([(context.target_column, correlation)])
+    return spearman
