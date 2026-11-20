@@ -33,13 +33,14 @@ class TestExternalScript:
 
     @contextmanager
     def _run_with_timeout(self, timeout: int):
-        signal.signal(signal.SIGALRM, TestExternalScript._timeout_handler)
+        previous_handler = signal.signal(signal.SIGALRM, TestExternalScript._timeout_handler)
         signal.alarm(timeout)
         try:
             yield
-        except TimeoutError as ex:
-            print(ex)
-            raise ex
+        finally:
+            # Always disarm the alarm; otherwise it fires later during an unrelated test.
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous_handler)
 
     @contextmanager
     def _run_with_profiler(self, output_path: Path):
