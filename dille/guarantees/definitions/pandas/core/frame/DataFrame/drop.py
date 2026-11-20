@@ -8,10 +8,14 @@ from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_dataframe_axis, get_method_endpoints, get_self
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
+    get_dataframe_axis,
+    get_method_endpoints,
+    get_self,
+    inherit_column_subset,
+)
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.util import select_target_columns
 
 _DROP_ENDPOINTS = get_method_endpoints(method="drop")
 _SHADOW_PROPERTIES = load_shadow_properties()
@@ -34,15 +38,8 @@ _ROW_DEPENDENT_PROPERTIES = (
 def dataframe_drop_columns(context: GuaranteeCalculationContext) -> Any:
     """Calculates the `columns`, `column_count`, or `dtype` after `DataFrame.drop`, which keeps the other columns as is."""
     remaining_columns = _get_remaining_columns(context)
-    if context.property_name == "column_count":
-        column_count = len(remaining_columns)
-        return column_count
-    if context.property_name == "columns":
-        columns = select_target_columns(context, remaining_columns)
-        return columns
-    if context.target_column not in remaining_columns:
-        raise KeyError(f"Column {context.target_column!r} is not part of the result")
-    prop = inherit_property(context, data_parameter="self")
+    df_self = get_self(context)
+    prop = inherit_column_subset(context, data=df_self, columns=remaining_columns)
     return prop
 
 
@@ -58,22 +55,9 @@ def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
     unchanged; only their correlations no longer include the dropped columns.
     """
     remaining_columns = _get_remaining_columns(context)
-    if context.property_name == "row_count":
-        prop = inherit_property(context, data_parameter="self")
-        return prop
-    if context.property_name == "shape" and context.target_column is None:
-        df_self = get_self(context)
-        row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
-        shape = (row_count, len(remaining_columns))
-        return shape
-    if context.target_column not in remaining_columns:
-        raise KeyError(f"Column {context.target_column!r} is not part of the result")
-    prop = inherit_property(context, data_parameter="self")
-    is_correlation = context.property_name in _CORRELATION_PROPERTIES
-    if not is_correlation:
-        return prop
-    remaining_correlation = {column: value for column, value in prop.items() if column in remaining_columns}
-    return remaining_correlation
+    df_self = get_self(context)
+    prop = inherit_column_subset(context, data=df_self, columns=remaining_columns)
+    return prop
 
 
 @multi_non_derivable_guarantee(

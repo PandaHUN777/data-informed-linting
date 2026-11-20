@@ -5,15 +5,21 @@ Columns that are not encoded are passed through unchanged; the properties of an 
 often its level occurs in its source column. Unsupported configurations raise `GuaranteeNotImplementedError`.
 """
 
-import math
-from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 import astroid.nodes as nodes
 import numpy
 
 from dille.astroid_tools.kwargs.util import get_const_or_sequence
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.indicators import (
+    INDICATOR_PROPERTIES,
+    IndicatorColumn,
+    calculate_indicator_correlations,
+    calculate_indicator_property,
+    count_indicator,
+    get_indicator_column,
+)
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -25,33 +31,7 @@ _ENCODED_DTYPES = ("object", "string", "str")
 _UNSUPPORTED_DTYPES = ("category",)
 _DEFAULT_DTYPE = "bool"
 # The properties of a single column that are calculated for indicators; other columns pass them through.
-_COLUMN_PROPERTIES = (
-    "is_categorical",
-    "is_numeric",
-    "hasna",
-    "dtype",
-    "min",
-    "max",
-    "nunique",
-    "mean",
-    "variance",
-    "std",
-    "l2_norm",
-    "value_counts",
-)
-
-
-@dataclass(frozen=True)
-class _DummiesOutputColumn:
-    """
-    A column of a `pandas.get_dummies` result: an unchanged input column (`passthrough`), or an indicator of a
-    `value` of its `source` column, or of its missing values (`missing`).
-    """
-
-    name: Any
-    source: Any
-    kind: Literal["passthrough", "value", "missing"]
-    value: Any
+_COLUMN_PROPERTIES = INDICATOR_PROPERTIES
 
 
 @guarantee(
@@ -73,8 +53,9 @@ def get_dummies_column_property(context: GuaranteeCalculationContext) -> Any:
         )
         return prop
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
-    indicator_count = _get_indicator_count(context, data=data, output_column=output_column, row_count=row_count)
-    prop = _calculate_indicator_property(context, indicator_count=indicator_count, row_count=row_count)
+    indicator_count = count_indicator(context, data=data, indicator=output_column, row_count=row_count)
+    dtype = _get_dtype(context)
+    prop = calculate_indicator_property(context, indicator_count=indicator_count, row_count=row_count, dtype=dtype)
     return prop
 
 
@@ -138,15 +119,8 @@ def get_dummies_correlation(context: GuaranteeCalculationContext) -> dict[Any, f
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     indicator_counts = dict()
     for column in layout:
-        indicator_counts[column.name] = _get_indicator_count(context, data=data, output_column=column, row_count=row_count)
-    target_count = indicator_counts[output_column.name]
-    correlation = dict()
-    for column in layout:
-        other_count = indicator_counts[column.name]
-        is_same_indicator = column.name == output_column.name
-        correlation[column.name] = _indicator_correlation(
-            target_count, other_count, row_count, is_same_indicator=is_same_indicator
-        )
+        indicator_counts[column.name] = count_indicator(context, data=data, indicator=column, row_count=row_count)
+    correlation = calculate_indicator_correlations(indicator_counts, target=output_column.name, row_count=row_count)
     return correlation
 
 
@@ -170,7 +144,7 @@ def _get_data(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     return data
 
 
-def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> list[_DummiesOutputColumn]:
+def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> list[IndicatorColumn]:
     """
     Mirrors how `pandas.get_dummies` builds its result: the columns that are not encoded, in their input order,
     followed by the indicators of every encoded column.
@@ -195,7 +169,7 @@ def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> 
     encoded_columns = _get_encoded_columns(context, data=data, input_columns=input_columns)
     prefixes = _get_prefixes(context, encoded_columns=encoded_columns)
     layout = [
-        _DummiesOutputColumn(name=column, source=column, kind="passthrough", value=None)
+        IndicatorColumn(name=column, source=column, kind="passthrough")
         for column in input_columns
         if column not in encoded_columns
     ]
@@ -210,7 +184,7 @@ def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> 
 
 def _get_series_layout(
     context: GuaranteeCalculationContext, *, data: nodes.NodeNG, column: Any, prefix_sep: str
-) -> list[_DummiesOutputColumn]:
+) -> list[IndicatorColumn]:
     """
     Unlike the columns of a DataFrame, a Series is always encoded, whatever its dtype, and its indicators are labelled
     by their values alone unless a prefix is given. The `columns` argument is ignored.
@@ -271,7 +245,7 @@ def _get_prefixes(context: GuaranteeCalculationContext, *, encoded_columns: list
 
 def _get_indicators(
     context: GuaranteeCalculationContext, *, data: nodes.NodeNG, column: Any, prefix: Any, prefix_sep: str
-) -> list[_DummiesOutputColumn]:
+) -> list[IndicatorColumn]:
     """
     pandas creates an indicator for every distinct non-missing value in sorted order, optionally appends a
     missing-value indicator, and optionally drops the first indicator. Without a prefix (only for a Series), an
@@ -283,7 +257,7 @@ def _get_indicators(
     indicators = list()
     for value in values:
         name = value if prefix is None else f"{prefix}{prefix_sep}{value}"
-        indicator = _DummiesOutputColumn(name=name, source=column, kind="value", value=value)
+        indicator = IndicatorColumn(name=name, source=column, kind="indicator", values=(value,))
         indicators.append(indicator)
     create_dummy_for_na_values = kwargs.get_const(keyword="dummy_na")
     if create_dummy_for_na_values:
@@ -291,7 +265,9 @@ def _get_indicators(
             # TODO: Should we support this? e.g., by adding a column "NaN"? Alternatively, we could add a rule
             # to enforce specifying the prefix when setting `dummy_na=True`.
             raise GuaranteeNotImplementedError("Without a prefix, the missing-value indicator is labelled NaN")
-        missing_indicator = _DummiesOutputColumn(name=f"{prefix}{prefix_sep}nan", source=column, kind="missing", value=None)
+        missing_indicator = IndicatorColumn(
+            name=f"{prefix}{prefix_sep}nan", source=column, kind="indicator", includes_missing=True
+        )
         indicators.append(missing_indicator)
     drop_first = kwargs.get_const("drop_first")
     if drop_first:
@@ -305,66 +281,9 @@ def _get_column_dtype(context: GuaranteeCalculationContext, *, node: nodes.NodeN
     return dtype_name
 
 
-def _get_output_column(context: GuaranteeCalculationContext, *, layout: list[_DummiesOutputColumn]) -> _DummiesOutputColumn:
-    matches = [output_column for output_column in layout if output_column.name == context.target_column]
-    if len(matches) == 0:
-        raise KeyError(f"Column {context.target_column!r} is not part of the get_dummies result")
-    output_column = matches[0]
+def _get_output_column(context: GuaranteeCalculationContext, *, layout: list[IndicatorColumn]) -> IndicatorColumn:
+    output_column = get_indicator_column(layout, name=context.target_column)
     return output_column
-
-
-def _get_indicator_count(
-    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, output_column: _DummiesOutputColumn, row_count: int
-) -> int:
-    """Counts the rows in which an indicator column is set."""
-    value_counts = get_value_counts_dict(context, node=data, column=output_column.source)
-    if output_column.kind == "missing":
-        indicator_count = row_count - sum(value_counts.values())
-        return indicator_count
-    indicator_count = value_counts[output_column.value]
-    return indicator_count
-
-
-def _calculate_indicator_property(context: GuaranteeCalculationContext, *, indicator_count: int, row_count: int) -> Any:
-    """Calculates a property of a binary column with `indicator_count` set values out of `row_count` rows."""
-    if row_count == 0:
-        raise GuaranteeNotImplementedError("The statistics of an empty indicator column are undefined")
-    dtype = _get_dtype(context)
-    numpy_dtype = numpy.dtype(dtype)
-    match context.property_name:
-        case "is_categorical":
-            # Indicators are encoded, binary numbers.
-            return False
-        case "is_numeric":
-            # Indicators are encoded, binary numbers.
-            return True
-        case "hasna":
-            # Indicators are set for every row, including rows with a missing source value.
-            return False
-        case "dtype":
-            prop = dtype
-        case "min":
-            minimum = 0 if indicator_count < row_count else 1
-            prop = numpy_dtype.type(minimum)
-        case "max":
-            maximum = 1 if indicator_count > 0 else 0
-            prop = numpy_dtype.type(maximum)
-        case "nunique":
-            prop = 2 if 0 < indicator_count < row_count else 1
-        case "mean":
-            prop = indicator_count / row_count
-        case "variance":
-            prop = _indicator_variance(indicator_count, row_count)
-        case "std":
-            variance = _indicator_variance(indicator_count, row_count)
-            prop = math.sqrt(variance)
-        case "l2_norm":
-            prop = math.sqrt(indicator_count)
-        case "value_counts":
-            prop = _indicator_value_counts(numpy_dtype, indicator_count=indicator_count, row_count=row_count)
-        case _:
-            raise ValueError(f"The get_dummies guarantee does not apply to property {context.property_name!r}")
-    return prop
 
 
 def _get_dtype(context: GuaranteeCalculationContext) -> str:
@@ -377,41 +296,3 @@ def _get_dtype(context: GuaranteeCalculationContext) -> str:
     numpy_dtype = numpy.dtype(dtype)
     dtype_name = numpy_dtype.name
     return dtype_name
-
-
-def _indicator_variance(indicator_count: int, row_count: int) -> float:
-    if row_count < 2:
-        # pandas uses `ddof=1`, which leaves the variance of a single value undefined.
-        return math.nan
-    variance = indicator_count * (row_count - indicator_count) / (row_count * (row_count - 1))
-    return variance
-
-
-def _indicator_value_counts(numpy_dtype: numpy.dtype, *, indicator_count: int, row_count: int) -> dict[Any, int]:
-    """
-    Counts the set and unset values of an indicator as Python scalars of its dtype (e.g., `True`, `1`, or `1.0`),
-    omitting zero counts and ordered by descending count, like `Series.value_counts`. When both counts are equal, pandas
-    orders them by first occurrence, which is not tracked; the mapping itself is exact.
-    """
-    set_scalar = numpy_dtype.type(1)
-    unset_scalar = numpy_dtype.type(0)
-    set_value = set_scalar.item()
-    unset_value = unset_scalar.item()
-    counts = [(set_value, indicator_count), (unset_value, row_count - indicator_count)]
-    sorted_counts = sorted(counts, key=lambda item: item[1], reverse=True)
-    value_counts = {value: count for value, count in sorted_counts if count > 0}
-    return value_counts
-
-
-def _indicator_correlation(target_count: int, other_count: int, row_count: int, *, is_same_indicator: bool) -> float:
-    """Correlation of two mutually exclusive indicators, which is undefined when either one is constant."""
-    if target_count in (0, row_count) or other_count in (0, row_count):
-        # A constant column has no variance, so its correlation is undefined.
-        return math.nan
-    if is_same_indicator:
-        # A non-constant column is perfectly correlated with itself.
-        return 1.0
-    correlation = -(target_count * other_count) / math.sqrt(
-        target_count * (row_count - target_count) * other_count * (row_count - other_count)
-    )
-    return correlation

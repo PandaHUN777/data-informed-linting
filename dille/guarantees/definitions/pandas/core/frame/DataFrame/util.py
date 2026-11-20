@@ -9,6 +9,7 @@ from dille.astroid_tools.kwargs.util import get_const_or_sequence
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
+from dille.guarantees.util import select_target_columns
 
 DATAFRAME_ENDPOINTS = ("pandas.DataFrame", "pandas.core.frame.DataFrame")
 _AXES = dict([(0, 0), ("index", 0), ("rows", 0), (1, 1), ("columns", 1)])
@@ -53,6 +54,23 @@ def get_subset_columns(context: GuaranteeCalculationContext, *, df_self: nodes.N
         subset_columns = [subset]
         return subset_columns
     return subset
+
+
+def inherit_column_subset(context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any]) -> Any:
+    """
+    Calculates a property of a result that keeps the rows of `data` and a subset of its `columns`, in the given order
+    (e.g., `drop`, `set_index`, or `filter`). The kept columns are unchanged, so their properties are inherited, except
+    that their correlations only include the kept columns. A `KeyError` is raised for columns that are not kept.
+    """
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if context.property_name == "column_count":
+        column_count = len(columns)
+        return column_count
+    sources = {column: column for column in columns}
+    prop = inherit_relabelled_property(context, data=data, columns=columns, sources=sources)
+    return prop
 
 
 def inherit_relabelled_property(
