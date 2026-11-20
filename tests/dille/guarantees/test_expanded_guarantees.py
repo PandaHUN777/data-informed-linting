@@ -366,9 +366,16 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
 
     def test_rejects_unknown_feature_statistics(self):
         self._walk_sampler('"auto"')
-        for property_name in ["mean", "value_counts", "spearman"]:
-            with pytest.raises(GuaranteeCalculatorError):
-                self.fit_property("X", property_name, "x1")
+        with pytest.raises(GuaranteeCalculatorError):
+            self.fit_property("X", "mean", "x1")
+
+    def test_propagates_feature_statistics(self):
+        # Design decision (sampling): the statistics of `X` are inherited as if nothing was sampled.
+        self._walk_sampler('"auto"')
+        features = _load("numeric_uniform_dataset")[["x1", "x2", "x97"]]
+        assert self.fit_property("X", "value_counts", "x1") == features["x1"].value_counts().to_dict()
+        spearman = self.fit_property("X", "spearman", "x1")
+        assert spearman["x2"] == pytest.approx(features["x1"].corr(features["x2"], method="spearman"))
 
 
 class TestConcatenationGuarantees(_FitArgumentTestCase):
