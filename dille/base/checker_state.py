@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     from dille.tracing.call_tracer import CallTracer
     from dille.tracing.data_tracer import DataTracer
     from dille.tracing.property_resolver import PropertyResolver
+    from dille.util.invocation_counter import InvocationCounter
 
 
 class CheckerState:
@@ -27,6 +28,7 @@ class CheckerState:
         self._rule_registry = None
         self._guarantee_registry = None
         self._guarantee_calculator = None
+        self._invocation_counter = None
 
     # --- config ---
     @property
@@ -153,3 +155,17 @@ class CheckerState:
         if self._guarantee_calculator is not None:
             raise AttributeError("guarantee_calculator can only be set once.")
         self._guarantee_calculator = value
+
+    # --- invocation_counter ---
+    @property
+    def invocation_counter(self) -> "InvocationCounter":
+        if self._invocation_counter is None:
+            raise AttributeError("invocation_counter has not been set yet.")
+        invocation_counter = self._invocation_counter
+        return invocation_counter
+
+    @invocation_counter.setter
+    def invocation_counter(self, value: "InvocationCounter"):
+        if self._invocation_counter is not None:
+            raise AttributeError("invocation_counter can only be set once.")
+        self._invocation_counter = value

@@ -19,6 +19,7 @@ from dille.rules.rule_registry import RuleRegistry
 from dille.tracing.call_tracer import CallTracer
 from dille.tracing.data_tracer import DataTracer
 from dille.tracing.property_resolver import PropertyResolver
+from dille.util.invocation_counter import InvocationCounter
 from dille.util.pylint_id_counter import PylintIDCounter
 
 # TODO: We could actively consider sklearn's pipelines somehow:
@@ -58,6 +59,7 @@ class DatasetApiConflictChecker(BaseChecker):
         state = self._state
 
         state.config = config if config else DatasetApiConflictCheckerConfig()
+        state.invocation_counter = InvocationCounter()
 
         state.data_tracer = DataTracer()
         state.call_tracer = CallTracer(state)
@@ -139,6 +141,8 @@ class DatasetApiConflictChecker(BaseChecker):
     @safe
     def close(self):
         super().close()
+        if self._state.config.write_invocation_counts_on_close:
+            self._state.invocation_counter.write(self._state.config.invocation_counts_output_file_path)
         if self._state.config.create_precomputed_files_on_close:
             logger.info("Writing precomputed properties to file(s)")
             writer = PrecomputeWriter(

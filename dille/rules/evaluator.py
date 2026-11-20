@@ -2,14 +2,18 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from typing import TypeAlias
 
 import astroid.nodes as nodes
 
 from dille.base.checker_state import CheckerState
 from dille.exceptions.safe import safe
 from dille.rules.rule import Rule
+from dille.util.invocation_counter import RULE_INVOCATION
 
 logger = logging.getLogger(__name__)
+
+_EvalMethod: TypeAlias = "Callable[[RuleEvaluationContext], bool]"
 
 
 class RuleEvalState(Enum):
@@ -89,7 +93,13 @@ class RuleEvaluator:
         return state
 
     @safe
-    def _run_eval_method(self, eval_method: Callable, context: RuleEvaluationContext) -> RuleEvalState:
-        passed = eval_method(context)
+    def _run_eval_method(self, eval_method: _EvalMethod, context: RuleEvaluationContext) -> RuleEvalState:
+        invocation_counter = self._state.invocation_counter
+        try:
+            passed = eval_method(context)
+        except Exception:
+            invocation_counter.count(RULE_INVOCATION, context.rule.id, failed_with_error=True)
+            raise
+        invocation_counter.count(RULE_INVOCATION, context.rule.id, failed_with_error=False)
         state = RuleEvalState.Passed if passed else RuleEvalState.Failed
         return state

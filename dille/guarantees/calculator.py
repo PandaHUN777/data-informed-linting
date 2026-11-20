@@ -9,6 +9,7 @@ from dille.base.checker_state import CheckerState
 from dille.exceptions.decorator import raise_as
 from dille.guarantees.guarantee import Guarantee
 from dille.util.check_type import check_type
+from dille.util.invocation_counter import GUARANTEE_INVOCATION
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ class GuaranteeCalculator:
             )
 
         guarantee, context = eligible[0]
-        result = guarantee.calculator(context)
+        result = self._calculate_and_count(guarantee, context)
         return result
 
     def _find_guarantees(self, api_endpoint: str, property_name: str) -> list[Guarantee]:
@@ -97,3 +98,14 @@ class GuaranteeCalculator:
             target_column=request.target_column,
             guarantee=guarantee,
         )
+
+    def _calculate_and_count(self, guarantee: Guarantee, context: GuaranteeCalculationContext) -> Any:
+
+        invocation_counter = self._state.invocation_counter
+        try:
+            result = guarantee.calculator(context)
+        except Exception:
+            invocation_counter.count(GUARANTEE_INVOCATION, guarantee.id, failed_with_error=True)
+            raise
+        invocation_counter.count(GUARANTEE_INVOCATION, guarantee.id, failed_with_error=False)
+        return result
