@@ -32,6 +32,10 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         self._context = context
         self._config = config
         self._pipeline_extracter = PipelineExtracter(self._context.state)
+        # Internal cache that's used to prevent path explosion
+        # during pipeline discovery AND analysis.
+        self._steps_cache: dict[int, Pipeline] = dict()
+        self._equivalence_cache: dict[tuple[int, int], bool] = dict()
 
     def evaluate(self) -> bool:
         xtrain, xtest = self._get_train_test_data()
@@ -42,11 +46,6 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
             pipelines.append(data_steps)
         train_steps, test_steps = pipelines
         are_equivalent = self._are_equivalent_pipelines_cached(train_steps, test_steps)
-
-        # Internal cache that's used to prevent path explosion
-        # during pipeline discovery AND analysis.
-        self._steps_cache = dict()
-        self._equivalence_cache = dict()
         return are_equivalent
 
     def _get_train_test_data(self) -> tuple[AstroidName, AstroidName]:

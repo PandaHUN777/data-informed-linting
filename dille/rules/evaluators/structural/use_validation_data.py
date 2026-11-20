@@ -1,12 +1,15 @@
 """Reusable checks for validation data usage."""
 
 from collections.abc import Collection
+from typing import TypeAlias
 
 import astroid.nodes as nodes
 
 from dille.astroid_tools.types import AstroidName
 from dille.exceptions.dille_exception import DilleException
 from dille.rules.evaluator import RuleEvaluationContext
+
+DatasetSignatureCache: TypeAlias = dict[nodes.NodeNG, tuple[object, ...]]
 
 
 def uses_distinct_validation_data(
@@ -26,13 +29,34 @@ def uses_distinct_validation_data(
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     validation_data = kwargs.get_node(validation_data_parameter)
 
-    training_signature = _dataset_signature(training_data, context)
-    validation_signature = _dataset_signature(validation_data, context)
+    # Shared between both signatures so that common ancestors yield the very same sub-signature objects;
+    # tuple comparison skips identical elements, which keeps the comparison below linear.
+    signature_cache: DatasetSignatureCache = dict()
+    training_signature = _dataset_signature(training_data, context, signature_cache)
+    validation_signature = _dataset_signature(validation_data, context, signature_cache)
     uses_distinct_data = training_signature != validation_signature
     return uses_distinct_data
 
 
-def _dataset_signature(node: nodes.NodeNG, context: RuleEvaluationContext) -> tuple[object, ...]:
+def _dataset_signature(
+    node: nodes.NodeNG, context: RuleEvaluationContext, cache: DatasetSignatureCache
+) -> tuple[object, ...]:
+    """
+    Memoized entry point of `_compute_dataset_signature`. Datasets commonly reach the same
+    ancestor through multiple arguments (e.g., `pd.merge(df, df)`), so walking them without
+    a cache is exponential in the number of such steps.
+    """
+    if node in cache:
+        cached_signature = cache[node]
+        return cached_signature
+    signature = _compute_dataset_signature(node, context, cache)
+    cache[node] = signature
+    return signature
+
+
+def _compute_dataset_signature(
+    node: nodes.NodeNG, context: RuleEvaluationContext, cache: DatasetSignatureCache
+) -> tuple[object, ...]:
     if isinstance(node, AstroidName):
         data_tracer = context.state.data_tracer
         if not data_tracer.trace_exists(node):
@@ -51,14 +75,16 @@ def _dataset_signature(node: nodes.NodeNG, context: RuleEvaluationContext) -> tu
             assignment = assignment_target
         if not isinstance(assignment, nodes.Assign | nodes.AnnAssign) or assignment.value is None:
             raise DilleException(f"Could not find an assigned value for dataset {node.name}.")
-        signature = _dataset_signature(assignment.value, context)
+        signature = _dataset_signature(assignment.value, context, cache)
         if isinstance(assignment_target, nodes.Tuple):
             signature = ("tuple_item", signature, tuple_index)
         return signature
 
     if isinstance(node, nodes.Call):
-        arguments = tuple(_dataset_signature(argument, context) for argument in node.args)
-        keyword_arguments = tuple((keyword.arg, _dataset_signature(keyword.value, context)) for keyword in node.keywords)
+        arguments = tuple(_dataset_signature(argument, context, cache) for argument in node.args)
+        keyword_arguments = tuple(
+            (keyword.arg, _dataset_signature(keyword.value, context, cache)) for keyword in node.keywords
+        )
         if len(arguments) == 1 and len(keyword_arguments) == 0:
             signature = arguments[0]
             return signature
@@ -66,7 +92,9 @@ def _dataset_signature(node: nodes.NodeNG, context: RuleEvaluationContext) -> tu
         return signature
 
     if isinstance(node, nodes.Subscript):
-        signature = ("subscript", _dataset_signature(node.value, context), node.slice.as_string())
+        value_signature = _dataset_signature(node.value, context, cache)
+        slice_string = node.slice.as_string()
+        signature = ("subscript", value_signature, slice_string)
         return signature
 
     signature = (type(node).__name__, node.as_string())
