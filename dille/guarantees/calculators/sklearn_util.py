@@ -1,6 +1,6 @@
 """Shared transfer helpers for fitted scikit-learn transformers."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import astroid.nodes as nodes
@@ -10,6 +10,7 @@ from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import select_target_columns
 from dille.util.check_type import check_type
 
 PRESERVED_FLOAT_DTYPES = ("float64", "float32", "float16")
@@ -122,3 +123,38 @@ def get_empty_fitted_features(
         if context.state.property_resolver.get_property(node=fit_data, property="nunique", column_name=column) == 0
     ]
     return empty_features
+
+
+def calculate_component_structure(
+    context: GuaranteeCalculationContext,
+    *,
+    prefix: str,
+    get_component_count: Callable[[GuaranteeCalculationContext, int, int], int],
+) -> Any:
+    """
+    Calculates `columns`, `column_count`, `row_count`, `shape`, or `hasna` of the components of a decomposition or
+    embedding of `X` (e.g., TruncatedSVD or TSNE), which are labelled `<prefix>0`, `<prefix>1`, ..., as by
+    `get_feature_names_out()`. `get_component_count` receives the input's `row_count` and `column_count`. These
+    estimators reject missing values, so no component has any.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get("X", nodes.NodeNG)
+    row_count, column_count = context.state.property_resolver.get_properties(
+        node=data, properties=["row_count", "column_count"]
+    )
+    component_count = get_component_count(context, row_count, column_count)
+    columns = [f"{prefix}{index}" for index in range(component_count)]
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if context.property_name == "column_count":
+        return component_count
+    if context.property_name == "row_count":
+        return row_count
+    # Raises a `KeyError` if the target column is not a component.
+    select_target_columns(context, columns)
+    if context.property_name == "hasna":
+        # Missing values are rejected before fitting.
+        return False
+    shape = (row_count, component_count) if context.target_column is None else (row_count,)
+    return shape
