@@ -92,6 +92,7 @@ def _parse_query(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
         # The query string is computed at runtime.
         return None
     if not isinstance(expression, str):
+        # Only string expressions are parsed.
         return None
     try:
         predicate = astroid.extract_node(expression)

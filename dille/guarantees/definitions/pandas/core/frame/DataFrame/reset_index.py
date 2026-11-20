@@ -212,6 +212,7 @@ def _has_named_index(context: GuaranteeCalculationContext, *, data: nodes.NodeNG
         parts = endpoint.split(".")
         names_index = any(part in _INDEX_NAMING_METHODS for part in parts)
         if names_index:
+            # The index was named by one of these calls (or is a MultiIndex).
             return True
         kwargs = context.state.node_kwarg_resolver.get(node)
         if endpoint in _ROOT_READERS:

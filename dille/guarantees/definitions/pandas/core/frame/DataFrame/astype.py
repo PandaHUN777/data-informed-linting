@@ -45,7 +45,8 @@ def dataframe_astype_value_statistics(context: GuaranteeCalculationContext) -> A
         return prop
     result = _cast_column(context, column=context.target_column, dtype=dtype)
     if context.property_name == "dtype":
-        return result.dtype
+        dtype_name = result.dtype
+        return dtype_name
     prop = result.mapped.get_property(context.property_name)
     return prop
 

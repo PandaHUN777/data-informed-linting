@@ -80,6 +80,7 @@ def _selects_max_features(context: GuaranteeCalculationContext) -> bool:
         # A callable or computed `max_features`.
         return False
     if not is_integer(max_features):
+        # A float `max_features` is rejected by scikit-learn.
         return False
     try:
         threshold = resolve_static_value(context, node=constructor_kwargs.get_node("threshold"))

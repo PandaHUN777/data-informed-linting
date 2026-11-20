@@ -49,6 +49,7 @@ def dataframe_convert_dtypes_retyped_values(context: GuaranteeCalculationContext
         context, node=df_self, column=context.target_column, operation=lambda series: series.convert_dtypes(**options)
     )
     if context.property_name == "dtype":
-        return result.dtype
+        dtype_name = result.dtype
+        return dtype_name
     prop = result.mapped.get_property(context.property_name)
     return prop

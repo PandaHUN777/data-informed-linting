@@ -163,7 +163,8 @@ def dataframe_fillna_dtype(context: GuaranteeCalculationContext) -> str:
     result = apply_series_operation(
         context, node=df_self, column=context.target_column, operation=lambda series: series.fillna(fill_value)
     )
-    return result.dtype
+    dtype_name = result.dtype
+    return dtype_name
 
 
 def _get_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:

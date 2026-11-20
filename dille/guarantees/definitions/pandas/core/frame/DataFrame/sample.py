@@ -96,6 +96,7 @@ def _has_static_sample_size(context: GuaranteeCalculationContext) -> bool:
             # The argument is computed, e.g., from the length of the data.
             return False
         if not isinstance(value, int | float) or isinstance(value, bool):
+            # Other constants are not sample sizes.
             return False
     # Both arguments are constants or absent.
     return True
