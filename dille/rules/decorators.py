@@ -1,13 +1,34 @@
-from typing import Callable, Iterable, Optional, Sequence, Tuple
+from typing import Callable, Iterable, Optional, Sequence, Tuple, TypeAlias
+import logging
 
 from dille.rules.rule import Rule
 
+_RuleMethod: TypeAlias = Callable[..., bool]
 
-def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None):
-    """Stateless decorator used across any number of rule files."""
+logger = logging.getLogger(__name__)
 
-    def __rule_wrapper(func: Callable[..., bool]) -> Callable[..., bool]:
+
+def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None, inherit_description_from: Optional[_RuleMethod] = None):
+    """
+    Registers the decorated function as a rule evaluated at every call to a single API endpoint.
+
+    The decorated function receives a `RuleEvaluationContext` for the call and returns `True` when
+    the call satisfies the rule, or `False` when it violates it, in which case the rule is reported
+    at that call. The function is returned unchanged; the rule is attached to it, so the rule
+    registry can discover it.
+
+    :param rule_id: Unique identifier of the rule (e.g., `"RFC-0101"`), also used as the reported message ID.
+    :param api_endpoint: Fully qualified name of the API endpoint at which the rule is evaluated
+        (e.g., `"sklearn.ensemble.RandomForestClassifier.fit"`).
+    :param tags: Tags used to select or filter rules (e.g., `["data", "tosem-d7", "tosem"]`).
+    :param inherit_description_from: Another rule function whose description this rule reuses, instead of
+        the decorated function's own docstring. Useful for rules that forward to another rule at a different
+        endpoint. Raises `ValueError` if that function isn't decorated as a rule.
+    """
+
+    def __rule_wrapper(func: _RuleMethod) -> _RuleMethod:
         rule_tags = set() if tags is None else set(tags)
+        description = _get_description(func, inherit_description_from)
         new_rule = Rule(
             id=rule_id,
             name=func.__name__,
@@ -17,7 +38,7 @@ def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = Non
             # Extracting the description from the doc is a lot cleaner
             # than grabbing it from a string parameter.
             # TODO: We might want to remove parameter info etc. using regex.
-            description=func.__doc__,
+            description=description,
         )
         _tattoo_evaluator_with_rules(func, new_rule)
         return func
@@ -25,12 +46,30 @@ def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = Non
     return __rule_wrapper
 
 
-def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None):
-    """Stateless decorator used across any number of rule files."""
+def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None, inherit_description_from: Optional[_RuleMethod] = None):
+    """
+    Registers the decorated function as one rule per endpoint of an API, all sharing the same evaluator,
+    tags, and description.
+
+    The generated rules are evaluated at calls to `f"{api}.{endpoint}"` for each endpoint, and have the IDs
+    `f"{rule_id}-1"`, `f"{rule_id}-2"`, and so on. The numeric suffix is not stable across runs when
+    `endpoints` is unordered (e.g., a set), so refer to these rules by the `rule_id` prefix only. The
+    decorated function follows the same contract as for `rule`, and is returned unchanged.
+
+    :param rule_id: Prefix of the generated rule IDs (e.g., `"RFC-0202"`).
+    :param api: Fully qualified name of the module or class that the endpoints belong to
+        (e.g., `"sklearn.ensemble.RandomForestClassifier"`).
+    :param endpoints: Names of the endpoints within `api` (e.g., `["predict", "score"]`).
+    :param tags: Tags used to select or filter rules, applied to every generated rule.
+    :param inherit_description_from: Another rule function whose description the generated rules reuse,
+        instead of the decorated function's own docstring. If that function defines multiple rules, the
+        description of its first rule is used. Raises `ValueError` if that function isn't decorated as a rule.
+    """
 
     def __multi_rule_wrapper(func: Callable[..., bool]):
         rule_tags = set() if tags is None else set(tags)
         new_rules = list()
+        description = _get_description(func, inherit_description_from)
         # NOTE: The numeric suffix of the generated rule IDs is not stable: when `endpoints` is a set
         # (e.g., the frozensets in `sklearn_endpoint_sets`), its iteration order depends on string hash
         # randomization, so `RULE-ID-N` can refer to a different endpoint between runs. This is by design;
@@ -44,13 +83,27 @@ def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Option
                 api_endpoint=rule_endpoint,
                 evaluator=func,
                 tags=rule_tags,
-                description=func.__doc__,
+                description=description,
             )
             new_rules.append(new_rule)
         _tattoo_evaluator_with_rules(func, new_rules)
         return func
 
     return __multi_rule_wrapper
+
+
+def _get_description(func: _RuleMethod, other: _RuleMethod | None) -> str | None:
+    if other is None:
+        return func.__doc__
+    rules = get_rules_from_object(other)
+    if rules is None or len(rules) == 0:
+        raise ValueError("Trying to inherit description from method without any defined rules.")
+    if len(rules) > 1:
+        logger.warning("Trying to inherit description from method with multiple defined rules."
+                       "Picking the first one.")
+    source_rule = rules[0]
+    description = source_rule.description
+    return description
 
 
 _RULE_ATTR = "__dille_rule_meta"
