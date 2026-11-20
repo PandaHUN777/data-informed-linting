@@ -3,6 +3,7 @@ import numbers
 from typing import Any
 
 import pandas
+from pandas.api.types import is_numeric_dtype, pandas_dtype
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
@@ -10,15 +11,22 @@ from dille.guarantees.calculators.basics import any_column_has_missing_values, i
 from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
+    get_empty_fitted_features,
     get_fitted_input,
     get_float_output_dtype,
     transformer_output_is_nd_array,
 )
+from dille.guarantees.calculators.value_mapping import is_missing_value, map_value_counts
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import get_value_counts_dict
 
 _ENDPOINT = "sklearn.impute.SimpleImputer"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
 _FLOAT_STRATEGIES = ("mean", "median")
+# The fill values of the constant strategy without `fill_value`, for numeric and other features.
+_DEFAULT_NUMERIC_FILL_VALUE = 0
+_DEFAULT_OTHER_FILL_VALUE = "missing_value"
 
 
 @multi_guarantee(
@@ -127,12 +135,8 @@ def _may_drop_empty_features(context: GuaranteeCalculationContext) -> bool:
 
 
 def _has_empty_fitted_feature(context: GuaranteeCalculationContext) -> bool:
-    fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
-    columns = context.state.property_resolver.get_property(node=fit_data, property="columns")
-    has_empty_feature = any(
-        context.state.property_resolver.get_property(node=fit_data, property="nunique", column_name=column) == 0
-        for column in columns
-    )
+    empty_features = get_empty_fitted_features(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
+    has_empty_feature = len(empty_features) > 0
     return has_empty_feature
 
 
@@ -143,3 +147,72 @@ def _has_empty_fitted_feature(context: GuaranteeCalculationContext) -> bool:
 )
 def simple_imputer_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="SI-0007",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("nunique", "value_counts"),
+)
+def simple_imputer_value_counts(context: GuaranteeCalculationContext) -> Any:
+    """
+    Every missing value of a feature becomes its fill value: the mean, median, or most frequent value of the fitted
+    feature, or the constant `fill_value`. The fill value is added to `value_counts` with the number of missing values
+    (`row_count - sum(value_counts)`), merged with its existing count if the feature already contains it.
+    """
+    if not _argument_is_nan_or_na(kwargs=get_constructor_kwargs(context), keyword="missing_values"):
+        raise GuaranteeNotImplementedError("SimpleImputer value statistics require NaN as missing_values")
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get("X")
+    fill_value = _get_fill_value(context)
+    mapped = map_value_counts(
+        context,
+        node=data,
+        column=context.target_column,
+        function=lambda value: fill_value if is_missing_value(value) else value,
+        maps_missing_values=True,
+    )
+    prop = mapped.get_property(context.property_name)
+    return prop
+
+
+def _get_fill_value(context: GuaranteeCalculationContext) -> Any:
+    """Calculates the value that replaces the missing values of the target feature, as fitted by scikit-learn."""
+    constructor_kwargs = get_constructor_kwargs(context)
+    strategy = constructor_kwargs.get_const("strategy")
+    fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
+    fit_nunique = context.state.property_resolver.get_property(
+        node=fit_data, property="nunique", column_name=context.target_column
+    )
+    is_empty_feature = fit_nunique == 0 and strategy != "constant"
+    if is_empty_feature:
+        if not constructor_value_is(context, parameter="keep_empty_features", expected=True):
+            raise KeyError(f"SimpleImputer drops the feature {context.target_column!r}, which is empty during fitting")
+        # Empty features that are kept are filled with zeros.
+        return 0
+    match strategy:
+        case "mean" | "median":
+            fill_value = context.state.property_resolver.get_property(
+                node=fit_data, property=strategy, column_name=context.target_column
+            )
+        case "most_frequent":
+            value_counts = get_value_counts_dict(context, node=fit_data, column=context.target_column)
+            most_frequent_count = max(value_counts.values())
+            # scikit-learn breaks ties by taking the smallest of the most frequent values.
+            fill_value = min(value for value, count in value_counts.items() if count == most_frequent_count)
+        case "constant":
+            fill_value = _get_constant_fill_value(context, fit_data=fit_data)
+        case _:
+            raise GuaranteeNotImplementedError(f"SimpleImputer value statistics do not support strategy {strategy!r}")
+    return fill_value
+
+
+def _get_constant_fill_value(context: GuaranteeCalculationContext, *, fit_data: Any) -> Any:
+    constructor_kwargs = get_constructor_kwargs(context)
+    fill_value = constructor_kwargs.get_const("fill_value")
+    if fill_value is not None:
+        return fill_value
+    dtype = context.state.property_resolver.get_property(node=fit_data, property="dtype", column_name=context.target_column)
+    is_numeric = is_numeric_dtype(pandas_dtype(dtype))
+    default_fill_value = _DEFAULT_NUMERIC_FILL_VALUE if is_numeric else _DEFAULT_OTHER_FILL_VALUE
+    return default_fill_value

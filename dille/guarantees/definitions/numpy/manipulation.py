@@ -16,6 +16,7 @@ from dille.util.check_type import check_type
 
 _SHAPE_PROPERTIES = ("row_count", "column_count", "shape")
 _HSTACK_ENDPOINT = "numpy.hstack"
+_COLUMN_STACK_ENDPOINT = "numpy.column_stack"
 _SHADOW_PROPERTIES = load_shadow_properties()
 _COLUMN_STATISTICS = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if COLUMN_STATISTIC_TAG in prop.tags)
 _CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
@@ -108,6 +109,46 @@ def hstack_correlation_across_inputs() -> None:
     """The correlations of a column are calculated against every column, including those of the other inputs."""
 
 
+@guarantee(
+    guarantee_id="NA-0009",
+    api_endpoint=_COLUMN_STACK_ENDPOINT,
+    applies_to=("columns", *_COLUMN_STATISTICS),
+)
+def column_stack_column_properties(context: GuaranteeCalculationContext) -> Any:
+    """
+    `column_stack` mirrors `hstack` (NA-0005), except that every 1-D input (e.g., a Series) becomes one column, which
+    keeps its label. Every column keeps the values of the input it comes from, so its properties are inherited.
+    """
+    inputs = _input_arrays(context, data_parameter="tup")
+    input_columns = _column_stack_input_columns(context, inputs)
+    columns = [column for columns in input_columns for column in columns]
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if columns.count(context.target_column) > 1:
+        raise GuaranteeNotImplementedError("numpy.column_stack guarantees do not support duplicate column labels")
+    owners = [item for item, columns in zip(inputs, input_columns) if context.target_column in columns]
+    if len(owners) == 0:
+        raise KeyError(f"Column {context.target_column!r} is not part of the stacked result")
+    _require_uniform_numeric_kind(context, inputs, input_columns)
+    owner = owners[0]
+    prop = context.state.property_resolver.get_property(
+        node=owner, property=context.property_name, column_name=context.target_column
+    )
+    return prop
+
+
+@non_derivable_guarantee(
+    guarantee_id="NA-0010",
+    api_endpoint=_COLUMN_STACK_ENDPOINT,
+    applies_to=_CORRELATION_PROPERTIES,
+    precondition=lambda context: _has_several_inputs(context, data_parameter="tup"),
+    reason="Correlations between columns of different inputs depend on how their rows are jointly distributed",
+)
+def column_stack_correlation_across_inputs() -> None:
+    """The correlations of a column are calculated against every column, including those of the other inputs (cf. NA-0006)."""
+
+
 @multi_guarantee(
     guarantee_id="NA-0007",
     api_endpoints=("numpy.concatenate", "numpy.vstack", _HSTACK_ENDPOINT),
@@ -198,3 +239,16 @@ def _require_uniform_numeric_kind(
             numeric_kinds.add(is_numeric)
     if len(numeric_kinds) > 1:
         raise GuaranteeNotImplementedError("numpy.hstack converts the values of mixed numeric and other columns")
+
+
+def _column_stack_input_columns(context: GuaranteeCalculationContext, inputs: Sequence[nodes.NodeNG]) -> list[list[Any]]:
+    """Returns the column labels of every input: a 1-D input (e.g., a Series) is a single column with its own label."""
+    input_columns = list()
+    for item in inputs:
+        shape = context.state.property_resolver.get_property(node=item, property="shape")
+        item_columns = context.state.property_resolver.get_property(node=item, property="columns")
+        columns = list(item_columns)
+        if len(shape) not in (1, 2) or (len(shape) == 1 and len(columns) != 1):
+            raise GuaranteeNotImplementedError("numpy.column_stack column guarantees support only 1-D and 2-D inputs")
+        input_columns.append(columns)
+    return input_columns

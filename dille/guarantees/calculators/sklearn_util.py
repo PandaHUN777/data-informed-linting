@@ -103,3 +103,22 @@ def transformer_output_is_nd_array(context: GuaranteeCalculationContext) -> bool
             raise GuaranteeNotImplementedError("The output container configured with `set_output` is not resolved")
     # Without `set_output`, scikit-learn transformers return NumPy arrays.
     return True
+
+
+# TODO: This is a utility, not a calculator: it inspects the fitted data rather than calculating the requested property.
+# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+def get_empty_fitted_features(
+    context: GuaranteeCalculationContext, *, estimator_endpoint: str, data_parameter: str = "X"
+) -> list[int]:
+    """
+    Returns the positions of the features that have no value in the data the estimator was fitted on (`nunique` 0).
+    Imputers drop these features unless `keep_empty_features=True`.
+    """
+    fit_data = get_fitted_input(context, estimator_endpoint=estimator_endpoint, data_parameter=data_parameter)
+    columns = context.state.property_resolver.get_property(node=fit_data, property="columns")
+    empty_features = [
+        position
+        for position, column in enumerate(columns)
+        if context.state.property_resolver.get_property(node=fit_data, property="nunique", column_name=column) == 0
+    ]
+    return empty_features
