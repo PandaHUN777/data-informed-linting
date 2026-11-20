@@ -14,7 +14,8 @@ from dille.guarantees.util import get_value_counts_dict
 
 _DROPNA_ENDPOINTS = get_method_endpoints(method="dropna")
 _ROW_AXES = (0, "index", "rows")
-_STRUCTURE_PROPERTIES = ("columns", "column_count")
+# `dtype` is structural, as pandas does not downcast a column after removing its missing values.
+_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
 
 
 @multi_guarantee(

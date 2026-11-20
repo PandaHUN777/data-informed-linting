@@ -1,0 +1,41 @@
+"""
+Guarantees of `Series.map`, which maps every value through a dict or a function; values without a key in a dict become
+missing. A Series selected from a DataFrame resolves to `DataFrame.map` instead, which supports the same mappers.
+"""
+
+from typing import Any
+
+from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, map_elementwise
+from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.pandas.core.series.Series import get_series_method_endpoints
+
+_MAP_ENDPOINTS = get_series_method_endpoints(method="map")
+
+
+@multi_guarantee(
+    guarantee_id="SER-0001",
+    api_endpoints=_MAP_ENDPOINTS,
+    applies_to=("columns", "column_count", "row_count", "shape"),
+)
+def series_map_structure(context: GuaranteeCalculationContext) -> Any:
+    """Mapping values keeps every row, and the name of the Series."""
+    return inherit_property(context, data_parameter="self")
+
+
+@multi_guarantee(
+    guarantee_id="SER-0002",
+    api_endpoints=_MAP_ENDPOINTS,
+    applies_to=MAPPED_VALUE_PROPERTIES,
+)
+def series_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
+    """Maps the distinct values through the dict or function, honouring `na_action`, and re-aggregates them."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get_node("self")
+    na_action = kwargs.get_const("na_action")
+    mapped = map_elementwise(
+        context, node=data, column=context.target_column, mapper=kwargs.get_node("arg"), na_action=na_action, allows_dict=True
+    )
+    prop = mapped.get_property(context.property_name)
+    return prop
