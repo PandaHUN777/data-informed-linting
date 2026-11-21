@@ -20,8 +20,8 @@ class FakeKwargs:
     def __init__(self, values: dict[str, nodes.NodeNG]):
         self._values = values
 
-    def get(self, parameter: str) -> nodes.NodeNG:
-        return self._values[parameter]
+    def get(self, keyword: str) -> nodes.NodeNG:
+        return self._values[keyword]
 
 
 class FakePropertyResolver:

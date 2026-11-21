@@ -227,7 +227,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         parents: List[PipelineNode] = list()
         kw_to_parent = dict()
         for keyword in kwargs_.keywords():
-            args = kwargs_.get(keyword)
+            args = kwargs_.get(keyword=keyword)
             if isinstance(args, nodes.NodeNG):
                 args_ = [args]
             else:
