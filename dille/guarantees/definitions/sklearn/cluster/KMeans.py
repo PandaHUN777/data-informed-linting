@@ -63,6 +63,9 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
     if row_count < n_clusters:
         raise ValueError(f"n_samples={row_count} should be >= n_clusters={n_clusters}")
     columns = context.state.property_resolver.get_property(node=data, property="columns")
+    # If any feature has more than n_clusters unique values, we are certain there will be 8 unique outcomes.
+    # We don't know this for sure if they're all less than that as they might be the same for which the operation
+    # returns fewer unique values.
     has_enough_distinct_values = any(
         context.state.property_resolver.get_property(node=data, property="nunique", column_name=column) >= n_clusters
         for column in columns
