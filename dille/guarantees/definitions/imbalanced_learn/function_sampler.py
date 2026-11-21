@@ -1,7 +1,10 @@
 """
-Guarantees of `imblearn.FunctionSampler`, which resamples with an arbitrary function. Only the default `func=None` is
-supported, which returns its inputs unchanged; arbitrary functions are not analyzed. Its results must be unpacked into
+Guarantees of `imblearn.FunctionSampler`, which resamples with an arbitrary function. Its results must be unpacked into
 `X` and `y`; `output_idx` tells which one is requested.
+
+NOTE: Only the default `func=None` is derived, which returns the inputs unchanged. Arbitrary functions are not analyzed,
+so every property is non-derivable when `func` is given, which is the common case. The derived guarantees therefore
+rarely apply in practice.
 
 Design decision (sampling): `FunctionSampler` is listed among the samplers whose statistics of `X` are propagated as
 if nothing was sampled. Without `func`, nothing is sampled, so this holds exactly.
@@ -11,17 +14,18 @@ from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.imblearn_util import inherit_from_sampler_input
 from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
-from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import inherit_from_sampler_input
 
 _ENDPOINTS = tuple(f"imblearn.FunctionSampler.{method}" for method in ("fit_resample", "fit_sample"))
+_PROPERTIES = ("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "spearman", "hasna")
 
 
 @multi_guarantee(
     guarantee_id="FS-0001",
     api_endpoints=_ENDPOINTS,
-    applies_to=("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "spearman"),
+    applies_to=tuple(prop for prop in _PROPERTIES if prop != "hasna"),
     precondition=lambda context: _is_identity(context),
 )
 def function_sampler_identity(context: GuaranteeCalculationContext) -> Any:
@@ -39,13 +43,25 @@ def function_sampler_identity(context: GuaranteeCalculationContext) -> Any:
     precondition=lambda context: _is_identity(context),
 )
 def function_sampler_hasna(context: GuaranteeCalculationContext) -> bool:
-    """With `validate=True` (the default), the inputs are validated, which rejects missing values (verified for 0.14)."""
+    """With `validate=True` (the default), the inputs are validated, which rejects missing values."""
     validates = constructor_value_is(context, parameter="validate", expected=True)
     if validates:
-        # Missing values are rejected before resampling.
+        # Validation calls scikit-learn's `check_X_y` without allowing non-finite values, which raises an exception for
+        # missing values in `X` or `y`. Any result therefore has no missing values.
         return False
     hasna = inherit_from_sampler_input(context)
     return hasna
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="FS-0003",
+    api_endpoints=_ENDPOINTS,
+    applies_to=_PROPERTIES,
+    precondition=lambda context: not _is_identity(context),
+    reason="FunctionSampler applies an arbitrary function, which may return anything",
+)
+def function_sampler_function() -> None:
+    """The function given as `func` is not analyzed."""
 
 
 def _is_identity(context: GuaranteeCalculationContext) -> bool:

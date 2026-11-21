@@ -1,11 +1,18 @@
+"""
+Guarantees of the combined samplers of imbalanced-learn, which over-sample with SMOTE and then clean the result:
+`SMOTEENN` (edited nearest neighbours) and `SMOTETomek` (Tomek links). Like SMOTE, they return the container type and
+labels of their inputs and reject missing values; the values of `X` are synthetic, and the cleaning step removes a
+data-dependent number of rows, so the class counts are not derivable. Their results must be unpacked into `X` and `y`.
+"""
+
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.imblearn_util import inherit_from_sampler_input
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import guarantee, multi_guarantee, multi_non_derivable_guarantee, non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import inherit_from_sampler_input
 
 _SMOTEENN = "imblearn.combine.SMOTEENN.fit_resample"
 _INPUT_PARAMETERS = ("X", "y")
@@ -76,7 +83,7 @@ def smote_tomek_inherited_structure(context: GuaranteeCalculationContext) -> Any
     applies_to=("hasna",),
 )
 def smote_tomek_hasna(context: GuaranteeCalculationContext) -> bool:
-    """SMOTE and Tomek links reject missing values in `X` and `y` (verified for imbalanced-learn 0.14)."""
+    """SMOTE and Tomek links reject missing values in `X` and `y`."""
     # Missing values are rejected before resampling.
     return False
 

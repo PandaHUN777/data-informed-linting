@@ -8,14 +8,9 @@ import numpy
 import pandas
 import pytest
 
-from dille.guarantees.calculators.imblearn_util import resample_class_counts
+from dille.guarantees.definitions.imbalanced_learn.util import resample_class_counts
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from tests.dille.guarantees.guarantee_test_util import (
-    FitArgumentTestCase,
-    assert_caused_by,
-    assert_not_derivable,
-    load,
-)
+from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by, assert_not_derivable, load
 
 _FEATURES = ["x1", "x2", "x97"]
 
@@ -109,7 +104,7 @@ class TestUnderSamplerGuarantees(_SamplerTestCase):
 
     def test_nunique_may_exceed_row_count(self) -> None:
         # The design decision propagates `nunique`, while the rows follow the resampling.
-        self._walk_sampler('imblearn.under_sampling.RandomUnderSampler(sampling_strategy={0: 5, 1: 5})')
+        self._walk_sampler("imblearn.under_sampling.RandomUnderSampler(sampling_strategy={0: 5, 1: 5})")
         assert self.fit_property("X", "row_count") == 10
         assert self.fit_property("X", "nunique", "x1") == _features()["x1"].nunique()
         assert self.fit_property("X", "nunique", "x1") > self.fit_property("X", "row_count")
@@ -280,10 +275,11 @@ class TestFunctionSamplerGuarantees(_SamplerTestCase):
             )
             assert self.fit_property("X", "hasna", "x1") is expected, arguments
 
-    def test_rejects_arbitrary_functions(self) -> None:
+    def test_arbitrary_functions_are_not_derivable(self) -> None:
         self._walk_sampler("imblearn.FunctionSampler(func=numpy.flip)")
-        error = assert_caused_by(lambda: self.fit_property("X", "columns"), ValueError)
-        assert "found 0" in str(error)
+        for property_name in ["columns", "row_count", "shape"]:
+            assert_not_derivable(lambda: self.fit_property("X", property_name), guarantee_prefix="FS-0003")
+        assert_not_derivable(lambda: self.fit_property("X", "hasna", "x1"), guarantee_prefix="FS-0003")
 
 
 def test_resample_class_counts_mirrors_imbalanced_learn() -> None:

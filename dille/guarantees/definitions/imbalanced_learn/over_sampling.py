@@ -10,20 +10,23 @@ which create synthetic values, nor to `y`, whose `value_counts` follow the resam
 
 from typing import Any
 
+from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.imblearn_util import (
+from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import (
     get_resampled_class_counts,
     inherit_from_sampler_input,
     is_labels_output,
 )
-from dille.guarantees.calculators.sklearn_util import constructor_value_is
-from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 
 _MODULE = "imblearn.over_sampling"
 _RESAMPLE_METHODS = ("fit_resample", "fit_sample")
 _RANDOM_OVER_SAMPLER_ENDPOINTS = tuple(f"{_MODULE}.RandomOverSampler.{method}" for method in _RESAMPLE_METHODS)
 # The SMOTE-like samplers that generate exactly the samples that `sampling_strategy` requests.
-_EXACT_SMOTE_ENDPOINTS = tuple(f"{_MODULE}.{sampler}.{method}" for sampler in ("SMOTE", "SMOTENC") for method in _RESAMPLE_METHODS)
+_EXACT_SMOTE_ENDPOINTS = tuple(
+    f"{_MODULE}.{sampler}.{method}" for sampler in ("SMOTE", "SMOTENC") for method in _RESAMPLE_METHODS
+)
 # The SMOTE-like samplers whose number of synthetic samples depends on the geometry of the feature space.
 _APPROXIMATE_SMOTE_ENDPOINTS = tuple(
     f"{_MODULE}.{sampler}.{method}" for sampler in ("ADASYN", "BorderlineSMOTE", "SVMSMOTE") for method in _RESAMPLE_METHODS
@@ -75,7 +78,7 @@ def random_over_sampler_row_count(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="ROS-0003",
     api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("nunique", "unique", "min", "max"),
-    precondition=lambda context: is_labels_output(context) or _has_no_shrinkage(context),
+    precondition=lambda context: is_labels_output(context) or not _has_shrinkage(context),
 )
 def random_over_sampler_value_support(context: GuaranteeCalculationContext) -> Any:
     """
@@ -101,7 +104,7 @@ def random_over_sampler_label_counts(context: GuaranteeCalculationContext) -> di
     guarantee_id="ROS-0005",
     api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("value_counts", "spearman"),
-    precondition=lambda context: not is_labels_output(context) and _has_no_shrinkage(context),
+    precondition=lambda context: not (is_labels_output(context) or _has_shrinkage(context)),
 )
 def random_over_sampler_feature_statistics(context: GuaranteeCalculationContext) -> Any:
     """
@@ -116,7 +119,7 @@ def random_over_sampler_feature_statistics(context: GuaranteeCalculationContext)
     guarantee_id="ROS-0006",
     api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("nunique", "unique", "min", "max", "value_counts", "spearman"),
-    precondition=lambda context: not is_labels_output(context) and not _has_no_shrinkage(context),
+    precondition=lambda context: not is_labels_output(context) and _has_shrinkage(context),
     reason="With shrinkage, RandomOverSampler perturbs the duplicated samples with random noise (a smoothed bootstrap)",
 )
 def random_over_sampler_smoothed_bootstrap() -> None:
@@ -139,7 +142,7 @@ def smote_inherited_structure(context: GuaranteeCalculationContext) -> Any:
     applies_to=("hasna",),
 )
 def smote_hasna(context: GuaranteeCalculationContext) -> bool:
-    """These samplers reject missing values in `X` and `y` (verified for imbalanced-learn 0.14)."""
+    """These samplers reject missing values in `X` and `y`."""
     # Missing values are rejected before resampling.
     return False
 
@@ -152,7 +155,7 @@ def smote_hasna(context: GuaranteeCalculationContext) -> bool:
 def smotenc_hasna(context: GuaranteeCalculationContext) -> bool:
     """
     SMOTENC rejects missing values in `y` and in continuous features, but treats a missing categorical value as a
-    category of its own (verified for imbalanced-learn 0.14). The original samples are kept, so the missing values of
+    category of its own. The original samples are kept, so the missing values of
     `X` are retained, and a synthetic sample takes the most frequent category of its neighbours, which may be missing.
     Without missing values, none can be created.
     """
@@ -240,6 +243,12 @@ def approximate_smote_label_counts() -> None:
     """The class counts of `y` are the row counts of each class, which are not derivable."""
 
 
-def _has_no_shrinkage(context: GuaranteeCalculationContext) -> bool:
-    has_no_shrinkage = constructor_value_is(context, parameter="shrinkage", expected=None)
-    return has_no_shrinkage
+def _has_shrinkage(context: GuaranteeCalculationContext) -> bool:
+    """
+    Tests whether `shrinkage` is given. By default (`shrinkage=None`), RandomOverSampler duplicates randomly chosen rows.
+    With shrinkage, it draws a smoothed bootstrap instead: every duplicated row is perturbed with Gaussian noise, whose
+    scale is `shrinkage` times a bandwidth that follows from the standard deviation of each feature.
+    """
+    constructor_kwargs = get_constructor_kwargs(context)
+    has_shrinkage = is_given(constructor_kwargs, keyword="shrinkage")
+    return has_shrinkage

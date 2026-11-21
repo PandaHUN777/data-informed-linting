@@ -5,23 +5,27 @@ Shared logic of imbalanced-learn samplers: resolving their `X` and `y` inputs, a
 """
 
 from numbers import Real
-from typing import Any, Literal
+from typing import Any, Literal, TypeAlias
 
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.function_interface import get_function_interface
 from dille.astroid_tools.kwargs.kwargs import build_kwargs_from_call
+from dille.astroid_tools.kwargs.util import get_literal
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.util.check_type import check_type
 from dille.util.importing.dynamic_imports import import_method
 
-SamplingType = Literal["over-sampling", "under-sampling"]
+SamplingType: TypeAlias = Literal["over-sampling", "under-sampling"]
 
-LABELS_OUTPUT_IDX = 1
-SAMPLER_INPUT_PARAMETERS = ("X", "y")
+_DATA_PARAMETER = "X"
+_LABELS_PARAMETER = "y"
+# The parameters of the inputs that correspond to the outputs, which must be unpacked into `X` and `y`.
+_SAMPLER_INPUT_PARAMETERS = (_DATA_PARAMETER, _LABELS_PARAMETER)
+_LABELS_OUTPUT_IDX = _SAMPLER_INPUT_PARAMETERS.index(_LABELS_PARAMETER)
 _LEGACY_METHOD = ".fit_sample"
 _RESAMPLE_METHOD = ".fit_resample"
 # String strategies, mapped to the classes they target for each sampling type.
@@ -39,8 +43,12 @@ _TARGETED_CLASSES = dict(
 
 def get_sampler_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwargs:
     """
-    Returns the arguments of a `fit_resample` call. imbalanced-learn 0.8 removed the legacy `fit_sample`, which took the
-    same arguments, so such calls are interpreted with the signature of `fit_resample`.
+    Returns the arguments of a `fit_resample` call. Legacy `fit_sample` calls take the same arguments, so they are
+    interpreted with the signature of `fit_resample`.
+
+    NOTE: imbalanced-learn renamed `fit_sample` to `fit_resample` in 0.4, kept `fit_sample` as an alias for a while,
+    and no longer provides it (e.g., in 0.14). Analyzed code that was written for older versions still calls it, so
+    there is no reason to drop this support as long as such code is analyzed.
     """
     call_node = check_type(context.node, nodes.Call)
     endpoint = context.state.call_name_resolver.resolve(call_node)
@@ -58,10 +66,10 @@ def get_sampler_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwargs:
 
 def get_sampler_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """Returns the input that corresponds to the requested output: `X` for the first, and `y` for the second."""
-    if context.output_idx is None or context.output_idx not in range(len(SAMPLER_INPUT_PARAMETERS)):
+    if context.output_idx is None or context.output_idx not in range(len(_SAMPLER_INPUT_PARAMETERS)):
         raise ValueError("The results of an imbalanced-learn sampler must be unpacked into X and y")
     kwargs = get_sampler_kwargs(context)
-    data = kwargs.get(keyword=SAMPLER_INPUT_PARAMETERS[context.output_idx], obj_type=nodes.NodeNG)
+    data = kwargs.get(keyword=_SAMPLER_INPUT_PARAMETERS[context.output_idx], obj_type=nodes.NodeNG)
     return data
 
 
@@ -76,7 +84,7 @@ def inherit_from_sampler_input(context: GuaranteeCalculationContext) -> Any:
 
 def is_labels_output(context: GuaranteeCalculationContext) -> bool:
     """Tests whether the requested output is the resampled `y`."""
-    is_labels = context.output_idx == LABELS_OUTPUT_IDX
+    is_labels = context.output_idx == _LABELS_OUTPUT_IDX
     return is_labels
 
 
@@ -86,10 +94,11 @@ def get_resampled_class_counts(context: GuaranteeCalculationContext, *, sampling
     sampler's `sampling_strategy`. The counts are ordered by descending count, like `value_counts`.
     """
     kwargs = get_sampler_kwargs(context)
-    labels = kwargs.get(keyword="y", obj_type=nodes.NodeNG)
+    labels = kwargs.get(keyword=_LABELS_PARAMETER, obj_type=nodes.NodeNG)
     label_counts = context.state.property_resolver.get_property(node=labels, property="value_counts", with_any_column=True)
     class_counts = dict(label_counts)
-    strategy = get_sampling_strategy(get_constructor_kwargs(context))
+    constructor_kwargs = get_constructor_kwargs(context)
+    strategy = get_sampling_strategy(constructor_kwargs)
     resampled_counts = resample_class_counts(class_counts, strategy=strategy, sampling_type=sampling_type)
     # `sorted` is stable, so classes with equal counts keep their order.
     sorted_counts = sorted(resampled_counts.items(), key=lambda item: item[1], reverse=True)
@@ -99,20 +108,7 @@ def get_resampled_class_counts(context: GuaranteeCalculationContext, *, sampling
 
 def get_sampling_strategy(constructor_kwargs: EnrichedKwargs) -> Any:
     """Resolves a `sampling_strategy` that is a string, a number, or a dict with constant entries."""
-    if constructor_kwargs.is_default_kwarg(keyword="sampling_strategy"):
-        strategy = constructor_kwargs.get_const(keyword="sampling_strategy")
-        return strategy
-    strategy_node = constructor_kwargs.get_value(keyword="sampling_strategy")
-    if isinstance(strategy_node, nodes.Const):
-        strategy = strategy_node.value
-        return strategy
-    if not isinstance(strategy_node, nodes.Dict):
-        raise GuaranteeNotImplementedError("Only a constant or dict sampling_strategy is statically resolvable")
-    strategy = dict()
-    for key, value in strategy_node.items:
-        if not isinstance(key, nodes.Const) or not isinstance(value, nodes.Const):
-            raise GuaranteeNotImplementedError("Only a sampling_strategy dict with constant entries is statically resolvable")
-        strategy[key.value] = value.value
+    strategy = get_literal(constructor_kwargs, keyword="sampling_strategy")
     return strategy
 
 
@@ -145,6 +141,10 @@ def _sort_classes(class_counts: dict[Any, int]) -> dict[Any, int]:
 
 
 def _resample_with_string(target_stats: dict[Any, int], *, strategy: str, sampling_type: SamplingType) -> dict[Any, int]:
+    """
+    A string selects the targeted classes (e.g., every class but the majority), which over-sampling raises to the size
+    of the majority class and under-sampling lowers to the size of the minority class. Other classes are unchanged.
+    """
     if strategy not in _TARGETED_CLASSES:
         raise ValueError(f"Unknown sampling_strategy {strategy!r}")
     targets_per_type = _TARGETED_CLASSES[strategy]
@@ -177,6 +177,10 @@ def _resample_with_string(target_stats: dict[Any, int], *, strategy: str, sampli
 def _resample_with_dict(
     target_stats: dict[Any, int], *, strategy: dict[Any, int], sampling_type: SamplingType
 ) -> dict[Any, int]:
+    """
+    A dict sets the number of samples of the classes it lists, which must not shrink (over-sampling) or grow
+    (under-sampling) a class. Other classes are unchanged.
+    """
     resampled = dict(target_stats)
     for label, target in strategy.items():
         if label not in target_stats:
@@ -192,7 +196,11 @@ def _resample_with_dict(
 
 
 def _resample_with_ratio(target_stats: dict[Any, int], *, ratio: float, sampling_type: SamplingType) -> dict[Any, int]:
-    """A ratio sets the size of the other class relative to the majority (over-sampling) or minority (under-sampling)."""
+    """
+    A ratio sets the size of the non-targeted class of a binary target relative to the other class: over-sampling raises
+    the minority class to `ratio` times the majority class, and under-sampling lowers the majority class to the minority
+    class divided by `ratio`.
+    """
     if len(target_stats) != 2:
         raise ValueError("A float sampling_strategy is only supported for binary targets")
     class_majority = max(target_stats, key=target_stats.get)

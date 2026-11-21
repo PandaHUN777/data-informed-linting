@@ -46,6 +46,28 @@ def get_const_sequence(kwargs: EnrichedKwargs, *, keyword: str) -> list[Any]:
     return values
 
 
+def get_literal(kwargs: EnrichedKwargs, *, keyword: str) -> Any:
+    """
+    Resolves a literal argument (also when assigned to a variable) to a plain Python object: a constant, a list of
+    constants (from a list or tuple), or a dict of constants. Default arguments are returned as they are. Other
+    arguments raise a `TypeError`, as they are not literals.
+    """
+    if kwargs.is_default_kwarg(keyword=keyword):
+        literal = kwargs.get_const(keyword=keyword)
+        return literal
+    value = kwargs.get_value(keyword=keyword)
+    match value:
+        case nodes.Const():
+            literal = value.value
+        case nodes.List() | nodes.Tuple():
+            literal = get_const_sequence(kwargs, keyword=keyword)
+        case nodes.Dict():
+            literal = get_const_dict(kwargs, keyword=keyword)
+        case _:
+            raise TypeError(f"Argument {keyword!r} is not a literal, received `{value.as_string()}`")
+    return literal
+
+
 def get_const_dict(kwargs: EnrichedKwargs, *, keyword: str) -> dict[Any, Any]:
     """Resolves a dict of constants (also when assigned to a variable)."""
     value = kwargs.get_value(keyword=keyword, node_type=nodes.Dict)

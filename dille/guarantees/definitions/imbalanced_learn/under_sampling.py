@@ -12,13 +12,13 @@ would report an imbalance that the sampler removed. Consequently, `nunique` may 
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.imblearn_util import (
+from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import (
     get_resampled_class_counts,
     inherit_from_sampler_input,
     is_labels_output,
 )
-from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
-from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 
 _MODULE = "imblearn.under_sampling"
 _RESAMPLE_METHODS = ("fit_resample", "fit_sample")
@@ -82,7 +82,7 @@ def random_under_sampler_hasna(context: GuaranteeCalculationContext) -> bool:
     applies_to=("hasna",),
 )
 def nearest_neighbour_under_sampler_hasna(context: GuaranteeCalculationContext) -> bool:
-    """NearMiss and TomekLinks reject missing values in `X` and `y` (verified for imbalanced-learn 0.14)."""
+    """NearMiss and TomekLinks reject missing values in `X` and `y`."""
     # Missing values are rejected before resampling.
     return False
 
@@ -159,6 +159,7 @@ def _selects_requested_counts(context: GuaranteeCalculationContext) -> bool:
     if endpoint in _RANDOM_UNDER_SAMPLER_ENDPOINTS:
         # Random sampling always selects the requested counts.
         return True
-    version = get_constructor_kwargs(context).get_const(keyword="version")
+    constructor_kwargs = get_constructor_kwargs(context)
+    version = constructor_kwargs.get_const(keyword="version")
     selects_requested_counts = version != _INEXACT_NEAR_MISS_VERSION
     return selects_requested_counts
