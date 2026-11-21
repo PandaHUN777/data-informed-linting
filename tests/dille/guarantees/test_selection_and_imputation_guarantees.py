@@ -12,12 +12,7 @@ import sklearn.linear_model
 import sklearn.utils
 
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from tests.dille.guarantees.guarantee_test_util import (
-    FitArgumentTestCase,
-    assert_caused_by,
-    assert_not_derivable,
-    load,
-)
+from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by, assert_not_derivable, load
 
 _NUMERIC = "numeric_uniform_dataset"
 _MISSING = "numeric_dataset_with_missing_values"
@@ -82,7 +77,7 @@ class TestFeatureSelectorGuarantees(FitArgumentTestCase):
         spearman = self.fit_property("X", "spearman", "x2")
         assert spearman["x3"] == pytest.approx(data["x2"].corr(data["x3"], method="spearman"))
 
-    def test_structure_with_a_computed_count_is_not_derivable(self) -> None:
+    def test_structure_with_a_computed_count_is_not_implemented(self) -> None:
         self.walk_body(
             f"""
             X = data[{_FEATURES!r}]
@@ -94,7 +89,7 @@ class TestFeatureSelectorGuarantees(FitArgumentTestCase):
             data=_NUMERIC,
             labels=_LABELS,
         )
-        assert_not_derivable(lambda: self.fit_property("X", "column_count"), guarantee_prefix="SKB-0003")
+        assert_caused_by(lambda: self.fit_property("X", "column_count"), NotImplementedError)
         assert self.fit_property("X", "columns") == _FEATURES
 
     def test_transform_after_fit(self) -> None:
@@ -180,7 +175,7 @@ class TestRowSamplingUtilityGuarantees(FitArgumentTestCase):
         )
         assert self.fit_property("X", "shape") == sklearn.utils.resample(load(_NUMERIC)[["x1", "x2"]]).shape
 
-    def test_resample_with_a_computed_count_is_not_derivable(self) -> None:
+    def test_resample_with_a_computed_count_is_not_implemented(self) -> None:
         self.walk_body(
             """
             X = data[["x1", "x2"]]
@@ -191,7 +186,7 @@ class TestRowSamplingUtilityGuarantees(FitArgumentTestCase):
             data=_NUMERIC,
             labels=_LABELS,
         )
-        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="RES-0003")
+        assert_caused_by(lambda: self.fit_property("X", "row_count"), NotImplementedError)
 
     def test_shuffle_keeps_everything(self) -> None:
         self.walk_body(
@@ -225,9 +220,7 @@ class TestMultivariateImputerGuarantees(FitArgumentTestCase):
             labels=_LABELS,
         )
 
-    @pytest.mark.parametrize(
-        "imputer", ["sklearn.impute.KNNImputer()", "sklearn.impute.IterativeImputer(max_iter=2)"]
-    )
+    @pytest.mark.parametrize("imputer", ["sklearn.impute.KNNImputer()", "sklearn.impute.IterativeImputer(max_iter=2)"])
     def test_imputes_every_missing_value(self, imputer: str) -> None:
         self._walk_imputer(imputer, columns=["x1", "x2", "x3"])
         assert self.fit_property("X", "columns") == ["x1", "x2", "x3"]

@@ -107,7 +107,7 @@ class _FitArgumentTestCase(DilleCheckerTestCase):
     def input_property(self, property_name: str, column_name: Optional[str] = None) -> Any:
         """Resolves a property of the `self` argument of the call that assigned the fitted `X`."""
         call = self.checker.state.data_tracer.resolve_to_assigned_value_node(_FIT_ARGUMENTS["X"])
-        input_node = self.checker.state.node_kwarg_resolver.get(call).get("self")
+        input_node = self.checker.state.node_kwarg_resolver.get(call).get(keyword="self")
         prop = self.checker.state.property_resolver.get_property(
             node=input_node, property=property_name, column_name=column_name
         )

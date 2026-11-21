@@ -6,6 +6,7 @@ import numpy
 import pandas
 import pytest
 
+from dille.astroid_tools.static_values import NotStaticValueError
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from tests.dille.guarantees.guarantee_test_util import (
     FitArgumentTestCase,
@@ -38,59 +39,25 @@ class _PandasTestCase(FitArgumentTestCase):
 
 
 class TestResetIndexGuarantees(_PandasTestCase):
-    def test_inserts_the_index_as_the_first_column(self) -> None:
-        self._walk_method("reset_index()", columns=["x1", "x2"])
-        expected = load(_NUMERIC)[["x1", "x2"]].reset_index()
-        assert self.fit_property("X", "columns") == list(expected.columns)
-        assert self.fit_property("X", "column_count") == 3
-        assert self.fit_property("X", "shape") == expected.shape
-        assert self.fit_property("X", "row_count") == len(expected)
-        assert self.fit_property("X", "hasna", "index") is False
-        assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
-        assert self.fit_property("X", "value_counts", "x2") == expected["x2"].value_counts().to_dict()
-
-    def test_values_of_the_index_column_need_the_index_lineage(self) -> None:
-        self._walk_method("reset_index()", columns=["x1", "x2"])
-        for property_name in ["nunique", "value_counts"]:
-            assert_caused_by(lambda: self.fit_property("X", property_name, "index"), GuaranteeNotImplementedError)
-
-    def test_correlations_with_the_index_column_are_not_derivable(self) -> None:
-        self._walk_method("reset_index()", columns=["x1", "x2"])
-        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0029")
+    @pytest.mark.parametrize("call", ["reset_index()", "reset_index(drop=False)", 'reset_index(names="row")'])
+    def test_keeping_the_index_is_not_implemented(self, call: str) -> None:
+        self._walk_method(call, columns=["x1", "x2"])
+        for property_name in ["columns", "column_count", "shape"]:
+            assert_caused_by(lambda: self.fit_property("X", property_name), GuaranteeNotImplementedError)
+        for property_name in ["nunique", "hasna", "spearman"]:
+            assert_caused_by(lambda: self.fit_property("X", property_name, "x1"), GuaranteeNotImplementedError)
 
     def test_dropping_the_index_keeps_everything(self) -> None:
         self._walk_method("reset_index(drop=True)", columns=["x1", "x2"])
+        expected = load(_NUMERIC)[["x1", "x2"]].reset_index(drop=True)
         assert self.fit_property("X", "columns") == ["x1", "x2"]
-        assert self.fit_property("X", "shape") == (10000, 2)
-        assert self.fit_property("X", "spearman", "x1")["x2"] == pytest.approx(spearman_dict(load(_NUMERIC), "x1")["x2"])
-
-    def test_uses_level_0_when_a_column_index_exists(self) -> None:
-        self._walk(
-            """
-            X = data[["x1", "x2"]]
-            X = X.reset_index()
-            X = X.reset_index()
-            y = labels["y"]
-            """
-        )
-        expected = load(_NUMERIC)[["x1", "x2"]].reset_index().reset_index()
-        assert self.fit_property("X", "columns") == list(expected.columns)
-
-    def test_uses_names(self) -> None:
-        self._walk_method('reset_index(names="row")', columns=["x1"])
-        assert self.fit_property("X", "columns") == ["row", "x1"]
-
-    def test_name_of_a_named_index_needs_the_index_lineage(self) -> None:
-        self._walk(
-            """
-            X = data[["x1", "x2", "x3"]]
-            X = X.set_index("x1")
-            X = X.dropna()
-            X = X.reset_index()
-            y = labels["y"]
-            """
-        )
-        assert_caused_by(lambda: self.fit_property("X", "columns"), GuaranteeNotImplementedError)
+        assert self.fit_property("X", "column_count") == 2
+        assert self.fit_property("X", "shape") == expected.shape
+        assert self.fit_property("X", "row_count") == len(expected)
+        assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
+        assert self.fit_property("X", "value_counts", "x2") == expected["x2"].value_counts().to_dict()
+        assert self.fit_property("X", "hasna", "x1") is False
+        assert self.fit_property("X", "spearman", "x1")["x2"] == pytest.approx(spearman_dict(expected, "x1")["x2"])
 
 
 class TestReplaceGuarantees(_PandasTestCase):
@@ -172,16 +139,14 @@ class TestSampleGuarantees(_PandasTestCase):
         assert self.fit_property("X", "columns") == ["x1", "x2", "x3"]
         assert self.fit_property("X", "column_count") == 1
 
-    def test_structure_with_a_computed_size_is_not_derivable(self) -> None:
-        self._walk(
-            """
+    def test_structure_with_a_computed_size_is_not_implemented(self) -> None:
+        self._walk("""
             X = data[["x1", "x2"]]
             size = len(X) // 2
             X = X.sample(n=size)
             y = labels["y"]
-            """
-        )
-        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0035")
+            """)
+        assert_caused_by(lambda: self.fit_property("X", "row_count"), NotImplementedError)
         assert self.fit_property("X", "columns") == ["x1", "x2"]
 
 
@@ -246,12 +211,10 @@ class TestConvertDtypesGuarantees(_PandasTestCase):
 
 class TestPopGuarantees(_PandasTestCase):
     def test_returns_the_popped_column(self) -> None:
-        self._walk(
-            """
+        self._walk("""
             X = data[["x1", "x2"]]
             y = labels.pop("y")
-            """
-        )
+            """)
         labels = load(_LABELS)
         assert self.fit_property("y", "columns") == ["y"]
         assert self.fit_property("y", "nunique", "y") == labels["y"].nunique()
@@ -371,27 +334,23 @@ class TestMapGuarantees(_PandasTestCase):
 
     def test_rejects_functions_that_are_not_statically_evaluable(self) -> None:
         self._walk_method("map(numpy.random.choice)", columns=["x1"])
-        assert_caused_by(lambda: self.fit_property("X", "nunique", "x1"), GuaranteeNotImplementedError)
+        assert_caused_by(lambda: self.fit_property("X", "nunique", "x1"), NotStaticValueError)
 
 
 class TestSeriesGuarantees(_PandasTestCase):
     def test_maps_a_series(self) -> None:
-        self._walk(
-            """
+        self._walk("""
             X = data[["x1"]]
             labels = pandas.Series(["a", "b", "a", "c"])
             y = labels.map({"a": 1, "b": 2})
-            """
-        )
+            """)
         assert self.fit_property("y", "shape") == (4,)
 
     def test_constructor_shape(self) -> None:
-        self._walk(
-            """
+        self._walk("""
             X = data[["x1"]]
             y = pandas.Series([1, 2, 3])
-            """
-        )
+            """)
         assert self.fit_property("y", "shape") == (3,)
 
 

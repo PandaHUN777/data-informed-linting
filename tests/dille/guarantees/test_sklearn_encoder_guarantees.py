@@ -197,7 +197,7 @@ class TestDictVectorizerGuarantees(_EncoderTestCase):
         assert self.fit_property("X", "columns") == list(expected.columns)
         assert self.fit_property("X", "shape") == expected.shape
         self._assert_column_statistics("X", expected)
-        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x3"), guarantee_prefix="DV-0001")
+        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x3"), guarantee_prefix="DV-0005")
 
     def test_calculates_correlations_of_a_single_string_column(self) -> None:
         self._walk_vectorizer(["size"])
@@ -210,7 +210,7 @@ class TestDictVectorizerGuarantees(_EncoderTestCase):
 
     def test_rejects_strings_with_missing_values(self) -> None:
         self._walk_vectorizer(["color"])
-        assert_caused_by(lambda: self.fit_property("X", "columns"), GuaranteeNotImplementedError)
+        assert_caused_by(lambda: self.fit_property("X", "columns"), TypeError)
 
 
 class TestPolynomialFeaturesGuarantees(_EncoderTestCase):

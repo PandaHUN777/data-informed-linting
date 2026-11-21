@@ -132,7 +132,8 @@ class TestLabelEncoderGuarantees(_ScalerTestCase):
         assert self.fit_property("y", "columns") == ["y"]
         assert self.fit_property("y", "nunique", "y") == codes.nunique()
         assert self.fit_property("y", "hasna", "y") is False
-        assert self.fit_property("y", "spearman", "y") == {"y": 1.0}
+        # `spearman` is not supported for LabelEncoder (see the module docstring of its guarantees).
+        assert_caused_by(lambda: self.fit_property("y", "spearman", "y"), ValueError)
 
     def test_transform_encodes_missing_labels(self) -> None:
         self._walk_encoder("y = encoder.transform(raw)", labels=_MIXED)
@@ -148,7 +149,7 @@ class TestLabelEncoderGuarantees(_ScalerTestCase):
         decoded = pandas.Series(encoder.inverse_transform(encoder.transform(raw)))
         assert self.fit_property("y", "nunique", "color") == decoded.nunique()
         assert self.fit_property("y", "hasna", "color") is True
-        assert self.fit_property("y", "spearman", "color") == {"color": 1.0}
+        assert_caused_by(lambda: self.fit_property("y", "spearman", "color"), ValueError)
 
     def test_inverse_transform_of_labels_without_missing_values(self) -> None:
         self._walk_encoder("codes = encoder.transform(raw)\ny = encoder.inverse_transform(codes)", labels=_LABELS)
