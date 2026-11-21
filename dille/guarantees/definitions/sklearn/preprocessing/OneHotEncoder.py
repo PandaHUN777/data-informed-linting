@@ -13,6 +13,7 @@ import numpy
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_dtype, resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.indicators import (
     IndicatorColumn,
@@ -26,7 +27,6 @@ from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.static_values import resolve_static_dtype, resolve_static_value
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
 
 _ENDPOINT = "sklearn.preprocessing.OneHotEncoder"
@@ -255,7 +255,7 @@ def _get_drop_per_column(
     if not is_given(constructor_kwargs, keyword="drop"):
         no_drops = [("none", None) for _ in range(column_count)]
         return no_drops
-    drop = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="drop"))
+    drop = resolve_static_value(context.state.data_tracer, node=constructor_kwargs.get_node(keyword="drop"))
     if isinstance(drop, list | tuple):
         if len(drop) != column_count:
             raise ValueError(f"`drop` should have length equal to the number of features ({column_count})")
@@ -313,6 +313,6 @@ def _get_output_dtype(context: GuaranteeCalculationContext) -> str:
     constructor_kwargs = get_constructor_kwargs(context)
     if constructor_kwargs.is_default_kwarg(keyword="dtype"):
         return _DEFAULT_DTYPE
-    dtype = resolve_static_dtype(context, node=constructor_kwargs.get_node(keyword="dtype"))
+    dtype = resolve_static_dtype(context.state.data_tracer, node=constructor_kwargs.get_node(keyword="dtype"))
     dtype_name = numpy.dtype(dtype).name
     return dtype_name

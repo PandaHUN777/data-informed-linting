@@ -8,11 +8,7 @@ import pandas
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
-from dille.guarantees.calculators.sklearn_util import (
-    constructor_value_is,
-    get_constructor_kwargs,
-    get_empty_fitted_features,
-)
+from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs, get_empty_fitted_features
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import select_target_columns
 
@@ -22,7 +18,7 @@ IMPUTER_STRUCTURE_PROPERTIES = ("columns", "column_count", "row_count", "shape")
 def calculate_imputer_structure(context: GuaranteeCalculationContext, *, estimator_endpoint: str) -> Any:
     """
     Features are retained one-to-one, except that features without any value in the fitted data are dropped unless
-    `keep_empty_features=True` (verified for scikit-learn 1.7). The missing-value indicators of `add_indicator` are not
+    `keep_empty_features=True`. The missing-value indicators of `add_indicator` are not
     supported.
     """
     if not constructor_value_is(context, parameter="add_indicator", expected=False):
@@ -70,7 +66,8 @@ def input_has_missing_values(context: GuaranteeCalculationContext) -> bool:
 
 def _require_nan_placeholder(context: GuaranteeCalculationContext) -> None:
     """Other placeholders (e.g., `-1`) mark entries that the `hasna` property does not detect."""
-    missing_values = get_constructor_kwargs(context).get_const(keyword="missing_values")
+    constructor_kwargs = get_constructor_kwargs(context)
+    missing_values = constructor_kwargs.get_const(keyword="missing_values")
     is_nan = isinstance(missing_values, numbers.Real) and math.isnan(missing_values)
     if not is_nan and missing_values is not pandas.NA:
         raise GuaranteeNotImplementedError(f"Imputer guarantees require NaN as missing_values, received {missing_values!r}")

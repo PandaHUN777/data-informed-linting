@@ -9,7 +9,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, map_elementwise
 from dille.guarantees.decorators import multi_guarantee
-from dille.guarantees.definitions.pandas.core.series.Series import get_series_method_endpoints
+from dille.guarantees.definitions.pandas.core.series.Series.util import get_series_method_endpoints
 
 _MAP_ENDPOINTS = get_series_method_endpoints(method="map")
 
@@ -35,7 +35,12 @@ def series_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
     data = kwargs.get_node(keyword="self")
     na_action = kwargs.get_const(keyword="na_action")
     mapped = map_elementwise(
-        context, node=data, column=context.target_column, mapper=kwargs.get_node(keyword="arg"), na_action=na_action, allows_dict=True
+        context,
+        node=data,
+        column=context.target_column,
+        mapper=kwargs.get_node(keyword="arg"),
+        na_action=na_action,
+        allows_dict=True,
     )
     prop = mapped.get_property(context.property_name)
     return prop

@@ -14,13 +14,13 @@ import astroid.nodes as nodes
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs, get_fitted_input
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.static_values import resolve_static_value
 from dille.guarantees.util import get_value_counts_dict
 
 _ENDPOINT = "sklearn.preprocessing.OrdinalEncoder"
@@ -106,7 +106,9 @@ def _keeps_missing_values(context: GuaranteeCalculationContext) -> bool:
     if constructor_kwargs.is_default_kwarg(keyword="encoded_missing_value"):
         encoded_missing_value = constructor_kwargs.get_const(keyword="encoded_missing_value")
     else:
-        encoded_missing_value = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="encoded_missing_value"))
+        encoded_missing_value = resolve_static_value(
+            context.state.data_tracer, node=constructor_kwargs.get_node(keyword="encoded_missing_value")
+        )
     keeps_missing_values = isinstance(encoded_missing_value, Real) and math.isnan(encoded_missing_value)
     return keeps_missing_values
 

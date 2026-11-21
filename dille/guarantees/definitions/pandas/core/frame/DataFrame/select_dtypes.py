@@ -8,11 +8,11 @@ from typing import Any
 
 import pandas
 
+from dille.astroid_tools.static_values import resolve_static_dtype
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self, inherit_column_subset
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_dtype
 
 _SELECT_DTYPES_ENDPOINTS = get_method_endpoints(method="select_dtypes")
 
@@ -41,15 +41,23 @@ def dataframe_select_dtypes(context: GuaranteeCalculationContext) -> Any:
         raise GuaranteeNotImplementedError("select_dtypes guarantees do not support duplicate column labels")
     empty_frame = pandas.DataFrame(
         {
-            column: pandas.Series(dtype=context.state.property_resolver.get_property(
-                node=df_self, property="dtype", column_name=column
-            ))
+            column: pandas.Series(
+                dtype=context.state.property_resolver.get_property(node=df_self, property="dtype", column_name=column)
+            )
             for column in columns
         }
     )
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    include = resolve_static_dtype(context, node=kwargs.get_node(keyword="include")) if not kwargs.is_default_kwarg(keyword="include") else None
-    exclude = resolve_static_dtype(context, node=kwargs.get_node(keyword="exclude")) if not kwargs.is_default_kwarg(keyword="exclude") else None
+    include = (
+        resolve_static_dtype(context.state.data_tracer, node=kwargs.get_node(keyword="include"))
+        if not kwargs.is_default_kwarg(keyword="include")
+        else None
+    )
+    exclude = (
+        resolve_static_dtype(context.state.data_tracer, node=kwargs.get_node(keyword="exclude"))
+        if not kwargs.is_default_kwarg(keyword="exclude")
+        else None
+    )
     selected = empty_frame.select_dtypes(include=include, exclude=exclude)
     selected_columns = list(selected.columns)
     prop = inherit_column_subset(context, data=df_self, columns=selected_columns)

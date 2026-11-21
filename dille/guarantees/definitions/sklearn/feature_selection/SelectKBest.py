@@ -4,13 +4,12 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs, get_fitted_input
-from dille.guarantees.decorators import guarantee, multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.definitions.sklearn.feature_selection.util import (
     PROPAGATED_PROPERTIES,
     SELECTED_STRUCTURE_PROPERTIES,
     calculate_selected_structure,
     get_input_column_count,
-    has_static_constructor_value,
     inherit_selector_input,
     is_integer,
 )
@@ -39,7 +38,6 @@ def select_k_best_propagated_columns(context: GuaranteeCalculationContext) -> An
     guarantee_id="SKB-0002",
     api_endpoints=_TRANSFORM_ENDPOINTS,
     applies_to=SELECTED_STRUCTURE_PROPERTIES,
-    precondition=lambda context: has_static_constructor_value(context, parameter="k"),
 )
 def select_k_best_structure(context: GuaranteeCalculationContext) -> Any:
     """
@@ -47,7 +45,8 @@ def select_k_best_structure(context: GuaranteeCalculationContext) -> Any:
     (default 10; `"all"` keeps every feature), never from the propagated `columns`. A `k` larger than the number of
     features keeps every feature (scikit-learn warns).
     """
-    k = get_constructor_kwargs(context).get_const(keyword="k")
+    constructor_kwargs = get_constructor_kwargs(context)
+    k = constructor_kwargs.get_const(keyword="k")
     input_column_count = get_input_column_count(context)
     if k == _SELECT_ALL:
         selected_count = input_column_count
@@ -57,17 +56,6 @@ def select_k_best_structure(context: GuaranteeCalculationContext) -> Any:
         raise ValueError(f"SelectKBest requires an integer k or 'all', received {k!r}")
     structure = calculate_selected_structure(context, selected_count=selected_count)
     return structure
-
-
-@multi_non_derivable_guarantee(
-    guarantee_id="SKB-0003",
-    api_endpoints=_TRANSFORM_ENDPOINTS,
-    applies_to=SELECTED_STRUCTURE_PROPERTIES,
-    precondition=lambda context: not has_static_constructor_value(context, parameter="k"),
-    reason="The number of selected features k is computed at runtime",
-)
-def select_k_best_structure_with_dynamic_k() -> None:
-    """Design decision (feature selection): the structure is only derived from statically resolvable arguments."""
 
 
 @guarantee(

@@ -1,4 +1,14 @@
-import math
+"""
+Guarantees of `sklearn.preprocessing.LabelEncoder`, which encodes labels as the positions of their classes among the
+sorted classes of the fitted `y` (`fit_transform` and `transform`), and decodes such codes (`inverse_transform`).
+
+NOTE: `spearman` is not supported for `transform` and `inverse_transform`. Their result is a single column, so its only
+correlation is with itself, which is either perfect or undefined and therefore meaningless. Arguably, the encoded values
+remain correlated with other features in some fashion; however, the codes follow the sorted order of the labels, which
+need not be the order in which the labels relate to other features, so the ranks that Spearman correlations use are not
+preserved.
+"""
+
 from typing import Any
 
 import astroid.nodes as nodes
@@ -57,7 +67,7 @@ def label_encoder_structure(context: GuaranteeCalculationContext) -> Any:
 @multi_guarantee(
     guarantee_id="LE-0005",
     api_endpoints=(_TRANSFORM,),
-    applies_to=("nunique", "hasna", "spearman", "value_counts"),
+    applies_to=("nunique", "hasna", "value_counts"),
 )
 def label_encoder_transform_statistics(context: GuaranteeCalculationContext) -> Any:
     """
@@ -76,17 +86,15 @@ def label_encoder_transform_statistics(context: GuaranteeCalculationContext) -> 
         case "hasna":
             # Every label, including a missing one, is encoded as a code.
             return False
-        case "value_counts":
-            prop = _encode_value_counts(context, labels=labels)
         case _:
-            prop = _self_correlation(context, distinct_count=code_count)
+            prop = _encode_value_counts(context, labels=labels)
     return prop
 
 
 @multi_guarantee(
     guarantee_id="LE-0006",
     api_endpoints=(_INVERSE_TRANSFORM,),
-    applies_to=("nunique", "hasna", "spearman"),
+    applies_to=("nunique", "hasna"),
 )
 def label_encoder_inverse_transform_statistics(context: GuaranteeCalculationContext) -> Any:
     """
@@ -101,14 +109,9 @@ def label_encoder_inverse_transform_statistics(context: GuaranteeCalculationCont
     # The class of missing values is sorted after the `fit_nunique` other classes.
     decodes_missing_values = fit_hasna and fit_nunique in code_counts
     present_count = len(code_counts) - (1 if decodes_missing_values else 0)
-    match context.property_name:
-        case "nunique":
-            prop = present_count
-        case "hasna":
-            prop = decodes_missing_values
-        case _:
-            prop = _self_correlation(context, distinct_count=present_count)
-    return prop
+    if context.property_name == "nunique":
+        return present_count
+    return decodes_missing_values
 
 
 def _encode_value_counts(context: GuaranteeCalculationContext, *, labels: nodes.NodeNG) -> dict[int, int]:
@@ -145,13 +148,3 @@ def _get_labels(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     labels = kwargs.get(keyword="y", obj_type=nodes.NodeNG)
     return labels
-
-
-def _self_correlation(context: GuaranteeCalculationContext, *, distinct_count: int) -> dict[Any, float]:
-    """
-    The result is one-dimensional, so its correlations only include itself: perfect, unless it is constant. The ranks of
-    the codes follow the sorted classes, which the `spearman` property also uses to rank labels that are not numeric.
-    """
-    correlation = 1.0 if distinct_count > 1 else math.nan
-    spearman = dict([(context.target_column, correlation)])
-    return spearman

@@ -34,25 +34,11 @@ def inherit_sampled_input(context: GuaranteeCalculationContext) -> Any:
     return prop
 
 
-def has_static_sample_count(context: GuaranteeCalculationContext) -> bool:
-    """Tests whether `n_samples` is a constant or not given, which fixes the number of rows without running the code."""
-    kwargs = context.state.node_kwarg_resolver.get(context.node)
-    if not is_given(kwargs, keyword="n_samples"):
-        # Every row is sampled.
-        return True
-    try:
-        n_samples = kwargs.get_const(keyword="n_samples")
-    except NotImplementedError:
-        # The sample count is computed at runtime.
-        return False
-    is_static = isinstance(n_samples, int) and not isinstance(n_samples, bool)
-    return is_static
-
-
 def calculate_sampled_row_structure(context: GuaranteeCalculationContext, *, allows_more_rows: bool) -> Any:
     """
     Design decision (sampling): the rows follow from the input's `row_count` and the explicit `n_samples` only; the
-    other dimensions are those of the input.
+    other dimensions are those of the input. Computed arguments (e.g., derived from the data) are not resolved yet and
+    raise a `NotImplementedError`.
     """
     data = get_sampled_input(context)
     input_row_count = context.state.property_resolver.get_property(node=data, property="row_count")
@@ -60,12 +46,12 @@ def calculate_sampled_row_structure(context: GuaranteeCalculationContext, *, all
     row_count = input_row_count
     if is_given(kwargs, keyword="n_samples"):
         row_count = kwargs.get_const(keyword="n_samples")
+    if not isinstance(row_count, int):
+        raise ValueError(f"n_samples must be an integer, received {row_count!r}")
     if row_count > input_row_count and not allows_more_rows:
         raise ValueError(f"Cannot sample {row_count} out of arrays with dim {input_row_count} without replacement")
     if context.property_name == "row_count":
         return row_count
-    input_shape = context.state.property_resolver.get_property(
-        node=data, property="shape", column_name=context.target_column
-    )
+    input_shape = context.state.property_resolver.get_property(node=data, property="shape", column_name=context.target_column)
     shape = (row_count, *input_shape[1:])
     return shape

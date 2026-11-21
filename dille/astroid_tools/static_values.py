@@ -2,8 +2,11 @@
 Static resolution of call arguments that guarantees need beyond constants: literal containers, missing-value markers
 (e.g., `numpy.nan`), dtypes (e.g., `int` or `numpy.number`), and simple elementwise functions (e.g., `str.lower` or
 `lambda x: x * 2`). Nothing of the analyzed program is executed: values are built from literals, and functions are
-evaluated by interpreting a small, side-effect-free subset of Python on single values. Anything else raises
-`GuaranteeNotImplementedError`.
+evaluated by interpreting a small, side-effect-free subset of Python on single values.
+
+Arguments outside of that subset raise a `NotStaticValueError` (a `TypeError`), as they are not static values. Exceptions raised while evaluating
+a function on a value raise a `NotImplementedError` instead: Python scalars do not always behave like the values pandas
+passes (e.g., NumPy scalars), so the failure does not imply that the analyzed program fails.
 """
 
 import math
@@ -16,8 +19,12 @@ import numpy
 import pandas
 
 from dille.astroid_tools.types import AstroidName
-from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.tracing.data_tracer import DataTracer
+
+
+class NotStaticValueError(TypeError):
+    """Raised for arguments that are not static values, i.e., that cannot be resolved without executing the program."""
+
 
 # Attributes that evaluate to a constant, by their fully qualified name (imports are expanded before the analysis).
 _CONSTANT_ATTRIBUTES = dict(
@@ -122,21 +129,21 @@ _COMPARISON_OPERATORS = dict(
 _UNARY_OPERATORS = dict([("-", operator.neg), ("+", operator.pos), ("not", operator.not_)])
 
 
-def resolve_static_value(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> Any:
+def resolve_static_value(data_tracer: DataTracer, *, node: nodes.NodeNG) -> Any:
     """
     Resolves a literal value: a constant, a missing-value marker (`numpy.nan`, `float("nan")`, `pandas.NA`), a signed
     number, or a list, tuple, set, or dict thereof. Names are resolved to the value assigned to them.
     """
-    value = _evaluate(context, node=node, variables=dict())
+    value = _evaluate(data_tracer, node=node, variables=dict())
     return value
 
 
-def resolve_static_dtype(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> Any:
+def resolve_static_dtype(data_tracer: DataTracer, *, node: nodes.NodeNG) -> Any:
     """
     Resolves a dtype argument to a value that pandas accepts as a dtype: a string (e.g., `"float32"`), a builtin type
     (e.g., `int`), a NumPy type (e.g., `numpy.number`), or a list, tuple, or dict thereof.
     """
-    node = resolve_static_node(context, node=node)
+    node = resolve_static_node(data_tracer, node=node)
     if isinstance(node, nodes.Const):
         dtype = node.value
         return dtype
@@ -147,25 +154,24 @@ def resolve_static_dtype(context: GuaranteeCalculationContext, *, node: nodes.No
         dtype = _resolve_dtype_attribute(node)
         return dtype
     if isinstance(node, nodes.List | nodes.Tuple):
-        dtypes = [resolve_static_dtype(context, node=element) for element in node.elts]
+        dtypes = [resolve_static_dtype(data_tracer, node=element) for element in node.elts]
         return dtypes
     if isinstance(node, nodes.Dict):
         dtypes = dict()
         for key, value in node.items:
-            column = resolve_static_value(context, node=key)
-            dtypes[column] = resolve_static_dtype(context, node=value)
+            column = resolve_static_value(data_tracer, node=key)
+            dtypes[column] = resolve_static_dtype(data_tracer, node=value)
         return dtypes
-    raise GuaranteeNotImplementedError(f"The dtype `{node.as_string()}` is not statically resolvable")
+    raise NotStaticValueError(f"The dtype `{node.as_string()}` is not statically resolvable")
 
 
-def resolve_static_function(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> Callable[[Any], Any]:
+def resolve_static_function(data_tracer: DataTracer, *, node: nodes.NodeNG) -> Callable[[Any], Any]:
     """
     Resolves an elementwise function argument to a Python function: a safe builtin (e.g., `str`), a string method
     (e.g., `str.lower`), or a lambda with one parameter whose body only uses literals, operators, conditional
-    expressions, and safe functions. Exceptions raised while evaluating it are reported as
-    `GuaranteeNotImplementedError`, as Python scalars do not always behave like the values pandas passes.
+    expressions, and safe functions. Exceptions raised while evaluating it are reported as `NotImplementedError`.
     """
-    node = resolve_static_node(context, node=node)
+    node = resolve_static_node(data_tracer, node=node)
     if isinstance(node, nodes.Name) and node.name in _SAFE_BUILTINS:
         function = _guard_evaluation(_SAFE_BUILTINS[node.name])
         return function
@@ -174,34 +180,34 @@ def resolve_static_function(context: GuaranteeCalculationContext, *, node: nodes
         guarded_function = _guard_evaluation(function)
         return guarded_function
     if isinstance(node, nodes.Lambda):
-        function = _compile_lambda(context, node=node)
+        function = _compile_lambda(data_tracer, node=node)
         return function
-    raise GuaranteeNotImplementedError(f"The function `{node.as_string()}` is not statically evaluable")
+    raise NotStaticValueError(f"The function `{node.as_string()}` is not statically evaluable")
 
 
-def evaluate_static_expression(context: GuaranteeCalculationContext, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
+def evaluate_static_expression(data_tracer: DataTracer, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
     """
     Evaluates an expression in which `variables` are the only free names (e.g., a predicate on a column's values),
     with the same restrictions as the body of a lambda in `resolve_static_function`.
     """
-    value = _guarded_evaluate(context, node=node, variables=variables)
+    value = _guarded_evaluate(data_tracer, node=node, variables=variables)
     return value
 
 
-def resolve_static_node(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> nodes.NodeNG:
+def resolve_static_node(data_tracer: DataTracer, *, node: nodes.NodeNG) -> nodes.NodeNG:
     """Resolves a name to the value assigned to it, leaving builtins (which are never assigned) as they are."""
     if not isinstance(node, AstroidName):
         return node
     is_builtin = node.name in _DTYPE_BUILTINS or node.name in _SAFE_BUILTINS
     if is_builtin:
         return node
-    value = context.state.data_tracer.resolve_to_assigned_value_node(node)
+    value = data_tracer.resolve_to_assigned_value_node(node)
     if not isinstance(value, nodes.NodeNG):
-        raise GuaranteeNotImplementedError(f"The name `{node.as_string()}` does not resolve to a value")
+        raise NotStaticValueError(f"The name `{node.as_string()}` does not resolve to a value")
     return value
 
 
-def _compile_lambda(context: GuaranteeCalculationContext, *, node: nodes.Lambda) -> Callable[[Any], Any]:
+def _compile_lambda(data_tracer: DataTracer, *, node: nodes.Lambda) -> Callable[[Any], Any]:
     arguments = node.args
     has_one_parameter = (
         len(arguments.args) == 1
@@ -211,13 +217,13 @@ def _compile_lambda(context: GuaranteeCalculationContext, *, node: nodes.Lambda)
         and len(arguments.posonlyargs) == 0
     )
     if not has_one_parameter:
-        raise GuaranteeNotImplementedError("Only lambdas with a single parameter are statically evaluable")
+        raise NotStaticValueError("Only lambdas with a single parameter are statically evaluable")
     parameter = arguments.args[0].name
     body = node.body
 
     def __compile_lambda_function(value: Any) -> Any:
         variables = dict([(parameter, value)])
-        result = _guarded_evaluate(context, node=body, variables=variables)
+        result = _guarded_evaluate(data_tracer, node=body, variables=variables)
         return result
 
     return __compile_lambda_function
@@ -228,86 +234,89 @@ def _guard_evaluation(function: Callable[..., Any]) -> Callable[[Any], Any]:
         try:
             result = function(value)
         except Exception as ex:
-            raise GuaranteeNotImplementedError(f"Evaluating the function on {value!r} raised {ex!r}") from ex
+            raise NotImplementedError(f"Evaluating the function on {value!r} raised {ex!r}") from ex
         return result
 
     return __guard_evaluation_function
 
 
-def _guarded_evaluate(context: GuaranteeCalculationContext, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
+def _guarded_evaluate(data_tracer: DataTracer, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
     try:
-        result = _evaluate(context, node=node, variables=variables)
-    except GuaranteeNotImplementedError:
+        result = _evaluate(data_tracer, node=node, variables=variables)
+    except (NotStaticValueError, NotImplementedError):
+        # The expression is not static, or a function already reported its failure.
         raise
     except Exception as ex:
-        raise GuaranteeNotImplementedError(f"Evaluating `{node.as_string()}` raised {ex!r}") from ex
+        raise NotImplementedError(f"Evaluating `{node.as_string()}` raised {ex!r}") from ex
     return result
 
 
-def _evaluate(context: GuaranteeCalculationContext, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
+def _evaluate(data_tracer: DataTracer, *, node: nodes.NodeNG, variables: dict[str, Any]) -> Any:
     """Interprets a side-effect-free expression, in which `variables` are the only names that are not resolved."""
     if isinstance(node, nodes.Name) and node.name in variables:
         value = variables[node.name]
         return value
-    node = resolve_static_node(context, node=node)
+    node = resolve_static_node(data_tracer, node=node)
     match node:
         case nodes.Const():
             value = node.value
         case nodes.Attribute():
             value = _resolve_constant_attribute(node)
         case nodes.List():
-            value = [_evaluate(context, node=element, variables=variables) for element in node.elts]
+            value = [_evaluate(data_tracer, node=element, variables=variables) for element in node.elts]
         case nodes.Tuple():
-            value = tuple(_evaluate(context, node=element, variables=variables) for element in node.elts)
+            value = tuple(_evaluate(data_tracer, node=element, variables=variables) for element in node.elts)
         case nodes.Set():
-            value = {_evaluate(context, node=element, variables=variables) for element in node.elts}
+            value = {_evaluate(data_tracer, node=element, variables=variables) for element in node.elts}
         case nodes.Dict():
             value = dict()
             for key, item in node.items:
-                value[_evaluate(context, node=key, variables=variables)] = _evaluate(context, node=item, variables=variables)
+                value[_evaluate(data_tracer, node=key, variables=variables)] = _evaluate(
+                    data_tracer, node=item, variables=variables
+                )
         case nodes.UnaryOp() if node.op in _UNARY_OPERATORS:
-            operand = _evaluate(context, node=node.operand, variables=variables)
+            operand = _evaluate(data_tracer, node=node.operand, variables=variables)
             value = _UNARY_OPERATORS[node.op](operand)
         case nodes.BinOp() if node.op in _BINARY_OPERATORS:
-            left = _evaluate(context, node=node.left, variables=variables)
-            right = _evaluate(context, node=node.right, variables=variables)
+            left = _evaluate(data_tracer, node=node.left, variables=variables)
+            right = _evaluate(data_tracer, node=node.right, variables=variables)
             value = _BINARY_OPERATORS[node.op](left, right)
         case nodes.BoolOp():
-            value = _evaluate_bool_op(context, node=node, variables=variables)
+            value = _evaluate_bool_op(data_tracer, node=node, variables=variables)
         case nodes.Compare():
-            value = _evaluate_comparison(context, node=node, variables=variables)
+            value = _evaluate_comparison(data_tracer, node=node, variables=variables)
         case nodes.IfExp():
-            test = _evaluate(context, node=node.test, variables=variables)
+            test = _evaluate(data_tracer, node=node.test, variables=variables)
             branch = node.body if test else node.orelse
-            value = _evaluate(context, node=branch, variables=variables)
+            value = _evaluate(data_tracer, node=branch, variables=variables)
         case nodes.Subscript():
-            container = _evaluate(context, node=node.value, variables=variables)
-            key = _evaluate(context, node=node.slice, variables=variables)
+            container = _evaluate(data_tracer, node=node.value, variables=variables)
+            key = _evaluate(data_tracer, node=node.slice, variables=variables)
             value = container[key]
         case nodes.Call():
-            value = _evaluate_call(context, node=node, variables=variables)
+            value = _evaluate_call(data_tracer, node=node, variables=variables)
         case _:
-            raise GuaranteeNotImplementedError(f"`{node.as_string()}` is not statically evaluable")
+            raise NotStaticValueError(f"`{node.as_string()}` is not statically evaluable")
     return value
 
 
-def _evaluate_bool_op(context: GuaranteeCalculationContext, *, node: nodes.BoolOp, variables: dict[str, Any]) -> Any:
+def _evaluate_bool_op(data_tracer: DataTracer, *, node: nodes.BoolOp, variables: dict[str, Any]) -> Any:
     """Mirrors the short-circuiting of `and` and `or`, which return one of their operands."""
     value = None
     for operand in node.values:
-        value = _evaluate(context, node=operand, variables=variables)
+        value = _evaluate(data_tracer, node=operand, variables=variables)
         is_decided = (node.op == "and" and not value) or (node.op == "or" and value)
         if is_decided:
             return value
     return value
 
 
-def _evaluate_comparison(context: GuaranteeCalculationContext, *, node: nodes.Compare, variables: dict[str, Any]) -> bool:
-    left = _evaluate(context, node=node.left, variables=variables)
+def _evaluate_comparison(data_tracer: DataTracer, *, node: nodes.Compare, variables: dict[str, Any]) -> bool:
+    left = _evaluate(data_tracer, node=node.left, variables=variables)
     for operator_name, right_node in node.ops:
         if operator_name not in _COMPARISON_OPERATORS:
-            raise GuaranteeNotImplementedError(f"The comparison {operator_name!r} is not statically evaluable")
-        right = _evaluate(context, node=right_node, variables=variables)
+            raise NotStaticValueError(f"The comparison {operator_name!r} is not statically evaluable")
+        right = _evaluate(data_tracer, node=right_node, variables=variables)
         holds = _COMPARISON_OPERATORS[operator_name](left, right)
         if not holds:
             # A chained comparison holds only if every comparison does.
@@ -317,17 +326,17 @@ def _evaluate_comparison(context: GuaranteeCalculationContext, *, node: nodes.Co
     return True
 
 
-def _evaluate_call(context: GuaranteeCalculationContext, *, node: nodes.Call, variables: dict[str, Any]) -> Any:
+def _evaluate_call(data_tracer: DataTracer, *, node: nodes.Call, variables: dict[str, Any]) -> Any:
     """Evaluates calls of safe builtins and functions, and of string methods on an evaluable receiver."""
     if node.keywords:
-        raise GuaranteeNotImplementedError("Calls with keyword arguments are not statically evaluable")
-    arguments = [_evaluate(context, node=argument, variables=variables) for argument in node.args]
+        raise NotStaticValueError("Calls with keyword arguments are not statically evaluable")
+    arguments = [_evaluate(data_tracer, node=argument, variables=variables) for argument in node.args]
     func = node.func
     if isinstance(func, nodes.Name) and func.name in _SAFE_BUILTINS and func.name not in variables:
         result = _SAFE_BUILTINS[func.name](*arguments)
         return result
     if not isinstance(func, nodes.Attribute):
-        raise GuaranteeNotImplementedError(f"The call `{node.as_string()}` is not statically evaluable")
+        raise NotStaticValueError(f"The call `{node.as_string()}` is not statically evaluable")
     dotted_name = _get_dotted_name(func)
     if dotted_name in _SAFE_FUNCTIONS:
         result = _SAFE_FUNCTIONS[dotted_name](*arguments)
@@ -337,10 +346,10 @@ def _evaluate_call(context: GuaranteeCalculationContext, *, node: nodes.Call, va
         result = function(*arguments)
         return result
     if func.attrname not in _SAFE_STRING_METHODS:
-        raise GuaranteeNotImplementedError(f"The call `{node.as_string()}` is not statically evaluable")
-    receiver = _evaluate(context, node=func.expr, variables=variables)
+        raise NotStaticValueError(f"The call `{node.as_string()}` is not statically evaluable")
+    receiver = _evaluate(data_tracer, node=func.expr, variables=variables)
     if not isinstance(receiver, str):
-        raise GuaranteeNotImplementedError(f"String methods are not evaluable on {receiver!r}")
+        raise NotStaticValueError(f"String methods are not evaluable on {receiver!r}")
     method = getattr(receiver, func.attrname)
     result = method(*arguments)
     return result
@@ -349,7 +358,7 @@ def _evaluate_call(context: GuaranteeCalculationContext, *, node: nodes.Call, va
 def _resolve_constant_attribute(node: nodes.Attribute) -> Any:
     dotted_name = _get_dotted_name(node)
     if dotted_name not in _CONSTANT_ATTRIBUTES:
-        raise GuaranteeNotImplementedError(f"`{node.as_string()}` is not a statically known constant")
+        raise NotStaticValueError(f"`{node.as_string()}` is not a statically known constant")
     value = _CONSTANT_ATTRIBUTES[dotted_name]
     return value
 
@@ -361,7 +370,7 @@ def _resolve_function_attribute(node: nodes.Attribute) -> Callable[..., Any]:
         return function
     is_string_method = dotted_name is not None and dotted_name.startswith("str.") and node.attrname in _SAFE_STRING_METHODS
     if not is_string_method:
-        raise GuaranteeNotImplementedError(f"The function `{node.as_string()}` is not statically evaluable")
+        raise NotStaticValueError(f"The function `{node.as_string()}` is not statically evaluable")
     function = getattr(str, node.attrname)
     return function
 
@@ -370,10 +379,10 @@ def _resolve_dtype_attribute(node: nodes.Attribute) -> Any:
     """Resolves dtypes such as `numpy.float32` or `numpy.number`, which are attributes of NumPy."""
     dotted_name = _get_dotted_name(node)
     if dotted_name is None or not dotted_name.startswith("numpy.") or dotted_name.count(".") != 1:
-        raise GuaranteeNotImplementedError(f"The dtype `{node.as_string()}` is not statically resolvable")
+        raise NotStaticValueError(f"The dtype `{node.as_string()}` is not statically resolvable")
     dtype = getattr(numpy, node.attrname, None)
     if not isinstance(dtype, type):
-        raise GuaranteeNotImplementedError(f"`{node.as_string()}` is not a NumPy type")
+        raise NotStaticValueError(f"`{node.as_string()}` is not a NumPy type")
     return dtype
 
 

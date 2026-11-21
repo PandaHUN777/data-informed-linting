@@ -35,10 +35,12 @@ def dataframe_set_index(context: GuaranteeCalculationContext) -> Any:
     df_self = get_self(context)
     self_columns = context.state.property_resolver.get_property(node=df_self, property="columns")
     columns = list(self_columns)
-    key_columns = _get_key_columns(context, columns=columns)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     drops_keys = kwargs.get_const(keyword="drop") is not False
-    remaining_columns = [column for column in columns if not drops_keys or column not in key_columns]
+    remaining_columns = columns
+    if drops_keys:
+        key_columns = _get_key_columns(context, columns=columns)
+        remaining_columns = [column for column in columns if column not in key_columns]
     prop = inherit_column_subset(context, data=df_self, columns=remaining_columns)
     return prop
 

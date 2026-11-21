@@ -28,7 +28,7 @@ def tfidf_transformer_structure(context: GuaranteeCalculationContext) -> Any:
     applies_to=("hasna",),
 )
 def tfidf_transformer_hasna(context: GuaranteeCalculationContext) -> bool:
-    """TfidfTransformer rejects missing values (verified for scikit-learn 1.7)."""
+    """TfidfTransformer rejects missing values."""
     # Missing values are rejected before transforming.
     return False
 

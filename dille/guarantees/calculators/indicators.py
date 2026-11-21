@@ -119,9 +119,7 @@ def indicator_nunique(indicator_count: int, row_count: int) -> int:
     return nunique
 
 
-def calculate_indicator_correlations(
-    indicator_counts: dict[Any, int], *, target: Any, row_count: int
-) -> dict[Any, float]:
+def calculate_indicator_correlations(indicator_counts: dict[Any, int], *, target: Any, row_count: int) -> dict[Any, float]:
     """
     Calculates the correlations of the indicator `target` against every indicator in `indicator_counts`, which must be
     mutually exclusive (e.g., the indicators of one source column). Rows in which no indicator is set (e.g., unknown

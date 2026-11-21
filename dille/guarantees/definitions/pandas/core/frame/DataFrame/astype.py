@@ -8,6 +8,7 @@ from typing import Any
 
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
+from dille.astroid_tools.static_values import resolve_static_dtype
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, SeriesOperationResult, apply_series_operation
@@ -15,7 +16,6 @@ from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.static_values import resolve_static_dtype
 
 _ASTYPE_ENDPOINTS = get_method_endpoints(method="astype")
 # Marks columns that a dict `dtype` does not cast.
@@ -75,30 +75,18 @@ def dataframe_astype_correlation(context: GuaranteeCalculationContext) -> Any:
 
 def _get_column_dtype(context: GuaranteeCalculationContext, *, column: Any) -> Any:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    dtype = resolve_static_dtype(context, node=kwargs.get_node(keyword="dtype"))
+    dtype = resolve_static_dtype(context.state.data_tracer, node=kwargs.get_node(keyword="dtype"))
     if not isinstance(dtype, dict):
         return dtype
     column_dtype = dtype.get(column, _UNCHANGED)
     return column_dtype
 
 
-def _cast_column(context: GuaranteeCalculationContext, *, column: Any, dtype: Any) -> SeriesOperationResult:
-    kwargs = context.state.node_kwarg_resolver.get(context.node)
-    errors = kwargs.get_const(keyword="errors")
-    df_self = get_self(context)
-    result = apply_series_operation(
-        context, node=df_self, column=column, operation=lambda series: series.astype(dtype, errors=errors)
-    )
-    return result
-
-
 def _require_order_preserving_cast(context: GuaranteeCalculationContext, *, column: Any, dtype: Any) -> None:
     df_self = get_self(context)
     source_dtype = context.state.property_resolver.get_property(node=df_self, property="dtype", column_name=column)
     result = _cast_column(context, column=column, dtype=dtype)
-    is_numeric_cast = all(
-        is_numeric_dtype(item) and not is_bool_dtype(item) for item in (str(source_dtype), result.dtype)
-    )
+    is_numeric_cast = all(is_numeric_dtype(item) and not is_bool_dtype(item) for item in (str(source_dtype), result.dtype))
     if not is_numeric_cast:
         raise GuaranteeNotImplementedError(
             f"astype correlations are only supported for numeric casts, received {source_dtype} to {result.dtype}"
@@ -113,3 +101,13 @@ def _require_order_preserving_cast(context: GuaranteeCalculationContext, *, colu
             reason=f"Casting column {column!r} to {result.dtype} merges values, which changes the ranks of the affected "
             "rows depending on how they pair with other columns",
         )
+
+
+def _cast_column(context: GuaranteeCalculationContext, *, column: Any, dtype: Any) -> SeriesOperationResult:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    errors = kwargs.get_const(keyword="errors")
+    df_self = get_self(context)
+    result = apply_series_operation(
+        context, node=df_self, column=column, operation=lambda series: series.astype(dtype, errors=errors)
+    )
+    return result

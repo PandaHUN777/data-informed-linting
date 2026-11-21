@@ -22,7 +22,7 @@ _ROW_SCALING_REASON = "Each row is scaled by its own statistics, which depend on
     applies_to=("columns", "column_count", "row_count", "shape", "hasna"),
 )
 def scale_structure(context: GuaranteeCalculationContext) -> Any:
-    """Scaling keeps the rows and columns, and missing values are kept along either axis (verified for 1.7)."""
+    """Scaling keeps the rows and columns, and missing values are kept along either axis."""
     return inherit_property(context, data_parameter="X")
 
 
@@ -64,7 +64,7 @@ def normalize_structure(context: GuaranteeCalculationContext) -> Any:
     applies_to=("hasna",),
 )
 def normalize_hasna(context: GuaranteeCalculationContext) -> bool:
-    """`normalize` rejects inputs with missing values along either axis (verified for scikit-learn 1.7)."""
+    """`normalize` rejects inputs with missing values along either axis."""
     # Missing values are rejected before normalizing.
     return False
 

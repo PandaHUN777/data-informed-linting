@@ -9,13 +9,13 @@ from collections.abc import Callable
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, is_missing_value, map_value_counts
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 
 _REPLACE_ENDPOINTS = get_method_endpoints(method="replace")
 # Replacements that do not apply to a column.
@@ -77,9 +77,9 @@ def _get_column_replacements(context: GuaranteeCalculationContext) -> dict[Any, 
     has_limit = not kwargs.is_default_kwarg(keyword="limit") and is_given(kwargs, keyword="limit")
     if has_method or has_limit:
         raise GuaranteeNotImplementedError("replace guarantees do not support `method` or `limit`")
-    to_replace = resolve_static_value(context, node=kwargs.get_node(keyword="to_replace"))
+    to_replace = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword="to_replace"))
     has_value = not kwargs.is_default_kwarg(keyword="value")
-    value = resolve_static_value(context, node=kwargs.get_node(keyword="value")) if has_value else None
+    value = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword="value")) if has_value else None
     column = context.target_column
     if isinstance(to_replace, dict):
         replacements = _get_dict_replacements(to_replace, value=value, has_value=has_value, column=column)

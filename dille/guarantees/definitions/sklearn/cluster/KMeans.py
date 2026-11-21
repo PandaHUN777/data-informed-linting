@@ -21,26 +21,50 @@ _LABEL_COLUMN = 0
 @guarantee(
     guarantee_id="KM-0001",
     api_endpoint=_ENDPOINT,
-    applies_to=("columns", "column_count", "row_count", "shape", "hasna"),
+    applies_to=("columns",),
 )
-def kmeans_labels_structure(context: GuaranteeCalculationContext) -> Any:
-    """The labels form a single column with one label per sample; KMeans rejects missing values (scikit-learn 1.7)."""
+def kmeans_labels_columns(context: GuaranteeCalculationContext) -> list[Any]:
+    """The labels form a single column."""
     columns = [_LABEL_COLUMN]
-    if context.property_name == "columns":
-        target_columns = select_target_columns(context, columns)
-        return target_columns
-    if context.property_name == "column_count":
-        # The labels are a 1-D array.
-        return 1
-    if context.property_name == "hasna":
-        # Missing values are rejected before clustering.
-        return False
+    target_columns = select_target_columns(context, columns)
+    return target_columns
+
+
+@guarantee(
+    guarantee_id="KM-0003",
+    api_endpoint=_ENDPOINT,
+    applies_to=("column_count",),
+)
+def kmeans_labels_column_count(context: GuaranteeCalculationContext) -> int:
+    """The labels are a 1-D array."""
+    # A single column of labels.
+    return 1
+
+
+@guarantee(
+    guarantee_id="KM-0004",
+    api_endpoint=_ENDPOINT,
+    applies_to=("row_count", "shape"),
+)
+def kmeans_labels_rows(context: GuaranteeCalculationContext) -> Any:
+    """Every sample gets a label, so there are as many labels as input rows."""
     data = _get_input(context)
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     if context.property_name == "row_count":
         return row_count
     shape = (row_count,)
     return shape
+
+
+@guarantee(
+    guarantee_id="KM-0005",
+    api_endpoint=_ENDPOINT,
+    applies_to=("hasna",),
+)
+def kmeans_labels_hasna(context: GuaranteeCalculationContext) -> bool:
+    """KMeans rejects missing values, and every sample gets a label."""
+    # Missing values are rejected before clustering.
+    return False
 
 
 @guarantee(
@@ -61,9 +85,10 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
     data = _get_input(context)
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     if row_count < n_clusters:
+        # TODO: This invalid configuration should be reported by a rule rather than by a guarantee.
         raise ValueError(f"n_samples={row_count} should be >= n_clusters={n_clusters}")
     columns = context.state.property_resolver.get_property(node=data, property="columns")
-    # If any feature has more than n_clusters unique values, we are certain there will be 8 unique outcomes.
+    # If any feature has at least n_clusters unique values, we are certain there will be n_clusters unique outcomes.
     # We don't know this for sure if they're all less than that as they might be the same for which the operation
     # returns fewer unique values.
     has_enough_distinct_values = any(

@@ -33,45 +33,90 @@ _INDICATOR_DTYPE = "float64"
 @guarantee(
     guarantee_id="DV-0001",
     api_endpoint=_ENDPOINT,
-    applies_to=("columns", "column_count", "row_count", "shape", "nunique", "hasna", "spearman"),
+    applies_to=("columns",),
 )
-def dict_vectorizer_properties(context: GuaranteeCalculationContext) -> Any:
-    """
-    Numeric features keep the values of their column. A string feature's indicator is set for the rows with its value,
-    and the indicators of one column are mutually exclusive. Correlations involving columns of different sources depend
-    on their joint distribution, so they are only derivable for the indicators of a single column.
-    """
+def dict_vectorizer_columns(context: GuaranteeCalculationContext) -> list[Any]:
+    """A numeric column keeps its name, and a string column becomes one indicator per value."""
     frame = _get_records_frame(context)
     layout = _get_layout(context, frame=frame)
     columns = [column.name for column in layout]
-    if context.property_name == "columns":
-        target_columns = select_target_columns(context, columns)
-        return target_columns
-    if context.property_name == "column_count":
-        column_count = len(columns)
-        return column_count
+    target_columns = select_target_columns(context, columns)
+    return target_columns
+
+
+@guarantee(
+    guarantee_id="DV-0002",
+    api_endpoint=_ENDPOINT,
+    applies_to=("column_count",),
+)
+def dict_vectorizer_column_count(context: GuaranteeCalculationContext) -> int:
+    """One feature per numeric column, and one per value of each string column."""
+    frame = _get_records_frame(context)
+    layout = _get_layout(context, frame=frame)
+    column_count = len(layout)
+    return column_count
+
+
+@guarantee(
+    guarantee_id="DV-0003",
+    api_endpoint=_ENDPOINT,
+    applies_to=("row_count", "shape"),
+)
+def dict_vectorizer_rows(context: GuaranteeCalculationContext) -> Any:
+    """Every record becomes one row."""
+    frame = _get_records_frame(context)
     row_count = context.state.property_resolver.get_property(node=frame, property="row_count")
     if context.property_name == "row_count":
         return row_count
-    if context.property_name == "shape" and context.target_column is None:
-        shape = (row_count, len(columns))
+    layout = _get_layout(context, frame=frame)
+    if context.target_column is None:
+        shape = (row_count, len(layout))
         return shape
+    # Raises a `KeyError` for columns that are not part of the result.
+    get_indicator_column(layout, name=context.target_column)
+    # Mirrors the `shape` shadow property, which reports the shape of the requested column.
+    shape = (row_count,)
+    return shape
+
+
+@guarantee(
+    guarantee_id="DV-0004",
+    api_endpoint=_ENDPOINT,
+    applies_to=("nunique", "hasna"),
+)
+def dict_vectorizer_feature_statistics(context: GuaranteeCalculationContext) -> Any:
+    """Numeric features keep the values of their column. A string feature's indicator is set for the rows with its value."""
+    frame = _get_records_frame(context)
+    layout = _get_layout(context, frame=frame)
     target = get_indicator_column(layout, name=context.target_column)
-    if context.property_name == "shape":
-        # Mirrors the `shape` shadow property, which reports the shape of the requested column.
-        shape = (row_count,)
-        return shape
-    if context.property_name == "spearman":
-        correlation = _calculate_correlation(context, frame=frame, layout=layout, target=target, row_count=row_count)
-        return correlation
     if target.kind == "passthrough":
         prop = context.state.property_resolver.get_property(
             node=frame, property=context.property_name, column_name=target.source
         )
         return prop
+    row_count = context.state.property_resolver.get_property(node=frame, property="row_count")
     indicator_count = count_indicator(context, data=frame, indicator=target, row_count=row_count)
     prop = calculate_indicator_property(context, indicator_count=indicator_count, row_count=row_count, dtype=_INDICATOR_DTYPE)
     return prop
+
+
+@guarantee(
+    guarantee_id="DV-0005",
+    api_endpoint=_ENDPOINT,
+    applies_to=("spearman",),
+)
+def dict_vectorizer_correlation(context: GuaranteeCalculationContext) -> dict[Any, float]:
+    """
+    The indicators of one column are mutually exclusive, so their correlations follow from their counts. Correlations
+    involving columns of different sources depend on their joint distribution, so they are only derivable when every
+    feature is numeric, or when every feature is an indicator of a single column.
+    """
+    frame = _get_records_frame(context)
+    layout = _get_layout(context, frame=frame)
+    target = get_indicator_column(layout, name=context.target_column)
+    row_count = context.state.property_resolver.get_property(node=frame, property="row_count")
+    correlation = _calculate_correlation(context, frame=frame, layout=layout, target=target, row_count=row_count)
+    return correlation
 
 
 def _get_records_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
@@ -102,7 +147,10 @@ def _get_layout(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG) ->
     has_indicators = False
     for column in frame_columns:
         if not isinstance(column, str):
-            raise GuaranteeNotImplementedError("DictVectorizer guarantees require string column labels")
+            # A numeric value's feature is named after its key, and scikit-learn sorts the feature names, which raises
+            # a `TypeError` once integer and string names are mixed. Integer names alone do work, but such names (and
+            # an `int` key in otherwise string records) are almost certainly unintended, so they are not supported.
+            raise TypeError(f"DictVectorizer guarantees require string column labels, received {column!r}")
         dtype = context.state.property_resolver.get_property(node=frame, property="dtype", column_name=column)
         if is_numeric_dtype(pandas_dtype(dtype)):
             layout.append(IndicatorColumn(name=column, source=column, kind="passthrough"))
@@ -111,13 +159,22 @@ def _get_layout(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG) ->
         value_counts = get_value_counts_dict(context, node=frame, column=column)
         has_only_strings = all(isinstance(value, str) for value in value_counts)
         if hasna or not has_only_strings:
-            # Missing values are floats, which DictVectorizer treats as a numeric feature named after the column.
-            raise GuaranteeNotImplementedError(f"Column {column!r} mixes strings with other values")
+            # DictVectorizer decides per record whether a value is a string or a number. In a column that mixes strings
+            # with other values (including missing values, which are floats), the strings become indicators, while the
+            # other values become a numeric feature named after the column, which is 0 in the rows that hold a string.
+            # E.g., `["x", nan]` yields the features `a` (`[0, nan]`) and `a=x` (`[1, 0]`). scikit-learn accepts this,
+            # but the numeric feature is almost certainly unintended (e.g., missing values that were not imputed), and
+            # a column that is partly indicators and partly passed through does not fit the indicator layout. Hence,
+            # such columns are not supported.
+            raise TypeError(f"Column {column!r} mixes strings with other values")
         for value in value_counts:
             indicator = IndicatorColumn(name=f"{column}{separator}{value}", source=column, kind="indicator", values=(value,))
             layout.append(indicator)
             has_indicators = True
     if not sorts and has_indicators:
+        # With `sort=False`, scikit-learn orders the features by their first occurrence in the records. The position of
+        # a string value's indicator therefore depends on the row in which the value first appears, and the row order
+        # is not tracked (`value_counts` is ordered by count). The columns are exact once the row order is tracked.
         raise GuaranteeNotImplementedError("Without sorting, the indicators are ordered by first occurrence")
     if sorts:
         layout = sorted(layout, key=lambda indicator: indicator.name)

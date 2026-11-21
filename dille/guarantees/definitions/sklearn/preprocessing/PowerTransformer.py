@@ -1,7 +1,7 @@
 """
 Guarantees of `sklearn.preprocessing.PowerTransformer`. The Yeo-Johnson and Box-Cox transforms are strictly increasing
 per feature, and the optional standardization is a positive affine map, so distinct values stay distinct and keep
-their ranks. Missing values are ignored while fitting and kept while transforming (verified for scikit-learn 1.7).
+their ranks. Missing values are ignored while fitting and kept while transforming.
 """
 
 from typing import Any

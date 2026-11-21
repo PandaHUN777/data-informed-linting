@@ -6,7 +6,7 @@ The map is strictly increasing between the fitted quantiles, also when quantiles
 forward and backward interpolation), so distinct values stay distinct. It is not when values are clipped: with
 `output_distribution="normal"`, outputs in the extreme tails are clipped to fixed bounds, and when the data has more
 rows than `subsample` (10,000 by default), the quantiles are estimated on a random subsample, so values beyond its
-range are mapped to the same bound (verified for scikit-learn 1.7).
+range are mapped to the same bound.
 """
 
 from typing import Any
@@ -60,7 +60,8 @@ def _is_strictly_increasing(context: GuaranteeCalculationContext) -> bool:
     if not is_uniform:
         # Outputs in the tails of a normal distribution are clipped.
         return False
-    subsample = get_constructor_kwargs(context).get_const(keyword="subsample")
+    constructor_kwargs = get_constructor_kwargs(context)
+    subsample = constructor_kwargs.get_const(keyword="subsample")
     if subsample is None:
         # Every row is used to calculate the quantiles.
         return True

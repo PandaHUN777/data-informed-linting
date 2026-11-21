@@ -1,3 +1,14 @@
+"""
+Guarantees of NumPy's array concatenation functions: `concatenate`, `vstack`, `hstack`, and `column_stack`.
+
+- The shape follows NumPy's rule that all inputs share every dimension except the concatenation axis.
+- `hstack` and `column_stack` join the columns of their inputs side by side, so every column keeps the properties of
+  the input it comes from. A 1-D input of `column_stack` (e.g., a Series) becomes a single column.
+- Correlations are calculated against every column of the result, including the columns of the other inputs, so they
+  are not derivable when several arrays are joined.
+- The result is always a NumPy array.
+"""
+
 import math
 from collections.abc import Sequence
 from typing import Any

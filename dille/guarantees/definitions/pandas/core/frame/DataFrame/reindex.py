@@ -8,6 +8,7 @@ import math
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
@@ -18,7 +19,6 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
     inherit_column_subset,
 )
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 from dille.guarantees.util import select_target_columns
 
 _REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
@@ -76,7 +76,7 @@ def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: 
     if reindexes_rows:
         raise GuaranteeNotImplementedError("Reindexing the rows requires the index_lineage property")
     keyword = "columns" if has_columns else "labels"
-    labels = resolve_static_value(context, node=kwargs.get_node(keyword=keyword))
+    labels = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword=keyword))
     if not isinstance(labels, list | tuple):
         raise GuaranteeNotImplementedError(f"reindex guarantees require a list of column labels, received {labels!r}")
     if len(set(existing_columns)) != len(existing_columns):
@@ -89,7 +89,7 @@ def _calculate_new_column_property(context: GuaranteeCalculationContext, *, colu
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     fill_value = math.nan
     if not kwargs.is_default_kwarg(keyword="fill_value"):
-        fill_value = resolve_static_value(context, node=kwargs.get_node(keyword="fill_value"))
+        fill_value = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword="fill_value"))
     is_missing = is_missing_value(fill_value)
     match context.property_name:
         case "row_count":

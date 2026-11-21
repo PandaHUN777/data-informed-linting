@@ -7,6 +7,7 @@ import math
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
@@ -18,8 +19,6 @@ from dille.guarantees.definitions.sklearn.feature_selection.util import (
     inherit_selector_input,
     is_integer,
 )
-from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 
 _ENDPOINT = "sklearn.feature_selection.SelectFromModel.transform"
 
@@ -49,7 +48,8 @@ def select_from_model_structure(context: GuaranteeCalculationContext) -> Any:
     Design decision (feature selection): the structure is derived from the explicit `max_features` only. With
     `threshold=-numpy.inf`, every feature passes the threshold, so exactly `max_features` features are selected.
     """
-    max_features = get_constructor_kwargs(context).get_const(keyword="max_features")
+    constructor_kwargs = get_constructor_kwargs(context)
+    max_features = constructor_kwargs.get_const(keyword="max_features")
     input_column_count = get_input_column_count(context)
     if max_features > input_column_count:
         raise ValueError(f"max_features == {max_features}, must be <= {input_column_count}")
@@ -74,18 +74,11 @@ def _selects_max_features(context: GuaranteeCalculationContext) -> bool:
     if not is_given(constructor_kwargs, keyword="max_features") or not is_given(constructor_kwargs, keyword="threshold"):
         # Without either argument, the threshold decides.
         return False
-    try:
-        max_features = constructor_kwargs.get_const(keyword="max_features")
-    except NotImplementedError:
-        # A callable or computed `max_features`.
-        return False
+    max_features = constructor_kwargs.get_const(keyword="max_features")
     if not is_integer(max_features):
         # A float `max_features` is rejected by scikit-learn.
         return False
-    try:
-        threshold = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="threshold"))
-    except GuaranteeNotImplementedError:
-        # A computed threshold.
-        return False
+    threshold_node = constructor_kwargs.get_node(keyword="threshold")
+    threshold = resolve_static_value(context.state.data_tracer, node=threshold_node)
     selects_max_features = isinstance(threshold, float) and math.isinf(threshold) and threshold < 0
     return selects_max_features

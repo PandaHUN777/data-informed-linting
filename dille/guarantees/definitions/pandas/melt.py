@@ -7,10 +7,10 @@ its value (`value_name`, by default `value`). Every input row appears once per v
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
 
 _ENDPOINT = "pandas.melt"
@@ -96,7 +96,7 @@ def _get_labels(context: GuaranteeCalculationContext, *, keyword: str) -> list[A
     if not is_given(kwargs, keyword=keyword):
         labels = list()
         return labels
-    value = resolve_static_value(context, node=kwargs.get_node(keyword=keyword))
+    value = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword=keyword))
     labels = list(value) if isinstance(value, list | tuple) else [value]
     return labels
 
@@ -120,9 +120,7 @@ def _calculate_id_property(context: GuaranteeCalculationContext, *, repetitions:
     return repeated_counts
 
 
-def _calculate_variable_property(
-    context: GuaranteeCalculationContext, *, value_vars: list[Any], input_row_count: int
-) -> Any:
+def _calculate_variable_property(context: GuaranteeCalculationContext, *, value_vars: list[Any], input_row_count: int) -> Any:
     match context.property_name:
         case "nunique":
             prop = len(value_vars) if input_row_count > 0 else 0

@@ -14,9 +14,9 @@ import astroid.nodes as nodes
 import pandas
 from pandas.api.types import is_scalar
 
+from dille.astroid_tools.static_values import resolve_static_function, resolve_static_node, resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_function, resolve_static_node, resolve_static_value
 from dille.guarantees.util import get_value_counts_dict
 
 # `value_counts` treats `0.0` and `-0.0` as the same value, so a mapping that distinguishes them is not supported.
@@ -87,18 +87,18 @@ def map_elementwise(
     """
     if na_action not in (None, "ignore"):
         raise ValueError(f"na_action must be 'ignore' or None, received {na_action!r}")
-    mapper_value = resolve_static_node(context, node=mapper)
+    mapper_value = resolve_static_node(context.state.data_tracer, node=mapper)
     if isinstance(mapper_value, nodes.Dict):
         if not allows_dict:
             raise TypeError("DataFrame.map requires a callable, received a dict")
-        mapping = resolve_static_value(context, node=mapper_value)
+        mapping = resolve_static_value(context.state.data_tracer, node=mapper_value)
         if any(is_missing_value(key) for key in mapping):
             raise GuaranteeNotImplementedError("Mapping missing values through a dict is not supported")
         function = _build_dict_lookup(mapping)
         # A dict maps missing values to missing values, unless it has a key for them.
         maps_missing_values = False
     else:
-        function = resolve_static_function(context, node=mapper)
+        function = resolve_static_function(context.state.data_tracer, node=mapper)
         maps_missing_values = na_action is None
     mapped = map_value_counts(context, node=node, column=column, function=function, maps_missing_values=maps_missing_values)
     return mapped
@@ -170,9 +170,7 @@ def apply_series_operation(
     return operation_result
 
 
-def aggregate_mapped_counts(
-    counts: dict[Any, int], *, function: Callable[[Any], Any], missing_count: int
-) -> MappedValueCounts:
+def aggregate_mapped_counts(counts: dict[Any, int], *, function: Callable[[Any], Any], missing_count: int) -> MappedValueCounts:
     """
     Maps the keys of `counts` and sums the counts of keys that collide (e.g., `1.5` and `1.9` cast to `1`). Results
     that are missing are added to `missing_count`. The result keeps the descending-count order of `value_counts`.

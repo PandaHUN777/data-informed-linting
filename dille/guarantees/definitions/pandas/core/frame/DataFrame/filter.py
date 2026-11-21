@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
@@ -16,7 +17,6 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
     get_self,
     inherit_column_subset,
 )
-from dille.guarantees.static_values import resolve_static_value
 
 _FILTER_ENDPOINTS = get_method_endpoints(method="filter")
 _COLUMN_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
@@ -94,7 +94,7 @@ def _get_kept_columns(context: GuaranteeCalculationContext, *, columns: list[Any
     if len(given) != 1:
         raise TypeError("Keyword arguments `items`, `like`, or `regex` are mutually exclusive")
     selector = given[0]
-    pattern = resolve_static_value(context, node=kwargs.get_node(keyword=selector))
+    pattern = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword=selector))
     if selector == "items":
         items = pattern if isinstance(pattern, list | tuple) else [pattern]
         kept_columns = [item for item in items if item in columns]

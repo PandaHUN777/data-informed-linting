@@ -1,14 +1,12 @@
 """Guarantees of the `pandas.Series` constructor."""
 
-from typing import Any
-
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.decorators import multi_guarantee
-from dille.guarantees.definitions.pandas.core.series.Series import SERIES_ENDPOINTS
+from dille.guarantees.definitions.pandas.core.series.Series.util import SERIES_ENDPOINTS
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 
 

@@ -1,3 +1,14 @@
+"""
+Guarantees of `sklearn.preprocessing.RobustScaler`, which centers every feature on its median and scales it by its
+interquartile range (both fitted per feature).
+
+- Every feature is scaled on its own, so the structure and missing values are kept.
+- A positive affine transformation preserves the order and the distinct values, so statistics that are invariant to it
+  (e.g., `nunique` and correlations) are kept, and `value_counts` keeps its counts under transformed keys.
+- Affine statistics (e.g., the mean) follow from the fitted center and scale.
+- The result is a NumPy array, unless `set_output` configures another container.
+"""
+
 from numbers import Number
 from typing import Any
 

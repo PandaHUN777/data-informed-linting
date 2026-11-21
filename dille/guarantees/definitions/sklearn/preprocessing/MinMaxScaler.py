@@ -1,3 +1,15 @@
+"""
+Guarantees of `sklearn.preprocessing.MinMaxScaler`, which maps every feature to `feature_range` with a positive affine
+transformation that is fitted per feature.
+
+- Every feature is scaled on its own, so the structure and missing values are kept.
+- A positive affine transformation preserves the order of the values, so the distinct values and correlations are
+  kept, unless `clip=True` clips values of `transform`'s input that lie outside the fitted range.
+- Point statistics (e.g., the mean) and the L2 norm follow from the fitted minimum and maximum.
+- `inverse_transform` applies the inverse transformation and never clips.
+- The result is a NumPy array, unless `set_output` configures another container.
+"""
+
 from numbers import Number
 from typing import Any
 
@@ -66,8 +78,7 @@ def minmax_scaler_clipped_order_statistics() -> None:
 )
 def minmax_scaler_inverse_transform(context: GuaranteeCalculationContext) -> Any:
     """
-    `inverse_transform` applies the inverse positive affine map per feature and never clips (verified for scikit-learn
-    1.7), so the structure, missingness, distinct values, and ranks are unchanged.
+    `inverse_transform` applies the inverse positive affine map per feature and never clips, so the structure, missingness, distinct values, and ranks are unchanged.
     """
     return inherit_property(context, data_parameter="X")
 

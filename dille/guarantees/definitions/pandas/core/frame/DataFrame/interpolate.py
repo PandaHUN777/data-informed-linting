@@ -13,9 +13,7 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_me
 
 _INTERPOLATE_ENDPOINTS = get_method_endpoints(method="interpolate")
 _COLUMN_STATISTICS = ("nunique", "value_counts", "hasna")
-_REASON = (
-    "Interpolated values (and whether leading missing values remain) depend on the neighbouring values in row order"
-)
+_REASON = "Interpolated values (and whether leading missing values remain) depend on the neighbouring values in row order"
 
 
 @multi_guarantee(

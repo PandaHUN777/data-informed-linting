@@ -6,11 +6,11 @@ their vocabulary. Without a fixed `vocabulary`, the vocabulary is learned from t
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 from dille.guarantees.util import select_target_columns
 
 _MODULE = "sklearn.feature_extraction.text"
@@ -33,14 +33,14 @@ def vectorizer_fixed_vocabulary(context: GuaranteeCalculationContext) -> Any:
     gives the terms in order), like `get_feature_names_out()`.
     """
     constructor_kwargs = get_constructor_kwargs(context)
-    vocabulary = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="vocabulary"))
+    vocabulary_node = constructor_kwargs.get_node(keyword="vocabulary")
+    vocabulary = resolve_static_value(context.state.data_tracer, node=vocabulary_node)
     if isinstance(vocabulary, dict):
         columns = [term for term, _ in sorted(vocabulary.items(), key=lambda item: item[1])]
-    elif isinstance(vocabulary, list | tuple | set):
-        if isinstance(vocabulary, set):
-            raise GuaranteeNotImplementedError("The order of a set vocabulary is not resolved")
+    elif isinstance(vocabulary, list | tuple):
         columns = list(vocabulary)
     else:
+        # E.g., a set, whose terms scikit-learn orders by their iteration order, which is not resolved.
         raise GuaranteeNotImplementedError(f"Unsupported vocabulary {vocabulary!r}")
     if context.property_name == "column_count":
         column_count = len(columns)

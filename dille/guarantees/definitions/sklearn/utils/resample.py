@@ -3,12 +3,11 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee
 from dille.guarantees.definitions.sklearn.utils.util import (
     PROPAGATED_PROPERTIES,
     ROW_STRUCTURE_PROPERTIES,
     calculate_sampled_row_structure,
-    has_static_sample_count,
     inherit_sampled_input,
 )
 
@@ -33,7 +32,6 @@ def resample_propagated_properties(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="RES-0002",
     api_endpoint=_ENDPOINT,
     applies_to=ROW_STRUCTURE_PROPERTIES,
-    precondition=lambda context: has_static_sample_count(context),
 )
 def resample_row_structure(context: GuaranteeCalculationContext) -> Any:
     """
@@ -44,14 +42,3 @@ def resample_row_structure(context: GuaranteeCalculationContext) -> Any:
     replaces = kwargs.get_const(keyword="replace") is not False
     structure = calculate_sampled_row_structure(context, allows_more_rows=replaces)
     return structure
-
-
-@non_derivable_guarantee(
-    guarantee_id="RES-0003",
-    api_endpoint=_ENDPOINT,
-    applies_to=ROW_STRUCTURE_PROPERTIES,
-    precondition=lambda context: not has_static_sample_count(context),
-    reason="The number of samples is computed at runtime",
-)
-def resample_row_structure_with_dynamic_count() -> None:
-    """Design decision (sampling): the structure is only derived from statically resolvable arguments."""

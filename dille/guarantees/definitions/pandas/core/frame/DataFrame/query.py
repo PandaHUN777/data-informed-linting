@@ -8,12 +8,11 @@ from typing import Any
 import astroid
 import astroid.nodes as nodes
 
+from dille.astroid_tools.static_values import evaluate_static_expression
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
-from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import evaluate_static_expression
 from dille.guarantees.util import get_value_counts_dict
 
 _QUERY_ENDPOINTS = get_method_endpoints(method="query")
@@ -43,13 +42,14 @@ def dataframe_query_counts_of_filtered_column(context: GuaranteeCalculationConte
     """
     predicate = _parse_query(context)
     if predicate is None:
-        raise GuaranteeNotImplementedError("The query expression is not statically evaluable")
+        # A computed query string, or pandas syntax that is not Python (e.g., `@variable`), cannot be inferred.
+        raise ValueError("The query expression is not statically evaluable")
     df_self = get_self(context)
     value_counts = get_value_counts_dict(context, node=df_self, column=context.target_column)
     filtered_counts = dict()
     for value, count in value_counts.items():
         variables = dict([(str(context.target_column), value)])
-        holds = evaluate_static_expression(context, node=predicate, variables=variables)
+        holds = evaluate_static_expression(context.state.data_tracer, node=predicate, variables=variables)
         if holds:
             filtered_counts[value] = count
     if context.property_name == "nunique":

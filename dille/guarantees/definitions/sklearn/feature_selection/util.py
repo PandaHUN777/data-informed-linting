@@ -6,7 +6,6 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 
 # The statistics of the input columns, which are propagated through feature selection (see the package docstring).
 PROPAGATED_PROPERTIES = ("columns", "nunique", "hasna", "spearman", "row_count")
@@ -52,18 +51,6 @@ def get_selector_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data
-
-
-def has_static_constructor_value(context: GuaranteeCalculationContext, *, parameter: str) -> bool:
-    """Tests whether a constructor argument is a constant (or its default), rather than a value computed at runtime."""
-    constructor_kwargs = get_constructor_kwargs(context)
-    try:
-        constructor_kwargs.get_const(keyword=parameter)
-    except NotImplementedError:
-        # The argument is computed at runtime.
-        return False
-    # The argument is a constant.
-    return True
 
 
 def is_integer(value: Any) -> bool:

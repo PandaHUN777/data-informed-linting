@@ -1,3 +1,14 @@
+"""
+Guarantees of `sklearn.impute.SimpleImputer`, which replaces the missing values of every feature with a fill value that
+is fitted per feature: the mean, the median, the most frequent value, or a constant.
+
+- Features are retained one-to-one, unless features that were empty during fitting are dropped.
+- No missing values remain once they are replaced by a non-missing fill value.
+- The fill value is added to the `value_counts` of a feature with the number of its missing values.
+- Correlations are calculated against every feature, so they are not derivable once any feature is imputed.
+- The result is a NumPy array, unless `set_output` configures another container.
+"""
+
 import math
 import numbers
 from typing import Any
@@ -122,7 +133,8 @@ def _argument_is_nan_or_na(kwargs: EnrichedKwargs, *, keyword: str) -> bool:
 
 
 def _uses_float_strategy(context: GuaranteeCalculationContext) -> bool:
-    strategy = get_constructor_kwargs(context).get_const(keyword="strategy")
+    constructor_kwargs = get_constructor_kwargs(context)
+    strategy = constructor_kwargs.get_const(keyword="strategy")
     uses_float_strategy = strategy in _FLOAT_STRATEGIES
     return uses_float_strategy
 
@@ -160,7 +172,8 @@ def simple_imputer_value_counts(context: GuaranteeCalculationContext) -> Any:
     feature, or the constant `fill_value`. The fill value is added to `value_counts` with the number of missing values
     (`row_count - sum(value_counts)`), merged with its existing count if the feature already contains it.
     """
-    if not _argument_is_nan_or_na(kwargs=get_constructor_kwargs(context), keyword="missing_values"):
+    constructor_kwargs = get_constructor_kwargs(context)
+    if not _argument_is_nan_or_na(kwargs=constructor_kwargs, keyword="missing_values"):
         raise GuaranteeNotImplementedError("SimpleImputer value statistics require NaN as missing_values")
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = kwargs.get(keyword="X")
@@ -203,7 +216,7 @@ def _get_fill_value(context: GuaranteeCalculationContext) -> Any:
         case "constant":
             fill_value = _get_constant_fill_value(context, fit_data=fit_data)
         case _:
-            raise GuaranteeNotImplementedError(f"SimpleImputer value statistics do not support strategy {strategy!r}")
+            raise ValueError(f"SimpleImputer value statistics do not support strategy {strategy!r}")
     return fill_value
 
 

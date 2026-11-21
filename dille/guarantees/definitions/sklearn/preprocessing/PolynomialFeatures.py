@@ -4,7 +4,7 @@ columns up to `degree`. The output columns are labelled like `get_feature_names_
 They only depend on the number of input columns and the arguments, so they are obtained from scikit-learn itself, by
 fitting the same transformer on a placeholder matrix with as many columns as the input.
 
-PolynomialFeatures rejects missing values (verified for scikit-learn 1.7), so no output column has any.
+PolynomialFeatures rejects missing values, so no output column has any.
 """
 
 from typing import Any
@@ -13,12 +13,12 @@ import astroid.nodes as nodes
 import numpy
 import sklearn.preprocessing
 
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.calculators.value_mapping import map_value_counts
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.static_values import resolve_static_value
 from dille.guarantees.util import select_target_columns
 
 _ENDPOINT = "sklearn.preprocessing.PolynomialFeatures.fit_transform"
@@ -112,7 +112,7 @@ def _get_monomials(context: GuaranteeCalculationContext) -> tuple[list[str], lis
     if constructor_kwargs.is_default_kwarg(keyword="degree"):
         degree = constructor_kwargs.get_const(keyword="degree")
     else:
-        degree = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="degree"))
+        degree = resolve_static_value(context.state.data_tracer, node=constructor_kwargs.get_node(keyword="degree"))
     if isinstance(degree, list):
         degree = tuple(degree)
     interaction_only = constructor_kwargs.get_const(keyword="interaction_only")

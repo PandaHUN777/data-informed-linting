@@ -28,7 +28,13 @@ _CONVERSION_OPTIONS = (
     applies_to=("columns", "column_count", "row_count", "shape", "hasna", "spearman"),
 )
 def dataframe_convert_dtypes_inherited_properties(context: GuaranteeCalculationContext) -> Any:
-    """The values are unchanged (`NaN` becomes `pandas.NA`), so the structure, missingness, and ranks are too."""
+    """
+    The values are unchanged (`NaN` becomes `pandas.NA`), so the structure, missingness, and ranks are too. Unlike
+    `astype` (see DF-0038), which can merge values (e.g., by truncating floats to integers), `convert_dtypes` is
+    lossless by construction: it only picks a dtype that represents every value exactly (e.g., `Int64` only if every
+    float is integral). The `spearman` property converts every column to numbers (or label-encodes it in sorted order),
+    which gives the same ranks before and after the conversion.
+    """
     return inherit_property(context, data_parameter="self")
 
 

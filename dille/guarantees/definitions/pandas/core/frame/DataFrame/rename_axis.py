@@ -1,4 +1,4 @@
-"""Guarantees of `DataFrame.rename_axis`, which only renames the index or the columns axis."""
+"""Guarantees of `DataFrame.rename_axis`, which only renames the index or the columns axis, so every property is kept."""
 
 from typing import Any
 
@@ -13,8 +13,18 @@ _RENAME_AXIS_ENDPOINTS = get_method_endpoints(method="rename_axis")
 @multi_guarantee(
     guarantee_id="DF-0044",
     api_endpoints=_RENAME_AXIS_ENDPOINTS,
-    applies_to=("columns", "column_count", "row_count", "shape"),
+    applies_to=(
+        "columns",
+        "column_count",
+        "row_count",
+        "shape",
+        "nunique",
+        "value_counts",
+        "hasna",
+        "dtype",
+        "spearman",
+    ),
 )
-def dataframe_rename_axis_structure(context: GuaranteeCalculationContext) -> Any:
-    """Renaming an axis keeps every row and column, and their labels."""
+def dataframe_rename_axis_inherited_properties(context: GuaranteeCalculationContext) -> Any:
+    """Renaming an axis keeps every row and column, their labels, and their values."""
     return inherit_property(context, data_parameter="self")

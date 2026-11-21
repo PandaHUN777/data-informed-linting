@@ -29,7 +29,7 @@ def normalizer_structure(context: GuaranteeCalculationContext) -> Any:
     applies_to=("hasna",),
 )
 def normalizer_hasna(context: GuaranteeCalculationContext) -> bool:
-    """Normalizer rejects inputs with missing values (verified for scikit-learn 1.7)."""
+    """Normalizer rejects inputs with missing values."""
     # Missing values are rejected before transforming.
     return False
 

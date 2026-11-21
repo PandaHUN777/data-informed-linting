@@ -47,7 +47,7 @@ def logistic_regression_probability_structure(context: GuaranteeCalculationConte
     applies_to=("hasna",),
 )
 def logistic_regression_probability_hasna(context: GuaranteeCalculationContext) -> bool:
-    """LogisticRegression rejects missing values (verified for scikit-learn 1.7)."""
+    """LogisticRegression rejects missing values."""
     # Missing values are rejected before predicting.
     return False
 

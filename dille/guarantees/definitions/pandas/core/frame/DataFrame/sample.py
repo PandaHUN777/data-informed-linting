@@ -6,7 +6,8 @@ sampled, although this does not hold at runtime. A sample may contain any value 
 values and correlated features), so the classifier remains at risk. The structure is the exception: `row_count`,
 `column_count`, and `shape` only follow from the input's `row_count` and `column_count` and from explicit `n` or `frac`
 arguments, never from `columns`. Consequently, `len(columns)` can differ from `column_count` (when sampling columns), and
-`nunique` can exceed `row_count`.
+`nunique` can exceed `row_count`. Computed sample sizes (e.g., derived from the data) are not resolved yet and raise a
+`NotImplementedError`.
 """
 
 from typing import Any
@@ -14,7 +15,7 @@ from typing import Any
 from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_dataframe_axis, get_method_endpoints, get_self
 
 _SAMPLE_ENDPOINTS = get_method_endpoints(method="sample")
@@ -41,7 +42,6 @@ def dataframe_sample_statistics(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0034",
     api_endpoints=_SAMPLE_ENDPOINTS,
     applies_to=_STRUCTURE_PROPERTIES,
-    precondition=lambda context: _has_static_sample_size(context),
 )
 def dataframe_sample_structure(context: GuaranteeCalculationContext) -> Any:
     """
@@ -73,35 +73,6 @@ def dataframe_sample_structure(context: GuaranteeCalculationContext) -> Any:
     return prop
 
 
-@multi_non_derivable_guarantee(
-    guarantee_id="DF-0035",
-    api_endpoints=_SAMPLE_ENDPOINTS,
-    applies_to=_STRUCTURE_PROPERTIES,
-    precondition=lambda context: not _has_static_sample_size(context),
-    reason="The sample size is computed at runtime (e.g., from the data), so the sampled structure is unknown",
-)
-def dataframe_sample_structure_with_dynamic_size() -> None:
-    """Design decision (sampling): the structure is only derived from explicit, statically resolvable arguments."""
-
-
-def _has_static_sample_size(context: GuaranteeCalculationContext) -> bool:
-    """Tests whether `n` and `frac` are constants (or not given), which fixes the sample size without running the code."""
-    kwargs = context.state.node_kwarg_resolver.get(context.node)
-    for keyword in ("n", "frac"):
-        if not is_given(kwargs, keyword=keyword):
-            continue
-        try:
-            value = kwargs.get_const(keyword=keyword)
-        except NotImplementedError:
-            # The argument is computed, e.g., from the length of the data.
-            return False
-        if not isinstance(value, int | float) or isinstance(value, bool):
-            # Other constants are not sample sizes.
-            return False
-    # Both arguments are constants or absent.
-    return True
-
-
 def _get_sample_size(context: GuaranteeCalculationContext, *, length: int) -> int:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     has_n = is_given(kwargs, keyword="n")
@@ -111,9 +82,15 @@ def _get_sample_size(context: GuaranteeCalculationContext, *, length: int) -> in
     replace = kwargs.get_const(keyword="replace") is True
     if has_n:
         size = kwargs.get_const(keyword="n")
+        if not isinstance(size, int) or isinstance(size, bool):
+            # pandas rejects booleans, although they are integers in Python.
+            raise ValueError(f"Only integers accepted as `n` values, received {size!r}")
     elif has_frac:
+        frac = kwargs.get_const(keyword="frac")
+        if not isinstance(frac, int | float):
+            raise TypeError(f"`frac` must be a number, received {frac!r}")
         # pandas rounds the fraction of the length to the nearest integer.
-        size = round(kwargs.get_const(keyword="frac") * length)
+        size = round(frac * length)
     else:
         size = _DEFAULT_SAMPLE_SIZE
     if size < 0:

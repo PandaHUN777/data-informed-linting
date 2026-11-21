@@ -1,3 +1,15 @@
+"""
+Guarantees of `sklearn.preprocessing.StandardScaler`, which centers every feature on its mean and scales it to unit
+variance (both fitted per feature, and both optional through `with_mean` and `with_std`).
+
+- Every feature is scaled on its own, so the structure and missing values are kept.
+- A positive affine transformation preserves the order and the distinct values, so `nunique` and correlations are kept.
+- Point statistics and the L2 norm follow from the fitted mean and standard deviation; with `fit_transform`, the mean
+  and standard deviation of every feature are 0 and 1.
+- `inverse_transform` applies the inverse transformation.
+- The result is a NumPy array, unless `set_output` configures another container.
+"""
+
 from numbers import Number
 from typing import Any
 

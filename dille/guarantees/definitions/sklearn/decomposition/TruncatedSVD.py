@@ -38,7 +38,8 @@ def truncatedsvd_component_statistics() -> None:
 
 def _get_component_count(context: GuaranteeCalculationContext, row_count: int, column_count: int) -> int:
     """TruncatedSVD keeps `n_components` components (2 by default)."""
-    n_components = get_constructor_kwargs(context).get_const(keyword="n_components")
+    constructor_kwargs = get_constructor_kwargs(context)
+    n_components = constructor_kwargs.get_const(keyword="n_components")
     if not isinstance(n_components, int) or isinstance(n_components, bool):
         raise GuaranteeNotImplementedError(f"TruncatedSVD requires an integer n_components, received {n_components!r}")
     return n_components

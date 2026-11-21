@@ -9,7 +9,7 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.decorators import guarantee
-from dille.guarantees.definitions.sklearn.preprocessing.label_binarize import (
+from dille.guarantees.definitions.sklearn.preprocessing.binarization_util import (
     BINARIZED_STATISTICS,
     BINARIZED_STRUCTURE_PROPERTIES,
     build_binarized_layout,

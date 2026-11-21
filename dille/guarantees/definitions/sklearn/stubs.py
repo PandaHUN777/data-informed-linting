@@ -1,3 +1,8 @@
+"""
+Stubs of scikit-learn endpoints that analyzed code uses but that have no guarantees yet. Each stub is tagged `not implemented`, which
+the default configuration excludes, and raises a `GuaranteeNotImplementedError` for the properties it lists.
+"""
+
 from typing import NoReturn
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
@@ -81,7 +86,9 @@ def sklearn_pipeline_featureunion_transform_stub(context: GuaranteeCalculationCo
     applies_to=("columns",),
     tags=("not implemented",),
 )
-def sklearn_model_selection_gridsearchcv_best_estimator_named_steps_get_support_stub(context: GuaranteeCalculationContext) -> NoReturn:
+def sklearn_model_selection_gridsearchcv_best_estimator_named_steps_get_support_stub(
+    context: GuaranteeCalculationContext,
+) -> NoReturn:
     raise GuaranteeNotImplementedError()
 
 
