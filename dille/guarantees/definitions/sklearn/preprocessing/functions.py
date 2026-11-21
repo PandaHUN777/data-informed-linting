@@ -97,6 +97,6 @@ def normalize_row_statistics() -> None:
 def _scales_features(context: GuaranteeCalculationContext) -> bool:
     """Tests whether the function scales every feature (`axis=0`) rather than every row (`axis=1`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    axis = kwargs.get_const("axis")
+    axis = kwargs.get_const(keyword="axis")
     scales_features = axis == 0
     return scales_features

@@ -36,13 +36,13 @@ def dataframe_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
     """Evaluates the mapper on every distinct value of the column, honouring `na_action`, and re-aggregates."""
     df_self = get_self(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    na_action = kwargs.get_const("na_action")
+    na_action = kwargs.get_const(keyword="na_action")
     is_series = is_series_subscript(context, node=df_self)
     mapped = map_elementwise(
         context,
         node=df_self,
         column=context.target_column,
-        mapper=kwargs.get_node("func"),
+        mapper=kwargs.get_node(keyword="func"),
         na_action=na_action,
         allows_dict=is_series,
     )

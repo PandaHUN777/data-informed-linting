@@ -62,7 +62,7 @@ def _get_mapping(context: GuaranteeCalculationContext, *, original_columns: list
         return mapping
     mapping = get_const_dict(kwargs, keyword=keyword)
     absent_columns = [column for column in mapping if column not in original_columns]
-    errors = kwargs.get_const("errors")
+    errors = kwargs.get_const(keyword="errors")
     if len(absent_columns) > 0 and errors == "raise":
         raise KeyError(f"{absent_columns!r} not found in axis")
     return mapping

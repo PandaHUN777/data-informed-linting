@@ -24,7 +24,7 @@ def dataframe_pop(context: GuaranteeCalculationContext) -> Any:
     that column of the caller; its correlations are restricted to itself, as it is the only column of the result.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    item = kwargs.get_const("item")
+    item = kwargs.get_const(keyword="item")
     columns = [item]
     if context.property_name == "columns":
         target_columns = select_target_columns(context, columns)

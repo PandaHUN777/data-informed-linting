@@ -25,9 +25,9 @@ def uses_distinct_validation_data(
         raise DilleException(f"Could not find a previous fit call for {fit_endpoints}.")
 
     fit_kwargs = context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
-    training_data = fit_kwargs.get_node(training_data_parameter)
+    training_data = fit_kwargs.get_node(keyword=training_data_parameter)
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    validation_data = kwargs.get_node(validation_data_parameter)
+    validation_data = kwargs.get_node(keyword=validation_data_parameter)
 
     # Shared between both signatures so that common ancestors yield the very same sub-signature objects;
     # tuple comparison skips identical elements, which keeps the comparison below linear.

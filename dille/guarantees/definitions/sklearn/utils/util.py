@@ -15,7 +15,7 @@ ROW_STRUCTURE_PROPERTIES = ("row_count", "shape")
 def get_sampled_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """Returns the input array that corresponds to the requested output (the only one if the result is not unpacked)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    arrays = kwargs.get("arrays")
+    arrays = kwargs.get(keyword="arrays")
     input_idx = 0 if context.output_idx is None else context.output_idx
     if context.output_idx is None and len(arrays) != 1:
         raise ValueError("The results of sampling several arrays must be unpacked")
@@ -41,7 +41,7 @@ def has_static_sample_count(context: GuaranteeCalculationContext) -> bool:
         # Every row is sampled.
         return True
     try:
-        n_samples = kwargs.get_const("n_samples")
+        n_samples = kwargs.get_const(keyword="n_samples")
     except NotImplementedError:
         # The sample count is computed at runtime.
         return False
@@ -59,7 +59,7 @@ def calculate_sampled_row_structure(context: GuaranteeCalculationContext, *, all
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     row_count = input_row_count
     if is_given(kwargs, keyword="n_samples"):
-        row_count = kwargs.get_const("n_samples")
+        row_count = kwargs.get_const(keyword="n_samples")
     if row_count > input_row_count and not allows_more_rows:
         raise ValueError(f"Cannot sample {row_count} out of arrays with dim {input_row_count} without replacement")
     if context.property_name == "row_count":

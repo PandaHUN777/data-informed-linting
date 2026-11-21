@@ -77,7 +77,7 @@ def dict_vectorizer_properties(context: GuaranteeCalculationContext) -> Any:
 def _get_records_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """Traces the input back to the DataFrame of which `to_dict("records")` created the records."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    records = kwargs.get_node("X")
+    records = kwargs.get_node(keyword="X")
     if isinstance(records, AstroidName):
         records = context.state.data_tracer.resolve_to_assigned_value_node(records)
     if not isinstance(records, nodes.Call):
@@ -86,17 +86,17 @@ def _get_records_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     if endpoint not in _TO_DICT_ENDPOINTS:
         raise GuaranteeNotImplementedError("DictVectorizer guarantees require the records of a DataFrame")
     to_dict_kwargs = context.state.node_kwarg_resolver.get(records)
-    orient = to_dict_kwargs.get_const("orient")
+    orient = to_dict_kwargs.get_const(keyword="orient")
     if orient != _RECORDS_ORIENT:
         raise GuaranteeNotImplementedError(f"DictVectorizer guarantees require records, received orient={orient!r}")
-    frame = to_dict_kwargs.get_node("self")
+    frame = to_dict_kwargs.get_node(keyword="self")
     return frame
 
 
 def _get_layout(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG) -> list[IndicatorColumn]:
     constructor_kwargs = get_constructor_kwargs(context)
-    separator = constructor_kwargs.get_const("separator")
-    sorts = constructor_kwargs.get_const("sort")
+    separator = constructor_kwargs.get_const(keyword="separator")
+    sorts = constructor_kwargs.get_const(keyword="sort")
     frame_columns = context.state.property_resolver.get_property(node=frame, property="columns")
     layout = list()
     has_indicators = False

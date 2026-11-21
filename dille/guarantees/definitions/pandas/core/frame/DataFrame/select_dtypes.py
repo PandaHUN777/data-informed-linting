@@ -48,8 +48,8 @@ def dataframe_select_dtypes(context: GuaranteeCalculationContext) -> Any:
         }
     )
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    include = resolve_static_dtype(context, node=kwargs.get_node("include")) if not kwargs.is_default_kwarg("include") else None
-    exclude = resolve_static_dtype(context, node=kwargs.get_node("exclude")) if not kwargs.is_default_kwarg("exclude") else None
+    include = resolve_static_dtype(context, node=kwargs.get_node(keyword="include")) if not kwargs.is_default_kwarg(keyword="include") else None
+    exclude = resolve_static_dtype(context, node=kwargs.get_node(keyword="exclude")) if not kwargs.is_default_kwarg(keyword="exclude") else None
     selected = empty_frame.select_dtypes(include=include, exclude=exclude)
     selected_columns = list(selected.columns)
     prop = inherit_column_subset(context, data=df_self, columns=selected_columns)

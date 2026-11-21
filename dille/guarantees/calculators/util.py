@@ -28,4 +28,4 @@ def get_target_from_previous_or_self(
     else:
         target_kwargs = context.state.node_kwarg_resolver.get(context.node)
         input_name = target
-    return target_kwargs.get(input_name)
+    return target_kwargs.get(keyword=input_name)

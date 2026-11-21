@@ -22,7 +22,7 @@ def _constructor_value(context: GuaranteeCalculationContext, parameter: str, def
     if not isinstance(constructor, nodes.Call):
         return default
     kwargs = context.state.node_kwarg_resolver.get(constructor)
-    result = kwargs.get_const(parameter)
+    result = kwargs.get_const(keyword=parameter)
     return result
 
 
@@ -342,7 +342,7 @@ def _fit_and_transform_data(
         context, target=target, previous_target=previous_target, from_previous=from_previous
     )
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    transformed = kwargs.get(target)
+    transformed = kwargs.get(keyword=target)
     if not isinstance(fit_data, nodes.NodeNG) or not isinstance(transformed, nodes.NodeNG):
         raise TypeError("StandardScaler inputs must resolve to AST nodes")
     return fit_data, transformed

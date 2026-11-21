@@ -115,14 +115,14 @@ def _argument_is_nan_or_na(kwargs: EnrichedKwargs, *, keyword: str) -> bool:
     as missing as the `hasna` property does (scikit-learn treats them alike as well). Only defaults and constant
     literals are resolved; other explicit arguments (e.g., `numpy.nan` or `-1`) raise an exception.
     """
-    value = kwargs.get_const(keyword)
+    value = kwargs.get_const(keyword=keyword)
     is_nan = isinstance(value, numbers.Real) and math.isnan(value)
     is_nan_or_na = is_nan or value is pandas.NA
     return is_nan_or_na
 
 
 def _uses_float_strategy(context: GuaranteeCalculationContext) -> bool:
-    strategy = get_constructor_kwargs(context).get_const("strategy")
+    strategy = get_constructor_kwargs(context).get_const(keyword="strategy")
     uses_float_strategy = strategy in _FLOAT_STRATEGIES
     return uses_float_strategy
 
@@ -163,7 +163,7 @@ def simple_imputer_value_counts(context: GuaranteeCalculationContext) -> Any:
     if not _argument_is_nan_or_na(kwargs=get_constructor_kwargs(context), keyword="missing_values"):
         raise GuaranteeNotImplementedError("SimpleImputer value statistics require NaN as missing_values")
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X")
+    data = kwargs.get(keyword="X")
     fill_value = _get_fill_value(context)
     mapped = map_value_counts(
         context,
@@ -179,7 +179,7 @@ def simple_imputer_value_counts(context: GuaranteeCalculationContext) -> Any:
 def _get_fill_value(context: GuaranteeCalculationContext) -> Any:
     """Calculates the value that replaces the missing values of the target feature, as fitted by scikit-learn."""
     constructor_kwargs = get_constructor_kwargs(context)
-    strategy = constructor_kwargs.get_const("strategy")
+    strategy = constructor_kwargs.get_const(keyword="strategy")
     fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
     fit_nunique = context.state.property_resolver.get_property(
         node=fit_data, property="nunique", column_name=context.target_column
@@ -209,7 +209,7 @@ def _get_fill_value(context: GuaranteeCalculationContext) -> Any:
 
 def _get_constant_fill_value(context: GuaranteeCalculationContext, *, fit_data: Any) -> Any:
     constructor_kwargs = get_constructor_kwargs(context)
-    fill_value = constructor_kwargs.get_const("fill_value")
+    fill_value = constructor_kwargs.get_const(keyword="fill_value")
     if fill_value is not None:
         return fill_value
     dtype = context.state.property_resolver.get_property(node=fit_data, property="dtype", column_name=context.target_column)

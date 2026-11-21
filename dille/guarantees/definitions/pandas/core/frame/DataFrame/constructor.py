@@ -55,7 +55,7 @@ def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     sets_dtype = is_given(kwargs, keyword="dtype")
     if sets_dtype:
         raise GuaranteeNotImplementedError("Casting with `dtype` can change the values")
-    data = kwargs.get("data", nodes.NodeNG)
+    data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     traced_data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     data_columns = list(traced_data_columns)
     columns = _get_columns(context)
@@ -102,7 +102,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
     has_data = is_given(kwargs, keyword="data")
     if not has_data:
         raise ValueError("A DataFrame without data has no traced columns")
-    data_value = kwargs.get_value("data")
+    data_value = kwargs.get_value(keyword="data")
     if isinstance(data_value, nodes.Dict):
         has_constant_keys = all(isinstance(key, nodes.Const) for key, _ in data_value.items)
         if not has_constant_keys:
@@ -112,7 +112,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
     data_is_literal = is_literal(data_value)
     if data_is_literal:
         raise GuaranteeNotImplementedError("The columns of literal data are not resolved")
-    data = kwargs.get("data", nodes.NodeNG)
+    data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     columns = list(data_columns)
     return columns
@@ -121,7 +121,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
 def _get_label_argument(context: GuaranteeCalculationContext, *, keyword: str) -> list[Any]:
     """Resolves a list of labels: a sequence of constants, or the `columns` attribute of traced data (`df.columns`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    value = kwargs.get_value(keyword)
+    value = kwargs.get_value(keyword=keyword)
     is_columns_attribute = isinstance(value, nodes.Attribute) and value.attrname == "columns"
     if is_columns_attribute:
         attribute_columns = context.state.property_resolver.get_property(node=value.expr, property="columns")

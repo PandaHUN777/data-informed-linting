@@ -26,7 +26,7 @@ svc = sklearn.svm.SVC(kernel=my_kernel)
 
         call = tree.body[2].value
         kwargs = self.checker._state.node_kwarg_resolver.get(call)
-        const = kwargs.get_const("kernel")
+        const = kwargs.get_const(keyword="kernel")
 
         assert const == "linear"
 
@@ -42,7 +42,7 @@ svc = sklearn.svm.SVC(kernel=my_kernel)
 
         call = tree.body[3].value
         kwargs = self.checker._state.node_kwarg_resolver.get(call)
-        const = kwargs.get_const("kernel")
+        const = kwargs.get_const(keyword="kernel")
 
         assert const == "poly"
 
@@ -76,8 +76,8 @@ value = df["column"]
         resolver = self.checker._state.node_kwarg_resolver
         kwargs = resolver.get(subscript)
 
-        assert kwargs.get_node("self") is subscript.value
-        assert kwargs.get_node("slice") is subscript.slice
+        assert kwargs.get_node(keyword="self") is subscript.value
+        assert kwargs.get_node(keyword="slice") is subscript.slice
 
 
 # TODO: This should raise the below error, but doesn't currently, as augmentation

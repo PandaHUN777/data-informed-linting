@@ -42,12 +42,12 @@ def _get_component_count(context: GuaranteeCalculationContext, row_count: int, c
     number of samples, the batch size (5 times the number of features by default), and the number of features.
     """
     constructor_kwargs = get_constructor_kwargs(context)
-    n_components = constructor_kwargs.get_const("n_components")
+    n_components = constructor_kwargs.get_const(keyword="n_components")
     if n_components is not None:
         if not isinstance(n_components, int) or isinstance(n_components, bool):
             raise GuaranteeNotImplementedError(f"IncrementalPCA requires an integer n_components, received {n_components!r}")
         return n_components
-    batch_size = constructor_kwargs.get_const("batch_size")
+    batch_size = constructor_kwargs.get_const(keyword="batch_size")
     if batch_size is None:
         batch_size = 5 * column_count
     component_count = min(row_count, batch_size, column_count)

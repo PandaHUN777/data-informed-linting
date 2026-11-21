@@ -97,16 +97,16 @@ def ordinal_encoder_correlation(context: GuaranteeCalculationContext) -> Any:
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data
 
 
 def _keeps_missing_values(context: GuaranteeCalculationContext) -> bool:
     constructor_kwargs = get_constructor_kwargs(context)
-    if constructor_kwargs.is_default_kwarg("encoded_missing_value"):
-        encoded_missing_value = constructor_kwargs.get_const("encoded_missing_value")
+    if constructor_kwargs.is_default_kwarg(keyword="encoded_missing_value"):
+        encoded_missing_value = constructor_kwargs.get_const(keyword="encoded_missing_value")
     else:
-        encoded_missing_value = resolve_static_value(context, node=constructor_kwargs.get_node("encoded_missing_value"))
+        encoded_missing_value = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="encoded_missing_value"))
     keeps_missing_values = isinstance(encoded_missing_value, Real) and math.isnan(encoded_missing_value)
     return keeps_missing_values
 
@@ -118,7 +118,7 @@ def _require_supported_mapping(context: GuaranteeCalculationContext, *, columns:
     """
     constructor_kwargs = get_constructor_kwargs(context)
     try:
-        categories = constructor_kwargs.get_const("categories")
+        categories = constructor_kwargs.get_const(keyword="categories")
     except NotImplementedError:
         # Explicit categories are a list per feature, which is not a constant.
         categories = None
@@ -133,7 +133,7 @@ def _require_supported_mapping(context: GuaranteeCalculationContext, *, columns:
         return
     fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
     data = _get_input(context)
-    handle_unknown = constructor_kwargs.get_const("handle_unknown")
+    handle_unknown = constructor_kwargs.get_const(keyword="handle_unknown")
     for column in columns:
         fit_values = get_value_counts_dict(context, node=fit_data, column=column)
         values = get_value_counts_dict(context, node=data, column=column)

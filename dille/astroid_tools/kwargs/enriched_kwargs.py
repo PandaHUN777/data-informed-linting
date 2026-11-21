@@ -29,25 +29,25 @@ class EnrichedKwargs(Kwargs):
         inst = cls(kwargs._kwargs, data_tracer)
         return inst
 
-    def get[TReturn](self, keyword: str, obj_type: Type[TReturn] = object) -> TReturn:
-        argument = super().get(keyword)
+    def get[TReturn](self, *, keyword: str, obj_type: Type[TReturn] = object) -> TReturn:
+        argument = super().get(keyword=keyword)
         if isinstance(argument, AstroidName):
             argument = self._data_tracer.resolve_to_canonical_name_node(argument)
         if not isinstance(argument, obj_type):
             raise TypeError(f"Expected {obj_type}, recieved {type(argument)}")
         return argument
 
-    def get_node[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
+    def get_node[TNode: nodes.NodeNG](self, *, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
         """
         Return an astroid argument without resolving names through the data tracer.
         Raises a `TypeError` when the returned object is not a `NodeNG` object.
         """
-        argument = super().get(keyword)
+        argument = super().get(keyword=keyword)
         if not isinstance(argument, node_type):
             raise TypeError(f'Expected {node_type} for "{keyword}", received {type(argument)}.')
         return argument
 
-    def get_const(self, keyword: str) -> Any:
+    def get_const(self, *, keyword: str) -> Any:
         # NOTE: Signed literals such as `-5` are `nodes.UnaryOp`, not `nodes.Const`, so they are not resolved
         # here and raise `NotImplementedError`. Consequently, hyperparameter rules don't fire for negative
         # literals (e.g., `RandomForestClassifier(n_estimators=-5)`). This is a deliberate gap: such values are
@@ -64,7 +64,7 @@ class EnrichedKwargs(Kwargs):
         else:
             return argument
 
-    def get_value[TNode: nodes.NodeNG](self, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
+    def get_value[TNode: nodes.NodeNG](self, *, keyword: str, node_type: Type[TNode] = nodes.NodeNG) -> TNode:
         """
         Return the value of an argument. Similar to `get_node`; however, it automatically resolves it to the
         assigned value if the argument is an AstroidName object (i.e., you don't have to resolve names yourself

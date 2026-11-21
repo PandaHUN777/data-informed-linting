@@ -131,7 +131,7 @@ def _get_remaining_columns(context: GuaranteeCalculationContext) -> list[Any]:
     dropped_columns = _get_dropped_columns(context)
     absent_columns = [column for column in dropped_columns if column not in columns]
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    errors = kwargs.get_const("errors")
+    errors = kwargs.get_const(keyword="errors")
     if len(absent_columns) > 0 and errors != "ignore":
         raise KeyError(f"{absent_columns!r} not found in axis")
     remaining_columns = [column for column in columns if column not in dropped_columns]

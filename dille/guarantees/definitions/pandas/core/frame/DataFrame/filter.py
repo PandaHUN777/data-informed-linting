@@ -94,7 +94,7 @@ def _get_kept_columns(context: GuaranteeCalculationContext, *, columns: list[Any
     if len(given) != 1:
         raise TypeError("Keyword arguments `items`, `like`, or `regex` are mutually exclusive")
     selector = given[0]
-    pattern = resolve_static_value(context, node=kwargs.get_node(selector))
+    pattern = resolve_static_value(context, node=kwargs.get_node(keyword=selector))
     if selector == "items":
         items = pattern if isinstance(pattern, list | tuple) else [pattern]
         kept_columns = [item for item in items if item in columns]

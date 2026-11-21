@@ -47,7 +47,7 @@ def select_k_best_structure(context: GuaranteeCalculationContext) -> Any:
     (default 10; `"all"` keeps every feature), never from the propagated `columns`. A `k` larger than the number of
     features keeps every feature (scikit-learn warns).
     """
-    k = get_constructor_kwargs(context).get_const("k")
+    k = get_constructor_kwargs(context).get_const(keyword="k")
     input_column_count = get_input_column_count(context)
     if k == _SELECT_ALL:
         selected_count = input_column_count

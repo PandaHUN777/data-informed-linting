@@ -143,7 +143,7 @@ def _encode_value_counts(context: GuaranteeCalculationContext, *, labels: nodes.
 
 def _get_labels(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    labels = kwargs.get("y", nodes.NodeNG)
+    labels = kwargs.get(keyword="y", obj_type=nodes.NodeNG)
     return labels
 
 

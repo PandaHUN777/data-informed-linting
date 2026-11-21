@@ -30,7 +30,7 @@ class Kwargs:
     def __init__(self, kwargs: dict[str, Kwarg]):
         self._kwargs: dict[str, Kwarg] = kwargs
 
-    def get(self, keyword: str) -> Any:
+    def get(self, *, keyword: str) -> Any:
         """
         Returns the argument associated with the specified keyword.
         Raises an exception if the requested keyword is not an
@@ -42,12 +42,12 @@ class Kwargs:
         return argument
 
     def _get_value(self, keyword: str) -> Any:
-        if not self.has(keyword):
+        if not self.has(keyword=keyword):
             raise KeyError(f"Requested keyword '{keyword}' does not exist. Known keywords are: {list(self.keywords())}")
         argument = self._kwargs[keyword]
         return argument.value
 
-    def get_const(self, keyword: str) -> Any:
+    def get_const(self, *, keyword: str) -> Any:
         argument = self._get_value(keyword)
         if isinstance(argument, nodes.Const):
             return argument.value
@@ -58,16 +58,16 @@ class Kwargs:
         else:
             return argument
 
-    def has(self, key: str):
-        has_key = key in self._kwargs
+    def has(self, *, keyword: str) -> bool:
+        has_key = keyword in self._kwargs
         return has_key
 
-    def is_default_kwarg(self, key: str):
+    def is_default_kwarg(self, *, keyword: str) -> bool:
         """
         Returns true if the parameter is not explicitly set by the caller and
         its value is derived from the method's default values.
         """
-        is_default = key not in self._kwargs or self._kwargs[key].is_default
+        is_default = keyword not in self._kwargs or self._kwargs[keyword].is_default
         return is_default
 
     def keywords(self) -> Sequence[str]:

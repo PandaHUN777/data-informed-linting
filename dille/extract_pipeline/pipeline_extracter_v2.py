@@ -213,7 +213,7 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
         candidate_parents: list[PipelineNode] = list()
         for keyword in enriched_kwargs.keywords():
             try:
-                value_node = enriched_kwargs.get(keyword)
+                value_node = enriched_kwargs.get(keyword=keyword)
             except Exception:
                 # Not a NodeNG - e.g. a plain literal default value filled
                 # in for an argument the caller didn't supply. There's no
@@ -251,10 +251,10 @@ class PipelineExtracterv2(AstroidCommandHelper[PipelineNode]):
 
         candidate_parents: list[PipelineNode] = list()
         for keyword in ("self", "slice"):
-            if not enriched_kwargs.has(keyword):
+            if not enriched_kwargs.has(keyword=keyword):
                 continue
             try:
-                value_node = enriched_kwargs.get(keyword)
+                value_node = enriched_kwargs.get(keyword=keyword)
             except Exception:
                 continue
             candidate_parents.append(self._extract_for(value_node))

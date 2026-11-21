@@ -87,7 +87,7 @@ def _parse_query(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
     """Parses a constant query string as a Python expression, or returns `None` (e.g., for backtick-quoted names)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     try:
-        expression = kwargs.get_const("expr")
+        expression = kwargs.get_const(keyword="expr")
     except NotImplementedError:
         # The query string is computed at runtime.
         return None

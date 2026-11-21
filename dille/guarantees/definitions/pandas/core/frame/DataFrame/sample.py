@@ -91,7 +91,7 @@ def _has_static_sample_size(context: GuaranteeCalculationContext) -> bool:
         if not is_given(kwargs, keyword=keyword):
             continue
         try:
-            value = kwargs.get_const(keyword)
+            value = kwargs.get_const(keyword=keyword)
         except NotImplementedError:
             # The argument is computed, e.g., from the length of the data.
             return False
@@ -108,12 +108,12 @@ def _get_sample_size(context: GuaranteeCalculationContext, *, length: int) -> in
     has_frac = is_given(kwargs, keyword="frac")
     if has_n and has_frac:
         raise ValueError("Please enter a value for `frac` OR `n`, not both")
-    replace = kwargs.get_const("replace") is True
+    replace = kwargs.get_const(keyword="replace") is True
     if has_n:
-        size = kwargs.get_const("n")
+        size = kwargs.get_const(keyword="n")
     elif has_frac:
         # pandas rounds the fraction of the length to the nearest integer.
-        size = round(kwargs.get_const("frac") * length)
+        size = round(kwargs.get_const(keyword="frac") * length)
     else:
         size = _DEFAULT_SAMPLE_SIZE
     if size < 0:

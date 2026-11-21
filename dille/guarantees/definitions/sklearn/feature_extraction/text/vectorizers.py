@@ -33,7 +33,7 @@ def vectorizer_fixed_vocabulary(context: GuaranteeCalculationContext) -> Any:
     gives the terms in order), like `get_feature_names_out()`.
     """
     constructor_kwargs = get_constructor_kwargs(context)
-    vocabulary = resolve_static_value(context, node=constructor_kwargs.get_node("vocabulary"))
+    vocabulary = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="vocabulary"))
     if isinstance(vocabulary, dict):
         columns = [term for term, _ in sorted(vocabulary.items(), key=lambda item: item[1])]
     elif isinstance(vocabulary, list | tuple | set):

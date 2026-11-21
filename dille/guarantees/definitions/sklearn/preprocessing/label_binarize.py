@@ -37,8 +37,8 @@ BINARIZED_STATISTICS = ("nunique", "hasna")
 def label_binarize_properties(context: GuaranteeCalculationContext) -> Any:
     """The columns follow from the required `classes` argument; their statistics from how often each class occurs."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    labels = kwargs.get("y", nodes.NodeNG)
-    classes = resolve_static_value(context, node=kwargs.get_node("classes"))
+    labels = kwargs.get(keyword="y", obj_type=nodes.NodeNG)
+    classes = resolve_static_value(context, node=kwargs.get_node(keyword="classes"))
     if not isinstance(classes, list | tuple):
         raise GuaranteeNotImplementedError(f"label_binarize guarantees require a list of classes, received {classes!r}")
     layout = build_binarized_layout(context, labels=labels, classes=list(classes))

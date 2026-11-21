@@ -136,7 +136,7 @@ def get_dummies_is_nd_array(context: GuaranteeCalculationContext) -> bool:
 
 def _get_data(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get_node("data")
+    data = kwargs.get_node(keyword="data")
     shape = context.state.property_resolver.get_property(node=data, property="shape")
     if len(shape) != 2:
         # Dille models a Series as a single-column frame, so only other one-dimensional data ends up here.
@@ -150,10 +150,10 @@ def _get_layout(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> 
     followed by the indicators of every encoded column.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    is_sparse = kwargs.get_const("sparse")
+    is_sparse = kwargs.get_const(keyword="sparse")
     if is_sparse:
         raise GuaranteeNotImplementedError("get_dummies guarantees do not support sparse results")
-    prefix_sep = kwargs.get_const("prefix_sep")
+    prefix_sep = kwargs.get_const(keyword="prefix_sep")
     if not isinstance(prefix_sep, str):
         raise GuaranteeNotImplementedError(
             f"get_dummies guarantees require a single string prefix_sep, received {prefix_sep!r}"
@@ -269,7 +269,7 @@ def _get_indicators(
             name=f"{prefix}{prefix_sep}nan", source=column, kind="indicator", includes_missing=True
         )
         indicators.append(missing_indicator)
-    drop_first = kwargs.get_const("drop_first")
+    drop_first = kwargs.get_const(keyword="drop_first")
     if drop_first:
         indicators = indicators[1:]
     return indicators
@@ -288,7 +288,7 @@ def _get_output_column(context: GuaranteeCalculationContext, *, layout: list[Ind
 
 def _get_dtype(context: GuaranteeCalculationContext) -> str:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    dtype = kwargs.get_const("dtype")
+    dtype = kwargs.get_const(keyword="dtype")
     if dtype is None:
         return _DEFAULT_DTYPE
     if not isinstance(dtype, str):

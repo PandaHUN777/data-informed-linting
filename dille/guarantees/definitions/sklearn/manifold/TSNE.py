@@ -38,7 +38,7 @@ def tsne_component_statistics() -> None:
 
 def _get_component_count(context: GuaranteeCalculationContext, row_count: int, column_count: int) -> int:
     """t-SNE embeds the samples in `n_components` dimensions (2 by default)."""
-    n_components = get_constructor_kwargs(context).get_const("n_components")
+    n_components = get_constructor_kwargs(context).get_const(keyword="n_components")
     if not isinstance(n_components, int) or isinstance(n_components, bool):
         raise GuaranteeNotImplementedError(f"TSNE requires an integer n_components, received {n_components!r}")
     return n_components

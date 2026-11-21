@@ -55,7 +55,7 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
     of distinct samples depends on the joint distribution of the features.
     """
     constructor_kwargs = get_constructor_kwargs(context)
-    n_clusters = constructor_kwargs.get_const("n_clusters")
+    n_clusters = constructor_kwargs.get_const(keyword="n_clusters")
     if not isinstance(n_clusters, int) or isinstance(n_clusters, bool):
         raise GuaranteeNotImplementedError(f"KMeans guarantees require an integer n_clusters, received {n_clusters!r}")
     data = _get_input(context)
@@ -79,5 +79,5 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data

@@ -50,7 +50,7 @@ def get_input_column_count(context: GuaranteeCalculationContext) -> int:
 
 def get_selector_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data
 
 
@@ -58,7 +58,7 @@ def has_static_constructor_value(context: GuaranteeCalculationContext, *, parame
     """Tests whether a constructor argument is a constant (or its default), rather than a value computed at runtime."""
     constructor_kwargs = get_constructor_kwargs(context)
     try:
-        constructor_kwargs.get_const(parameter)
+        constructor_kwargs.get_const(keyword=parameter)
     except NotImplementedError:
         # The argument is computed at runtime.
         return False

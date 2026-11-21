@@ -45,7 +45,7 @@ def rfe_structure(context: GuaranteeCalculationContext) -> Any:
     `n_features_to_select`, never from the propagated `columns`: `None` keeps half of the features (rounded down), an
     integer keeps that many (or every feature if it is larger), and a fraction keeps that share (truncated).
     """
-    n_features_to_select = get_constructor_kwargs(context).get_const("n_features_to_select")
+    n_features_to_select = get_constructor_kwargs(context).get_const(keyword="n_features_to_select")
     input_column_count = get_input_column_count(context)
     if n_features_to_select is None:
         selected_count = input_column_count // 2

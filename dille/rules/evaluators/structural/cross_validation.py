@@ -191,8 +191,8 @@ class CrossValidationFinder:
 
     def _estimator_argument(self, call: nodes.Call) -> nodes.NodeNG | None:
         kwargs = self._context.state.node_kwarg_resolver.get(call, set_defaults=False)
-        if kwargs.has("estimator"):
-            estimator = kwargs.get("estimator")
+        if kwargs.has(keyword="estimator"):
+            estimator = kwargs.get(keyword="estimator")
             return estimator
         return None  # No statically explicit estimator argument is available.
 

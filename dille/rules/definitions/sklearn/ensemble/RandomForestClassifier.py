@@ -75,7 +75,7 @@ def invalid_max_depth_hyperparameter(context: RuleEvaluationContext) -> bool:
 def invalid_min_samples_split_hyperparameter(context: RuleEvaluationContext) -> bool:
     param = "min_samples_split"
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    arg = kwargs.get_const(param)
+    arg = kwargs.get_const(keyword=param)
     if isinstance(arg, float):
         return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
     else:
@@ -147,7 +147,7 @@ def invalid_max_samples_hyperparameter(context: RuleEvaluationContext) -> bool:
     if is_in_set:
         return is_in_set
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    arg = kwargs.get_const(param)
+    arg = kwargs.get_const(keyword=param)
     if isinstance(arg, float):
         return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
@@ -283,9 +283,9 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
+    max_features = hyperparams.get_const(keyword="max_features")
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    input_data = kwargs.get(_PREDICTOR_PARAMETER)
+    input_data = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(input_data, nodes.NodeNG):
         raise TypeError("input_data must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=input_data, property="column_count")
@@ -346,12 +346,12 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_samples = hyperparams.get_const("max_samples")
+    max_samples = hyperparams.get_const(keyword="max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
     elif isinstance(max_samples, int):
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        labels = kwargs.get(_LABEL_PARAMETER)
+        labels = kwargs.get(keyword=_LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
             raise TypeError("labels must be astroid.nodes.NodeNG")
         row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
@@ -405,7 +405,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(_PREDICTOR_PARAMETER)
+    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
     row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
@@ -413,7 +413,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     if row_count < minimum_row_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    is_managed = any(not hyperparams.is_default_kwarg(p) for p in target_params)
+    is_managed = any(not hyperparams.is_default_kwarg(keyword=p) for p in target_params)
     return is_managed
 
 
@@ -429,14 +429,14 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     max_prop_ratio = 0.7
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(_PREDICTOR_PARAMETER)
+    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise TypeError("labels must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
+    max_features = hyperparams.get_const(keyword="max_features")
     max_features = __map_max_features_to_number(max_features, column_count)
     mf_ratio = max_features / column_count
     high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
@@ -622,14 +622,14 @@ def _wrapper_trains_random_forest(context: RuleEvaluationContext) -> bool:
         constructor = context.state.call_tracer.get_constructor_of(context.call_node)
         constructor = check_type(constructor, nodes.Call)
         kwargs = context.state.node_kwarg_resolver.get(constructor)
-        if context.rule.api_endpoint == _SELECT_FROM_MODEL_FIT_ENDPOINT and not kwargs.is_default_kwarg("prefit"):
-            if kwargs.get_const("prefit") is True:
+        if context.rule.api_endpoint == _SELECT_FROM_MODEL_FIT_ENDPOINT and not kwargs.is_default_kwarg(keyword="prefit"):
+            if kwargs.get_const(keyword="prefit") is True:
                 return False  # With `prefit=True`, `SelectFromModel.fit` does not train the forest.
     else:
         # Function wrapper: the estimator is an argument of the call itself.
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
 
-    estimator = kwargs.get_node(_ESTIMATOR_PARAMETER)
+    estimator = kwargs.get_node(keyword=_ESTIMATOR_PARAMETER)
     if isinstance(estimator, nodes.Name):
         estimator = context.state.data_tracer.resolve_to_assigned_value_node(estimator)
     if not isinstance(estimator, nodes.Call):

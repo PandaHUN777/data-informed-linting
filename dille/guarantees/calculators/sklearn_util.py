@@ -23,7 +23,7 @@ _SET_OUTPUT_METHOD = ".set_output"
 def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str, expected: Any) -> bool:
     """Tests whether a constructor argument statically resolves to the expected value."""
     kwargs = get_constructor_kwargs(context)
-    value = kwargs.get_const(parameter)
+    value = kwargs.get_const(keyword=parameter)
     is_expected = value == expected
     return is_expected
 
@@ -78,7 +78,7 @@ def get_float_output_dtype(
     `FLOAT_DTYPES`: floating inputs keep their precision, other inputs become float64.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get(data_parameter)
+    data = kwargs.get(keyword=data_parameter)
     input_dtype = context.state.property_resolver.get_property(node=data, property="dtype", column_name=context.target_column)
     output_dtype = input_dtype if input_dtype in preserved_float_dtypes else default_float_dtype
     return output_dtype
@@ -138,7 +138,7 @@ def calculate_component_structure(
     estimators reject missing values, so no component has any.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     row_count, column_count = context.state.property_resolver.get_properties(
         node=data, properties=["row_count", "column_count"]
     )

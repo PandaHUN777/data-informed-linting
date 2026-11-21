@@ -43,7 +43,7 @@ def dataframe_convert_dtypes_retyped_values(context: GuaranteeCalculationContext
     dtype from the set of values, so converting the distinct values gives the same dtype as converting the column.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    options = {option: kwargs.get_const(option) for option in _CONVERSION_OPTIONS}
+    options = {option: kwargs.get_const(keyword=option) for option in _CONVERSION_OPTIONS}
     df_self = get_self(context)
     result = apply_series_operation(
         context, node=df_self, column=context.target_column, operation=lambda series: series.convert_dtypes(**options)

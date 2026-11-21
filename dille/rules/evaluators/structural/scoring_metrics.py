@@ -50,7 +50,7 @@ class InvalidScoringEvaluator:
 
     def evaluate(self, context: RuleEvaluationContext) -> bool:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        if kwargs.is_default_kwarg("scoring"):
+        if kwargs.is_default_kwarg(keyword="scoring"):
             result = True  # sklearn's default estimator score is task-compatible.
             return result
         estimator = _get_context_argument(context, "estimator")
@@ -136,7 +136,7 @@ class InvalidScoringEvaluator:
                 is_valid = True  # Unknown scorer factories are outside the supported check.
                 return is_valid
             scorer_kwargs = context.state.node_kwarg_resolver.get(value, set_defaults=False)
-            metric = scorer_kwargs.get("score_func")
+            metric = scorer_kwargs.get(keyword="score_func")
             metric_name = _dotted_name(metric) if isinstance(metric, nodes.NodeNG) else None
             if metric_name is None:
                 is_valid = True  # The scorer's metric function is not statically resolvable.
@@ -174,7 +174,7 @@ def no_invalid_scoring_metric(
 def _get_context_argument(context: RuleEvaluationContext, argument_name: str) -> nodes.NodeNG | None:
     try:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        argument = kwargs.get(argument_name)
+        argument = kwargs.get(keyword=argument_name)
     except KeyError:
         argument = None
         return argument

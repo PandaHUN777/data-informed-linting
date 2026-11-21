@@ -37,7 +37,7 @@ def where_columns(context: GuaranteeCalculationContext) -> list[Any]:
         raise ValueError("numpy.where with only a condition returns the indices of the non-zero elements")
     argument_columns = list()
     for keyword in _ARGUMENTS:
-        columns = _get_argument_columns(context, node=kwargs.get_node(keyword))
+        columns = _get_argument_columns(context, node=kwargs.get_node(keyword=keyword))
         if columns is not None:
             argument_columns.append(columns)
     if len(argument_columns) == 0:

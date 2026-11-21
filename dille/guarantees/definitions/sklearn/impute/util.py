@@ -28,7 +28,7 @@ def calculate_imputer_structure(context: GuaranteeCalculationContext, *, estimat
     if not constructor_value_is(context, parameter="add_indicator", expected=False):
         raise GuaranteeNotImplementedError("Imputer guarantees do not support `add_indicator`")
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X")
+    data = kwargs.get(keyword="X")
     input_columns = context.state.property_resolver.get_property(node=data, property="columns")
     columns = list(input_columns)
     keeps_empty_features = constructor_value_is(context, parameter="keep_empty_features", expected=True)
@@ -57,7 +57,7 @@ def inherit_unimputed_property(context: GuaranteeCalculationContext) -> Any:
 
 def target_column_has_missing_values(context: GuaranteeCalculationContext) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X")
+    data = kwargs.get(keyword="X")
     hasna = context.state.property_resolver.get_property(node=data, property="hasna", column_name=context.target_column)
     has_missing_values = bool(hasna)
     return has_missing_values
@@ -70,7 +70,7 @@ def input_has_missing_values(context: GuaranteeCalculationContext) -> bool:
 
 def _require_nan_placeholder(context: GuaranteeCalculationContext) -> None:
     """Other placeholders (e.g., `-1`) mark entries that the `hasna` property does not detect."""
-    missing_values = get_constructor_kwargs(context).get_const("missing_values")
+    missing_values = get_constructor_kwargs(context).get_const(keyword="missing_values")
     is_nan = isinstance(missing_values, numbers.Real) and math.isnan(missing_values)
     if not is_nan and missing_values is not pandas.NA:
         raise GuaranteeNotImplementedError(f"Imputer guarantees require NaN as missing_values, received {missing_values!r}")

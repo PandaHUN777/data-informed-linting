@@ -44,8 +44,8 @@ _FIT_ARGUMENTS: dict[str, nodes.NodeNG] = dict()
 @rule(rule_id="TEST-GUARANTEE-OBSERVE", api_endpoint=_FIT_ENDPOINT, tags=["test"])
 def observe_fit_arguments(context: RuleEvaluationContext) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    _FIT_ARGUMENTS["X"] = kwargs.get("X")
-    _FIT_ARGUMENTS["y"] = kwargs.get("y")
+    _FIT_ARGUMENTS["X"] = kwargs.get(keyword="X")
+    _FIT_ARGUMENTS["y"] = kwargs.get(keyword="y")
     # This rule only records the arguments; the tests make the assertions.
     return True
 
@@ -300,7 +300,7 @@ class TestScalerGuarantees(_FitArgumentTestCase):
     def _eval_input(self) -> nodes.NodeNG:
         call = self.checker.state.data_tracer.resolve_to_assigned_value_node(_FIT_ARGUMENTS["X"])
         kwargs = self.checker.state.node_kwarg_resolver.get(call)
-        eval_input = kwargs.get("X")
+        eval_input = kwargs.get(keyword="X")
         return eval_input
 
     @staticmethod

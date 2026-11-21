@@ -70,7 +70,7 @@ def melt_correlation() -> None:
 
 def _get_frame(context: GuaranteeCalculationContext) -> Any:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    frame = kwargs.get("frame")
+    frame = kwargs.get(keyword="frame")
     return frame
 
 
@@ -96,15 +96,15 @@ def _get_labels(context: GuaranteeCalculationContext, *, keyword: str) -> list[A
     if not is_given(kwargs, keyword=keyword):
         labels = list()
         return labels
-    value = resolve_static_value(context, node=kwargs.get_node(keyword))
+    value = resolve_static_value(context, node=kwargs.get_node(keyword=keyword))
     labels = list(value) if isinstance(value, list | tuple) else [value]
     return labels
 
 
 def _get_output_names(context: GuaranteeCalculationContext) -> tuple[Any, Any]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    var_name = kwargs.get_const("var_name") if is_given(kwargs, keyword="var_name") else _DEFAULT_VAR_NAME
-    value_name = kwargs.get_const("value_name")
+    var_name = kwargs.get_const(keyword="var_name") if is_given(kwargs, keyword="var_name") else _DEFAULT_VAR_NAME
+    value_name = kwargs.get_const(keyword="value_name")
     return var_name, value_name
 
 

@@ -159,7 +159,7 @@ def pca_is_nd_array(context: GuaranteeCalculationContext) -> bool:
 def _has_static_component_count(context: GuaranteeCalculationContext) -> bool:
     """Tests whether `n_components` is an integer or `None`, which fixes the number of components without fitting."""
     constructor_kwargs = get_constructor_kwargs(context)
-    n_components = constructor_kwargs.get_const("n_components")
+    n_components = constructor_kwargs.get_const(keyword="n_components")
     is_static = n_components is None or (isinstance(n_components, int) and not isinstance(n_components, bool))
     return is_static
 
@@ -167,7 +167,7 @@ def _has_static_component_count(context: GuaranteeCalculationContext) -> bool:
 def _get_component_count(context: GuaranteeCalculationContext) -> int:
     """Without `n_components`, PCA keeps `min(n_samples, n_features)` components (one fewer with the arpack solver)."""
     constructor_kwargs = get_constructor_kwargs(context)
-    n_components = constructor_kwargs.get_const("n_components")
+    n_components = constructor_kwargs.get_const(keyword="n_components")
     if n_components is not None:
         return n_components
     fitted_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT)
@@ -175,7 +175,7 @@ def _get_component_count(context: GuaranteeCalculationContext) -> int:
         node=fitted_data, properties=["row_count", "column_count"]
     )
     component_count = min(row_count, column_count)
-    svd_solver = constructor_kwargs.get_const("svd_solver")
+    svd_solver = constructor_kwargs.get_const(keyword="svd_solver")
     if svd_solver == "arpack":
         component_count -= 1
     return component_count
@@ -183,5 +183,5 @@ def _get_component_count(context: GuaranteeCalculationContext) -> int:
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data

@@ -61,7 +61,7 @@ def get_sampler_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     if context.output_idx is None or context.output_idx not in range(len(SAMPLER_INPUT_PARAMETERS)):
         raise ValueError("The results of an imbalanced-learn sampler must be unpacked into X and y")
     kwargs = get_sampler_kwargs(context)
-    data = kwargs.get(SAMPLER_INPUT_PARAMETERS[context.output_idx], nodes.NodeNG)
+    data = kwargs.get(keyword=SAMPLER_INPUT_PARAMETERS[context.output_idx], obj_type=nodes.NodeNG)
     return data
 
 
@@ -86,7 +86,7 @@ def get_resampled_class_counts(context: GuaranteeCalculationContext, *, sampling
     sampler's `sampling_strategy`. The counts are ordered by descending count, like `value_counts`.
     """
     kwargs = get_sampler_kwargs(context)
-    labels = kwargs.get("y", nodes.NodeNG)
+    labels = kwargs.get(keyword="y", obj_type=nodes.NodeNG)
     label_counts = context.state.property_resolver.get_property(node=labels, property="value_counts", with_any_column=True)
     class_counts = dict(label_counts)
     strategy = get_sampling_strategy(get_constructor_kwargs(context))
@@ -99,10 +99,10 @@ def get_resampled_class_counts(context: GuaranteeCalculationContext, *, sampling
 
 def get_sampling_strategy(constructor_kwargs: EnrichedKwargs) -> Any:
     """Resolves a `sampling_strategy` that is a string, a number, or a dict with constant entries."""
-    if constructor_kwargs.is_default_kwarg("sampling_strategy"):
-        strategy = constructor_kwargs.get_const("sampling_strategy")
+    if constructor_kwargs.is_default_kwarg(keyword="sampling_strategy"):
+        strategy = constructor_kwargs.get_const(keyword="sampling_strategy")
         return strategy
-    strategy_node = constructor_kwargs.get_value("sampling_strategy")
+    strategy_node = constructor_kwargs.get_value(keyword="sampling_strategy")
     if isinstance(strategy_node, nodes.Const):
         strategy = strategy_node.value
         return strategy

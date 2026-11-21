@@ -159,6 +159,6 @@ def _selects_requested_counts(context: GuaranteeCalculationContext) -> bool:
     if endpoint in _RANDOM_UNDER_SAMPLER_ENDPOINTS:
         # Random sampling always selects the requested counts.
         return True
-    version = get_constructor_kwargs(context).get_const("version")
+    version = get_constructor_kwargs(context).get_const(keyword="version")
     selects_requested_counts = version != _INEXACT_NEAR_MISS_VERSION
     return selects_requested_counts

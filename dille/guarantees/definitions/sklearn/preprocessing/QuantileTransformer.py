@@ -60,12 +60,12 @@ def _is_strictly_increasing(context: GuaranteeCalculationContext) -> bool:
     if not is_uniform:
         # Outputs in the tails of a normal distribution are clipped.
         return False
-    subsample = get_constructor_kwargs(context).get_const("subsample")
+    subsample = get_constructor_kwargs(context).get_const(keyword="subsample")
     if subsample is None:
         # Every row is used to calculate the quantiles.
         return True
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     uses_every_row = row_count <= subsample
     return uses_every_row

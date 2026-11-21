@@ -32,10 +32,10 @@ def series_map_structure(context: GuaranteeCalculationContext) -> Any:
 def series_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
     """Maps the distinct values through the dict or function, honouring `na_action`, and re-aggregates them."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get_node("self")
-    na_action = kwargs.get_const("na_action")
+    data = kwargs.get_node(keyword="self")
+    na_action = kwargs.get_const(keyword="na_action")
     mapped = map_elementwise(
-        context, node=data, column=context.target_column, mapper=kwargs.get_node("arg"), na_action=na_action, allows_dict=True
+        context, node=data, column=context.target_column, mapper=kwargs.get_node(keyword="arg"), na_action=na_action, allows_dict=True
     )
     prop = mapped.get_property(context.property_name)
     return prop

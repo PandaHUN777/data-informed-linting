@@ -113,7 +113,7 @@ def one_hot_encoder_correlation(context: GuaranteeCalculationContext) -> dict[An
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data
 
 
@@ -137,9 +137,9 @@ def _get_layout(context: GuaranteeCalculationContext) -> list[IndicatorColumn]:
 
 def _require_supported_configuration(constructor_kwargs: EnrichedKwargs) -> None:
     for keyword, supported_value in (("categories", "auto"), ("feature_name_combiner", "concat")):
-        if constructor_kwargs.is_default_kwarg(keyword):
+        if constructor_kwargs.is_default_kwarg(keyword=keyword):
             continue
-        value = constructor_kwargs.get_value(keyword)
+        value = constructor_kwargs.get_value(keyword=keyword)
         is_supported = isinstance(value, nodes.Const) and value.value == supported_value
         if not is_supported:
             raise GuaranteeNotImplementedError(f"OneHotEncoder guarantees only support {keyword}={supported_value!r}")
@@ -166,7 +166,7 @@ def _get_column_indicators(
         raise GuaranteeNotImplementedError("OneHotEncoder guarantees do not support `drop` with infrequent categories")
     unknown_values, has_unknown_missing = _get_unknown_values(context, data=data, column=column, categories=categories)
     has_unknown = len(unknown_values) > 0 or has_unknown_missing
-    handle_unknown = constructor_kwargs.get_const("handle_unknown")
+    handle_unknown = constructor_kwargs.get_const(keyword="handle_unknown")
     if has_unknown and handle_unknown == "error":
         raise ValueError(f"Found unknown categories in column {column!r} during transform")
     indicators = list()
@@ -223,8 +223,8 @@ def _identify_infrequent(constructor_kwargs: EnrichedKwargs, *, counts: list[int
     category. Categories below `min_frequency` are infrequent; if more than `max_categories` (including the infrequent
     one) remain, the least frequent are infrequent too, where a stable sort breaks ties by category order.
     """
-    min_frequency = constructor_kwargs.get_const("min_frequency")
-    max_categories = constructor_kwargs.get_const("max_categories")
+    min_frequency = constructor_kwargs.get_const(keyword="min_frequency")
+    max_categories = constructor_kwargs.get_const(keyword="max_categories")
     infrequent = set()
     if isinstance(min_frequency, int) and not isinstance(min_frequency, bool):
         infrequent = {index for index, count in enumerate(counts) if count < min_frequency}
@@ -255,7 +255,7 @@ def _get_drop_per_column(
     if not is_given(constructor_kwargs, keyword="drop"):
         no_drops = [("none", None) for _ in range(column_count)]
         return no_drops
-    drop = resolve_static_value(context, node=constructor_kwargs.get_node("drop"))
+    drop = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="drop"))
     if isinstance(drop, list | tuple):
         if len(drop) != column_count:
             raise ValueError(f"`drop` should have length equal to the number of features ({column_count})")
@@ -311,8 +311,8 @@ def _get_unknown_values(
 
 def _get_output_dtype(context: GuaranteeCalculationContext) -> str:
     constructor_kwargs = get_constructor_kwargs(context)
-    if constructor_kwargs.is_default_kwarg("dtype"):
+    if constructor_kwargs.is_default_kwarg(keyword="dtype"):
         return _DEFAULT_DTYPE
-    dtype = resolve_static_dtype(context, node=constructor_kwargs.get_node("dtype"))
+    dtype = resolve_static_dtype(context, node=constructor_kwargs.get_node(keyword="dtype"))
     dtype_name = numpy.dtype(dtype).name
     return dtype_name

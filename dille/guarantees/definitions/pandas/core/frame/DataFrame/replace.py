@@ -70,16 +70,16 @@ def _get_column_replacements(context: GuaranteeCalculationContext) -> dict[Any, 
     replacements. These are all applied at once: a replacement is not replaced again.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    regex = kwargs.get_const("regex")
+    regex = kwargs.get_const(keyword="regex")
     if regex is not False:
         raise GuaranteeNotImplementedError("replace guarantees do not support regular expressions")
-    has_method = not kwargs.is_default_kwarg("method") and is_given(kwargs, keyword="method")
-    has_limit = not kwargs.is_default_kwarg("limit") and is_given(kwargs, keyword="limit")
+    has_method = not kwargs.is_default_kwarg(keyword="method") and is_given(kwargs, keyword="method")
+    has_limit = not kwargs.is_default_kwarg(keyword="limit") and is_given(kwargs, keyword="limit")
     if has_method or has_limit:
         raise GuaranteeNotImplementedError("replace guarantees do not support `method` or `limit`")
-    to_replace = resolve_static_value(context, node=kwargs.get_node("to_replace"))
-    has_value = not kwargs.is_default_kwarg("value")
-    value = resolve_static_value(context, node=kwargs.get_node("value")) if has_value else None
+    to_replace = resolve_static_value(context, node=kwargs.get_node(keyword="to_replace"))
+    has_value = not kwargs.is_default_kwarg(keyword="value")
+    value = resolve_static_value(context, node=kwargs.get_node(keyword="value")) if has_value else None
     column = context.target_column
     if isinstance(to_replace, dict):
         replacements = _get_dict_replacements(to_replace, value=value, has_value=has_value, column=column)

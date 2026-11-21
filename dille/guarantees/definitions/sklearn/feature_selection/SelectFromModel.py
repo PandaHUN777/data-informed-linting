@@ -49,7 +49,7 @@ def select_from_model_structure(context: GuaranteeCalculationContext) -> Any:
     Design decision (feature selection): the structure is derived from the explicit `max_features` only. With
     `threshold=-numpy.inf`, every feature passes the threshold, so exactly `max_features` features are selected.
     """
-    max_features = get_constructor_kwargs(context).get_const("max_features")
+    max_features = get_constructor_kwargs(context).get_const(keyword="max_features")
     input_column_count = get_input_column_count(context)
     if max_features > input_column_count:
         raise ValueError(f"max_features == {max_features}, must be <= {input_column_count}")
@@ -75,7 +75,7 @@ def _selects_max_features(context: GuaranteeCalculationContext) -> bool:
         # Without either argument, the threshold decides.
         return False
     try:
-        max_features = constructor_kwargs.get_const("max_features")
+        max_features = constructor_kwargs.get_const(keyword="max_features")
     except NotImplementedError:
         # A callable or computed `max_features`.
         return False
@@ -83,7 +83,7 @@ def _selects_max_features(context: GuaranteeCalculationContext) -> bool:
         # A float `max_features` is rejected by scikit-learn.
         return False
     try:
-        threshold = resolve_static_value(context, node=constructor_kwargs.get_node("threshold"))
+        threshold = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="threshold"))
     except GuaranteeNotImplementedError:
         # A computed threshold.
         return False

@@ -76,7 +76,7 @@ def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: 
     if reindexes_rows:
         raise GuaranteeNotImplementedError("Reindexing the rows requires the index_lineage property")
     keyword = "columns" if has_columns else "labels"
-    labels = resolve_static_value(context, node=kwargs.get_node(keyword))
+    labels = resolve_static_value(context, node=kwargs.get_node(keyword=keyword))
     if not isinstance(labels, list | tuple):
         raise GuaranteeNotImplementedError(f"reindex guarantees require a list of column labels, received {labels!r}")
     if len(set(existing_columns)) != len(existing_columns):
@@ -88,8 +88,8 @@ def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: 
 def _calculate_new_column_property(context: GuaranteeCalculationContext, *, columns: list[Any], row_count: int) -> Any:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     fill_value = math.nan
-    if not kwargs.is_default_kwarg("fill_value"):
-        fill_value = resolve_static_value(context, node=kwargs.get_node("fill_value"))
+    if not kwargs.is_default_kwarg(keyword="fill_value"):
+        fill_value = resolve_static_value(context, node=kwargs.get_node(keyword="fill_value"))
     is_missing = is_missing_value(fill_value)
     match context.property_name:
         case "row_count":

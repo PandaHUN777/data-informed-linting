@@ -26,7 +26,7 @@ def get_method_endpoints(*, method: str) -> tuple[str, ...]:
 def get_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """Returns the DataFrame on which the current method is called."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    df_self = kwargs.get("self", nodes.NodeNG)
+    df_self = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
     return df_self
 
 

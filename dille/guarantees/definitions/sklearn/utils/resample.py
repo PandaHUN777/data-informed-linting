@@ -41,7 +41,7 @@ def resample_row_structure(context: GuaranteeCalculationContext) -> Any:
     default, as many rows as the input), never from the propagated statistics.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    replaces = kwargs.get_const("replace") is not False
+    replaces = kwargs.get_const(keyword="replace") is not False
     structure = calculate_sampled_row_structure(context, allows_more_rows=replaces)
     return structure
 

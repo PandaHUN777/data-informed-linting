@@ -146,7 +146,7 @@ def dataframe_reset_index_inserted_correlation() -> None:
 
 def _drops_index(context: GuaranteeCalculationContext) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    drop = kwargs.get_const("drop")
+    drop = kwargs.get_const(keyword="drop")
     drops_index = drop is True
     return drops_index
 
@@ -164,7 +164,7 @@ def _get_inserted_column(context: GuaranteeCalculationContext, *, df_self: nodes
     columns = list(self_columns)
     has_names = is_given(kwargs, keyword="names")
     if has_names:
-        names = kwargs.get_const("names")
+        names = kwargs.get_const(keyword="names")
         if not isinstance(names, str):
             raise GuaranteeNotImplementedError(f"reset_index guarantees require a single string `names`, received {names!r}")
         inserted_column = names
@@ -173,7 +173,7 @@ def _get_inserted_column(context: GuaranteeCalculationContext, *, df_self: nodes
         if has_named_index:
             raise GuaranteeNotImplementedError("The name of a named index requires the index_lineage property")
         inserted_column = _DEFAULT_INDEX_NAME if _DEFAULT_INDEX_NAME not in columns else _FALLBACK_INDEX_NAME
-    allows_duplicates = kwargs.get_const("allow_duplicates") is True
+    allows_duplicates = kwargs.get_const(keyword="allow_duplicates") is True
     if inserted_column in columns and not allows_duplicates:
         raise ValueError(f"cannot insert {inserted_column}, already exists")
     return inserted_column
@@ -227,5 +227,5 @@ def _has_named_index(context: GuaranteeCalculationContext, *, data: nodes.NodeNG
         if not is_preserving_method:
             # Other origins (including `reset_index` itself) are assumed to create a default index.
             return False
-        node = kwargs.get_node("self")
+        node = kwargs.get_node(keyword="self")
     raise GuaranteeNotImplementedError("The origin of the index could not be determined")

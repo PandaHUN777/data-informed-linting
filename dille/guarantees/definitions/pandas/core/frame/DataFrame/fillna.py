@@ -225,14 +225,14 @@ def _fillna_extremum(context: GuaranteeCalculationContext, *, df_self: nodes.Nod
 def _get_scalar_fill_value(context: GuaranteeCalculationContext, *, require_numeric: bool) -> Any:
     """Returns the scalar that replaces every missing value, or raises when the fill is not statically known."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    has_default_limit = kwargs.is_default_kwarg("limit")
+    has_default_limit = kwargs.is_default_kwarg(keyword="limit")
     if not has_default_limit:
-        limit = kwargs.get_const("limit")
+        limit = kwargs.get_const(keyword="limit")
         if limit is not None:
             raise GuaranteeNotImplementedError("fillna with a limit fills an unknown subset of the missing values")
     # NOTE: This currently raises an exception when the specified fill value is, e.g., `float("nan")` or `numpy.nan`,
     # meaning we miss these edge cases (then again, at that point the coder _really_ wants the missing data to be missing).
-    fill_value = kwargs.get_const("value")
+    fill_value = kwargs.get_const(keyword="value")
     is_missing_value = fill_value is None or not is_scalar(fill_value) or pandas.isna(fill_value)
     if is_missing_value:
         raise GuaranteeNotImplementedError(

@@ -176,7 +176,7 @@ def _input_shapes(context: GuaranteeCalculationContext, *, data_parameter: str) 
 
 def _input_arrays(context: GuaranteeCalculationContext, *, data_parameter: str) -> list[nodes.NodeNG]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    arrays = kwargs.get_value(data_parameter)
+    arrays = kwargs.get_value(keyword=data_parameter)
     arrays = check_type(arrays, (nodes.List, nodes.Tuple))
     array_nodes = arrays.elts
     return array_nodes

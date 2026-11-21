@@ -99,7 +99,7 @@ def polynomial_features_correlation() -> None:
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     return data
 
 
@@ -109,14 +109,14 @@ def _get_monomials(context: GuaranteeCalculationContext) -> tuple[list[str], lis
     data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     columns = list(data_columns)
     constructor_kwargs = get_constructor_kwargs(context)
-    if constructor_kwargs.is_default_kwarg("degree"):
-        degree = constructor_kwargs.get_const("degree")
+    if constructor_kwargs.is_default_kwarg(keyword="degree"):
+        degree = constructor_kwargs.get_const(keyword="degree")
     else:
-        degree = resolve_static_value(context, node=constructor_kwargs.get_node("degree"))
+        degree = resolve_static_value(context, node=constructor_kwargs.get_node(keyword="degree"))
     if isinstance(degree, list):
         degree = tuple(degree)
-    interaction_only = constructor_kwargs.get_const("interaction_only")
-    include_bias = constructor_kwargs.get_const("include_bias")
+    interaction_only = constructor_kwargs.get_const(keyword="interaction_only")
+    include_bias = constructor_kwargs.get_const(keyword="include_bias")
     transformer = sklearn.preprocessing.PolynomialFeatures(
         degree=degree, interaction_only=interaction_only, include_bias=include_bias
     )

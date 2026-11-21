@@ -27,7 +27,7 @@ def series_constructor_shape(context: GuaranteeCalculationContext) -> tuple[int]
         length = _get_index_length(context)
         shape = (length,)
         return shape
-    data = kwargs.get_node("data")
+    data = kwargs.get_node(keyword="data")
     value = data
     if isinstance(data, AstroidName):
         value = context.state.data_tracer.resolve_to_assigned_value_node(data)
@@ -53,7 +53,7 @@ def _get_index_length(context: GuaranteeCalculationContext) -> int:
         has_data = is_given(kwargs, keyword="data")
         length = 1 if has_data else 0
         return length
-    index = kwargs.get_value("index")
+    index = kwargs.get_value(keyword="index")
     if not isinstance(index, nodes.List | nodes.Tuple):
         raise GuaranteeNotImplementedError("The length of a computed index is not resolved")
     length = len(index.elts)

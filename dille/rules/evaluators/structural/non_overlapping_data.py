@@ -25,14 +25,14 @@ def use_random_train_and_test_data(
         return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    xtest: AstroidName = kwargs.get(test_data_parameter)
+    xtest: AstroidName = kwargs.get(keyword=test_data_parameter)
     last_fit = context.state.call_tracer.get_last_call_of_type(context.call_node, "sklearn.ensemble.RandomForestClassifier.fit")
     if last_fit is None:
         raise DilleException("Could not find a last fit call.")
     if not isinstance(last_fit, nodes.Call):
         raise DilleException("Last fit was not a Call object.")
     fit_kwargs = context.state.node_kwarg_resolver.get(last_fit, set_defaults=False)
-    xtrain: AstroidName = fit_kwargs.get(train_data_parameter)
+    xtrain: AstroidName = fit_kwargs.get(keyword=train_data_parameter)
     pe = PipelineExtracter(context.state)
     # We extract the train and test pipelines pipelines.
     # Note that this pipeline does not include the random forest model and the fit call.
@@ -78,8 +78,8 @@ def use_random_train_and_test_data(
         if not _split_parameters_match(context, train_kwargs, test_kwargs):
             return False
 
-        has_explicit_seed = train_kwargs.has(random_state_parameter)
-        has_explicit_seed = has_explicit_seed and test_kwargs.has(random_state_parameter)
+        has_explicit_seed = train_kwargs.has(keyword=random_state_parameter)
+        has_explicit_seed = has_explicit_seed and test_kwargs.has(keyword=random_state_parameter)
         if has_explicit_seed:
             return True
 
@@ -136,8 +136,8 @@ def _is_same_node(node_a: PipelineNode | nodes.NodeNG, node_b: PipelineNode | no
 def _split_parameters_match(context: RuleEvaluationContext, train_kwargs: EnrichedKwargs, test_kwargs: EnrichedKwargs) -> bool:
     parameter_names = ("test_size", "train_size", "random_state", "shuffle", "stratify")
     for parameter_name in parameter_names:
-        train_has_parameter = train_kwargs.has(parameter_name)
-        test_has_parameter = test_kwargs.has(parameter_name)
+        train_has_parameter = train_kwargs.has(keyword=parameter_name)
+        test_has_parameter = test_kwargs.has(keyword=parameter_name)
         if train_has_parameter != test_has_parameter:
             return False
         if train_has_parameter and not _split_parameter_values_match(context, train_kwargs, test_kwargs, parameter_name):
@@ -148,8 +148,8 @@ def _split_parameters_match(context: RuleEvaluationContext, train_kwargs: Enrich
 def _split_parameter_values_match(
     context: RuleEvaluationContext, train_kwargs: EnrichedKwargs, test_kwargs: EnrichedKwargs, parameter_name: str
 ) -> bool:
-    train_value = train_kwargs.get_node(parameter_name)
-    test_value = test_kwargs.get_node(parameter_name)
+    train_value = train_kwargs.get_node(keyword=parameter_name)
+    test_value = test_kwargs.get_node(keyword=parameter_name)
     if isinstance(train_value, AstroidName) and isinstance(test_value, AstroidName):
         train_value = context.state.data_tracer.resolve_to_canonical_name_node(train_value)
         test_value = context.state.data_tracer.resolve_to_canonical_name_node(test_value)
@@ -183,7 +183,7 @@ def _has_same_csv_path(context: RuleEvaluationContext, train_pipeline, test_pipe
         return False
     train_file_kwargs = context.state.node_kwarg_resolver.get(train_file[0].ast_node)
     test_file_kwargs = context.state.node_kwarg_resolver.get(test_file[0].ast_node)
-    test_file_path = train_file_kwargs.get_const("filepath_or_buffer")
-    train_file_path = test_file_kwargs.get_const("filepath_or_buffer")
+    test_file_path = train_file_kwargs.get_const(keyword="filepath_or_buffer")
+    train_file_path = test_file_kwargs.get_const(keyword="filepath_or_buffer")
     are_same = test_file_path == train_file_path
     return are_same

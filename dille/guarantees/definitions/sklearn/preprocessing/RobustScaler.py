@@ -87,7 +87,7 @@ def robust_scaler_value_counts(context: GuaranteeCalculationContext) -> dict[Any
     """
     center, scale = _fitted_center_and_scale(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get("X", nodes.NodeNG)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     mapped = map_value_counts(
         context,
         node=data,
@@ -108,8 +108,8 @@ def _uses_default_scale_definition(context: GuaranteeCalculationContext) -> bool
 
 def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[float, float]:
     constructor_kwargs = get_constructor_kwargs(context)
-    with_centering = constructor_kwargs.get_const("with_centering")
-    with_scaling = constructor_kwargs.get_const("with_scaling")
+    with_centering = constructor_kwargs.get_const(keyword="with_centering")
+    with_scaling = constructor_kwargs.get_const(keyword="with_scaling")
     if not isinstance(with_centering, bool) or not isinstance(with_scaling, bool):
         # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
         # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
