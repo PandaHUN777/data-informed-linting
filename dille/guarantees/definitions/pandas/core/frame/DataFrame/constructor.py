@@ -7,6 +7,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.kwargs.util import get_const_sequence, is_given, is_literal
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, inherit_relabelled_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -33,7 +34,7 @@ def dataframe_constructor_columns(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0019",
     api_endpoints=DATAFRAME_ENDPOINTS,
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "is_nd_array"),
+    applies_not_to=("columns", "column_count", "is_nd_array", *INDEX_PROPERTIES),
 )
 def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     """

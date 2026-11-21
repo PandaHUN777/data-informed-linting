@@ -2,6 +2,7 @@ import astroid.nodes as nodes
 import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.decorators import guarantee
 
 _ENDPOINT = "sklearn.model_selection.train_test_split"
@@ -11,7 +12,7 @@ _ENDPOINT = "sklearn.model_selection.train_test_split"
     guarantee_id="TTS-0001",
     api_endpoint=_ENDPOINT,
     applies_to=("*",),
-    applies_not_to=("row_count",),
+    applies_not_to=("row_count", *INDEX_PROPERTIES),
 )
 def train_test_split_inherited_properties(context: GuaranteeCalculationContext):
     if context.output_idx is None or context.output_idx < 0:

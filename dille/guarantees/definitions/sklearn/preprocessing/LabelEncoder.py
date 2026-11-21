@@ -15,6 +15,7 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import get_fitted_input, transformer_output_is_nd_array
 from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -39,7 +40,7 @@ def label_encoder_hasna(context: GuaranteeCalculationContext) -> bool:
     guarantee_id="LE-0002",
     api_endpoint=_ENDPOINT,
     applies_to=("*",),
-    applies_not_to=("hasna", "is_nd_array"),
+    applies_not_to=("hasna", "is_nd_array", *INDEX_PROPERTIES),
 )
 def label_encoder_inherited_properties(context: GuaranteeCalculationContext) -> Any:
     return inherit_property(context, data_parameter="y")

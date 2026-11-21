@@ -18,6 +18,7 @@ import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee
@@ -81,7 +82,18 @@ def standard_scaler_transform_structure(context: GuaranteeCalculationContext) ->
     guarantee_id="SS-0005",
     api_endpoint=f"{_ENDPOINT}.transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count", "hasna", "dtype", "is_nd_array"),
+    applies_not_to=(
+        "columns",
+        "column_count",
+        "shape",
+        "nunique",
+        "spearman",
+        "row_count",
+        "hasna",
+        "dtype",
+        "is_nd_array",
+        *INDEX_PROPERTIES,
+    ),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:
@@ -199,7 +211,18 @@ def standard_scaler_fit_transform_structure(context: GuaranteeCalculationContext
     guarantee_id="SS-0015",
     api_endpoint=f"{_ENDPOINT}.fit_transform",
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "shape", "nunique", "spearman", "row_count", "hasna", "dtype", "is_nd_array"),
+    applies_not_to=(
+        "columns",
+        "column_count",
+        "shape",
+        "nunique",
+        "spearman",
+        "row_count",
+        "hasna",
+        "dtype",
+        "is_nd_array",
+        *INDEX_PROPERTIES,
+    ),
     precondition=lambda context: _has_constructor_values(context, with_mean=False, with_std=False),
 )
 def standard_scaler_fit_transform_no_scaling(context: GuaranteeCalculationContext) -> Any:

@@ -2,6 +2,7 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.pandas import no_hasna_when_input_is_valid
 from dille.guarantees.decorators import guarantee
 
@@ -48,7 +49,7 @@ def to_numeric_coerce_hasna(context: GuaranteeCalculationContext) -> bool:
     guarantee_id="PN-0009",
     api_endpoint=_ENDPOINT,
     applies_to=("*",),
-    applies_not_to=("hasna",),
+    applies_not_to=("hasna", *INDEX_PROPERTIES),
 )
 def to_numeric_inherited_properties(context: GuaranteeCalculationContext) -> Any:
     return inherit_property(context, data_parameter="arg")
