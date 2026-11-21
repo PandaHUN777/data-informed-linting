@@ -1,6 +1,6 @@
 """Shared transfer helpers for fitted scikit-learn transformers."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import astroid.nodes as nodes
@@ -10,6 +10,7 @@ from dille.astroid_tools.node_timestamp import get_timestamp_from
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import select_target_columns
 from dille.util.check_type import check_type
 
 PRESERVED_FLOAT_DTYPES = ("float64", "float32", "float16")
@@ -22,7 +23,7 @@ _SET_OUTPUT_METHOD = ".set_output"
 def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str, expected: Any) -> bool:
     """Tests whether a constructor argument statically resolves to the expected value."""
     kwargs = get_constructor_kwargs(context)
-    value = kwargs.get_const(parameter)
+    value = kwargs.get_const(keyword=parameter)
     is_expected = value == expected
     return is_expected
 
@@ -77,7 +78,7 @@ def get_float_output_dtype(
     `FLOAT_DTYPES`: floating inputs keep their precision, other inputs become float64.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get(data_parameter)
+    data = kwargs.get(keyword=data_parameter)
     input_dtype = context.state.property_resolver.get_property(node=data, property="dtype", column_name=context.target_column)
     output_dtype = input_dtype if input_dtype in preserved_float_dtypes else default_float_dtype
     return output_dtype
@@ -103,3 +104,57 @@ def transformer_output_is_nd_array(context: GuaranteeCalculationContext) -> bool
             raise GuaranteeNotImplementedError("The output container configured with `set_output` is not resolved")
     # Without `set_output`, scikit-learn transformers return NumPy arrays.
     return True
+
+
+# TODO: This is a utility, not a calculator: it inspects the fitted data rather than calculating the requested property.
+# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+def get_empty_fitted_features(
+    context: GuaranteeCalculationContext, *, estimator_endpoint: str, data_parameter: str = "X"
+) -> list[int]:
+    """
+    Returns the positions of the features that have no value in the data the estimator was fitted on (`nunique` 0).
+    Imputers drop these features unless `keep_empty_features=True`.
+    """
+    fit_data = get_fitted_input(context, estimator_endpoint=estimator_endpoint, data_parameter=data_parameter)
+    columns = context.state.property_resolver.get_property(node=fit_data, property="columns")
+    empty_features = [
+        position
+        for position, column in enumerate(columns)
+        if context.state.property_resolver.get_property(node=fit_data, property="nunique", column_name=column) == 0
+    ]
+    return empty_features
+
+
+def calculate_component_structure(
+    context: GuaranteeCalculationContext,
+    *,
+    prefix: str,
+    get_component_count: Callable[[GuaranteeCalculationContext, int, int], int],
+) -> Any:
+    """
+    Calculates `columns`, `column_count`, `row_count`, `shape`, or `hasna` of the components of a decomposition or
+    embedding of `X` (e.g., TruncatedSVD or TSNE), which are labelled `<prefix>0`, `<prefix>1`, ..., as by
+    `get_feature_names_out()`. `get_component_count` receives the input's `row_count` and `column_count`. These
+    estimators reject missing values, so no component has any.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
+    row_count, column_count = context.state.property_resolver.get_properties(
+        node=data, properties=["row_count", "column_count"]
+    )
+    component_count = get_component_count(context, row_count, column_count)
+    columns = [f"{prefix}{index}" for index in range(component_count)]
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if context.property_name == "column_count":
+        return component_count
+    if context.property_name == "row_count":
+        return row_count
+    # Raises a `KeyError` if the target column is not a component.
+    select_target_columns(context, columns)
+    if context.property_name == "hasna":
+        # Missing values are rejected before fitting.
+        return False
+    shape = (row_count, component_count) if context.target_column is None else (row_count,)
+    return shape

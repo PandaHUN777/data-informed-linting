@@ -123,7 +123,7 @@ def _is_columnwise_inner_join(context: GuaranteeCalculationContext) -> bool:
         # Row-wise concatenation keeps every row, whatever the join.
         return False
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    join = kwargs.get_const("join")
+    join = kwargs.get_const(keyword="join")
     is_inner_join = join == "inner"
     return is_inner_join
 
@@ -136,7 +136,7 @@ def _is_columnwise(context: GuaranteeCalculationContext) -> bool:
 
 def _concatenation_axis(context: GuaranteeCalculationContext) -> int:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    axis = kwargs.get_const("axis")
+    axis = kwargs.get_const(keyword="axis")
     if axis not in _AXIS_ALIASES:
         raise ValueError(f"pandas.concat has no axis {axis!r}")
     normalized_axis = _AXIS_ALIASES[axis]
@@ -208,7 +208,7 @@ def _joined_columns(context: GuaranteeCalculationContext, inputs: Sequence[nodes
     """Calculates the column labels of row-wise concatenation, which joins the input columns."""
     input_columns = _input_columns(context, inputs)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    join = kwargs.get_const("join")
+    join = kwargs.get_const(keyword="join")
     if join == "outer":
         joined_columns = list()
         for columns in input_columns:
@@ -220,7 +220,7 @@ def _joined_columns(context: GuaranteeCalculationContext, inputs: Sequence[nodes
         joined_columns = [column for column in first_columns if all(column in columns for columns in input_columns)]
     else:
         raise ValueError(f"pandas.concat only supports an inner or outer join, received {join!r}")
-    sort = kwargs.get_const("sort")
+    sort = kwargs.get_const(keyword="sort")
     if sort:
         joined_columns = sorted(joined_columns)
     return joined_columns
@@ -232,14 +232,14 @@ def _appended_columns(context: GuaranteeCalculationContext, inputs: Sequence[nod
     pandas labels the columns by position instead.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    has_default_keys = kwargs.is_default_kwarg("keys")
+    has_default_keys = kwargs.is_default_kwarg(keyword="keys")
     if not has_default_keys:
         raise GuaranteeNotImplementedError("pandas.concat with keys creates hierarchical column labels")
     input_columns = _input_columns(context, inputs)
     appended_columns = list()
     for columns in input_columns:
         appended_columns.extend(columns)
-    ignore_index = kwargs.get_const("ignore_index")
+    ignore_index = kwargs.get_const(keyword="ignore_index")
     if ignore_index:
         positional_columns = list(range(len(appended_columns)))
         return positional_columns

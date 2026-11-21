@@ -10,6 +10,7 @@ from pandas.api.types import is_numeric_dtype, is_scalar, pandas_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
+from dille.guarantees.calculators.value_mapping import apply_series_operation
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -143,6 +144,29 @@ def dataframe_fillna_moments(context: GuaranteeCalculationContext) -> float:
     return new_std
 
 
+@multi_guarantee(
+    guarantee_id="DF-0067",
+    api_endpoints=_FILLNA_ENDPOINTS,
+    applies_to=("dtype",),
+)
+def dataframe_fillna_dtype(context: GuaranteeCalculationContext) -> str:
+    """
+    Combines the dtype of the column with the type of the fill value, as pandas does (e.g., a float column filled with a
+    string becomes `object`). A column without missing values keeps its dtype, as nothing is filled.
+    """
+    df_self = _get_self(context)
+    hasna = context.state.property_resolver.get_property(node=df_self, property="hasna", column_name=context.target_column)
+    if not hasna:
+        dtype = inherit_property(context, data_parameter="self")
+        return dtype
+    fill_value = _get_scalar_fill_value(context, require_numeric=False)
+    result = apply_series_operation(
+        context, node=df_self, column=context.target_column, operation=lambda series: series.fillna(fill_value)
+    )
+    dtype_name = result.dtype
+    return dtype_name
+
+
 def _get_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """
     Returns the `self` parameter from the current `fillna` call.
@@ -201,14 +225,14 @@ def _fillna_extremum(context: GuaranteeCalculationContext, *, df_self: nodes.Nod
 def _get_scalar_fill_value(context: GuaranteeCalculationContext, *, require_numeric: bool) -> Any:
     """Returns the scalar that replaces every missing value, or raises when the fill is not statically known."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    has_default_limit = kwargs.is_default_kwarg("limit")
+    has_default_limit = kwargs.is_default_kwarg(keyword="limit")
     if not has_default_limit:
-        limit = kwargs.get_const("limit")
+        limit = kwargs.get_const(keyword="limit")
         if limit is not None:
             raise GuaranteeNotImplementedError("fillna with a limit fills an unknown subset of the missing values")
     # NOTE: This currently raises an exception when the specified fill value is, e.g., `float("nan")` or `numpy.nan`,
     # meaning we miss these edge cases (then again, at that point the coder _really_ wants the missing data to be missing).
-    fill_value = kwargs.get_const("value")
+    fill_value = kwargs.get_const(keyword="value")
     is_missing_value = fill_value is None or not is_scalar(fill_value) or pandas.isna(fill_value)
     if is_missing_value:
         raise GuaranteeNotImplementedError(

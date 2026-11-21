@@ -113,12 +113,12 @@ class MultipleComparisonsEvaluator:
             return None
         model = context.state.data_tracer.resolve_to_canonical_name_node(receiver)
         prediction_kwargs = context.state.node_kwarg_resolver.get(prediction_call, set_defaults=False)
-        test_data = prediction_kwargs.get_node(self._config.prediction_data_parameter)
+        test_data = prediction_kwargs.get_node(keyword=self._config.prediction_data_parameter)
         fit_call = context.state.call_tracer.get_last_call_of_type(prediction_call, f"*{self._config.fit_method_suffix}")
         if not isinstance(fit_call, nodes.Call):
             raise TypeError("Expected a fit call.")
         fit_kwargs = context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
-        training_data = fit_kwargs.get_node(self._config.training_data_parameter)
+        training_data = fit_kwargs.get_node(keyword=self._config.training_data_parameter)
         test_signature = _dataset_signature(test_data, context, self._signature_cache)
         training_signature = _dataset_signature(training_data, context, self._signature_cache)
         if test_signature == training_signature:
@@ -151,8 +151,8 @@ def no_multiple_comparisons_with_test_data(
 
 def _prediction_argument(kwargs: Any, call: nodes.Call) -> nodes.NodeNG | None:
     for argument_name in ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision"):
-        if kwargs.has(argument_name):
-            prediction = kwargs.get(argument_name)
+        if kwargs.has(keyword=argument_name):
+            prediction = kwargs.get(keyword=argument_name)
             if isinstance(prediction, nodes.NodeNG):
                 return prediction
     if len(call.args) > 1:

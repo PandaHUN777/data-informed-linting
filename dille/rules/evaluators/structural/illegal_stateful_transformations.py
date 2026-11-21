@@ -22,7 +22,7 @@ def has_illegal_stateful_transformation_before_splitting(
 ) -> bool:
     """Return whether any dataset in a collection has an illegal transformation."""
     kwargs = context.state.node_kwarg_resolver.get(splitting_endpoint)
-    input_data = kwargs.get(dataset_parameter_name)
+    input_data = kwargs.get(keyword=dataset_parameter_name)
     # Shared between all datasets, as they commonly stem from the same source (e.g., `X` and `y` from one DataFrame).
     cache: _TransformationCache = dict()
     if isinstance(input_data, Sequence):

@@ -7,6 +7,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
 from dille.base.checker_state import CheckerState
 from dille.exceptions.decorator import raise_as
+from dille.exceptions.safe import safe
 from dille.guarantees.guarantee import Guarantee
 from dille.util.check_type import check_type
 from dille.util.invocation_counter import GUARANTEE_INVOCATION
@@ -67,7 +68,7 @@ class GuaranteeCalculator:
         eligible = list()
         for guarantee in candidates:
             context = self._build_context(guarantee, request)
-            if guarantee.precondition is None or guarantee.precondition(context):
+            if _precondition_is_true(guarantee, context):
                 eligible.append((guarantee, context))
 
         if len(eligible) != 1:
@@ -100,7 +101,6 @@ class GuaranteeCalculator:
         )
 
     def _calculate_and_count(self, guarantee: Guarantee, context: GuaranteeCalculationContext) -> Any:
-
         invocation_counter = self._state.invocation_counter
         try:
             result = guarantee.calculator(context)
@@ -109,3 +109,11 @@ class GuaranteeCalculator:
             raise
         invocation_counter.count(GUARANTEE_INVOCATION, guarantee.id, failed_with_error=False)
         return result
+
+
+@safe
+def _precondition_is_true(guarantee: Guarantee, context: GuaranteeCalculationContext) -> bool:
+    if guarantee.precondition is None:
+        return True
+    is_true = guarantee.precondition(context)
+    return is_true

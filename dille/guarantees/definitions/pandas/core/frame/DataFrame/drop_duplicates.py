@@ -65,3 +65,13 @@ def _considers_several_columns(context: GuaranteeCalculationContext) -> bool:
     considered_columns = get_subset_columns(context, df_self=df_self)
     considers_several_columns = len(considered_columns) > 1
     return considers_several_columns
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="DF-0060",
+    api_endpoints=_DROP_DUPLICATES_ENDPOINTS,
+    applies_to=("value_counts", "spearman"),
+    reason="Which rows are duplicates depends on the joint distribution of the compared columns",
+)
+def dataframe_drop_duplicates_counts() -> None:
+    """Design decision (sampling) does not apply: removing duplicates is a deterministic filter on the data."""

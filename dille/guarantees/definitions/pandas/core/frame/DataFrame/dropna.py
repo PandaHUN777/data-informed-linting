@@ -14,7 +14,8 @@ from dille.guarantees.util import get_value_counts_dict
 
 _DROPNA_ENDPOINTS = get_method_endpoints(method="dropna")
 _ROW_AXES = (0, "index", "rows")
-_STRUCTURE_PROPERTIES = ("columns", "column_count")
+# `dtype` is structural, as pandas does not downcast a column after removing its missing values.
+_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
 
 
 @multi_guarantee(
@@ -114,18 +115,18 @@ def dataframe_dropna_rows(context: GuaranteeCalculationContext) -> Any:
 
 def _get_validated_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    axis = kwargs.get_const("axis")
+    axis = kwargs.get_const(keyword="axis")
     if axis not in _ROW_AXES:
         raise GuaranteeNotImplementedError("dropna guarantees only support removing rows")
-    has_default_thresh = kwargs.is_default_kwarg("thresh")
+    has_default_thresh = kwargs.is_default_kwarg(keyword="thresh")
     if not has_default_thresh:
         raise GuaranteeNotImplementedError("dropna guarantees do not support thresh")
-    has_default_how = kwargs.is_default_kwarg("how")
+    has_default_how = kwargs.is_default_kwarg(keyword="how")
     if not has_default_how:
-        how = kwargs.get_const("how")
+        how = kwargs.get_const(keyword="how")
         if how != "any":
             raise GuaranteeNotImplementedError("dropna guarantees only support how='any'")
-    df_self = kwargs.get("self")
+    df_self = kwargs.get(keyword="self")
     if not isinstance(df_self, nodes.NodeNG):
         raise TypeError("df_self must be astroid.nodes.NodeNG")
     return df_self

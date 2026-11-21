@@ -141,8 +141,8 @@ def _extract_call_order_dependencies(pipeline: dict[str, PipelineNode]) -> dict[
     ]
     dependencies = SafeDict(default_value=set)
     for key_a, value_a, key_b, value_b in possible_matches:
-        self_a = value_a.kwargs.get("self")
-        self_b = value_b.kwargs.get("self")
+        self_a = value_a.kwargs.get(keyword="self")
+        self_b = value_b.kwargs.get(keyword="self")
         if self_a is None or self_b is None:
             raise RuntimeError("Pipeline call is missing its `self` argument.")
         if not isinstance(self_a, AstroidName) or not isinstance(self_b, AstroidName):

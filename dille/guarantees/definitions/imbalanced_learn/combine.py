@@ -1,10 +1,18 @@
+"""
+Guarantees of the combined samplers of imbalanced-learn, which over-sample with SMOTE and then clean the result:
+`SMOTEENN` (edited nearest neighbours) and `SMOTETomek` (Tomek links). Like SMOTE, they return the container type and
+labels of their inputs and reject missing values; the values of `X` are synthetic, and the cleaning step removes a
+data-dependent number of rows, so the class counts are not derivable. Their results must be unpacked into `X` and `y`.
+"""
+
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee, multi_non_derivable_guarantee, non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import inherit_from_sampler_input
 
 _SMOTEENN = "imblearn.combine.SMOTEENN.fit_resample"
 _INPUT_PARAMETERS = ("X", "y")
@@ -54,3 +62,38 @@ def smoteenn_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def smoteenn_resampled_values() -> None:
     """Unlike plain SMOTE, whose class counts follow from `sampling_strategy`, ENN removes an unknown number of rows."""
+
+
+_SMOTE_TOMEK_ENDPOINTS = tuple(f"imblearn.combine.SMOTETomek.{method}" for method in ("fit_resample", "fit_sample"))
+
+
+@multi_guarantee(
+    guarantee_id="SMT-0001",
+    api_endpoints=_SMOTE_TOMEK_ENDPOINTS,
+    applies_to=("columns", "column_count"),
+)
+def smote_tomek_inherited_structure(context: GuaranteeCalculationContext) -> Any:
+    """imbalanced-learn returns the container type of its inputs, with the same labels."""
+    return inherit_from_sampler_input(context)
+
+
+@multi_guarantee(
+    guarantee_id="SMT-0002",
+    api_endpoints=_SMOTE_TOMEK_ENDPOINTS,
+    applies_to=("hasna",),
+)
+def smote_tomek_hasna(context: GuaranteeCalculationContext) -> bool:
+    """SMOTE and Tomek links reject missing values in `X` and `y`."""
+    # Missing values are rejected before resampling.
+    return False
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="SMT-0003",
+    api_endpoints=_SMOTE_TOMEK_ENDPOINTS,
+    applies_to=("row_count", "shape", "nunique", "value_counts", "spearman"),
+    reason="SMOTE interpolates synthetic samples between neighbouring samples, and Tomek links then remove an unknown "
+    "number of samples based on their nearest neighbours; both depend on the geometry of the feature space",
+)
+def smote_tomek_resampled_values() -> None:
+    """The values of `X` are synthetic, and the class counts of `y` depend on how many samples form Tomek links."""

@@ -49,7 +49,7 @@ def _evaluate_rule_for_dataframe(
     data_arguments = list()
     for df_names in data_parameter:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        df_names = kwargs.get(df_names)
+        df_names = kwargs.get(keyword=df_names)
         # If the parameters is an *args, it's a sequence.
         if not isinstance(df_names, list):
             df_names = [df_names]

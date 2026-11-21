@@ -95,7 +95,7 @@ def no_invalid_evaluation_metrics(
 def _prediction_argument(context: RuleEvaluationContext) -> nodes.NodeNG | None:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     for argument_name in ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision"):
-        if kwargs.has(argument_name):
+        if kwargs.has(keyword=argument_name):
             prediction = _get_context_argument(context, argument_name)
             if isinstance(prediction, nodes.NodeNG):
                 return prediction
@@ -106,7 +106,7 @@ def _prediction_argument(context: RuleEvaluationContext) -> nodes.NodeNG | None:
 def _get_context_argument(context: RuleEvaluationContext, argument_name: str) -> nodes.NodeNG | None:
     try:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        argument = kwargs.get(argument_name)
+        argument = kwargs.get(keyword=argument_name)
     except KeyError:
         argument = None
         return argument

@@ -44,8 +44,8 @@ _FIT_ARGUMENTS: dict[str, nodes.NodeNG] = dict()
 @rule(rule_id="TEST-GUARANTEE-OBSERVE", api_endpoint=_FIT_ENDPOINT, tags=["test"])
 def observe_fit_arguments(context: RuleEvaluationContext) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    _FIT_ARGUMENTS["X"] = kwargs.get("X")
-    _FIT_ARGUMENTS["y"] = kwargs.get("y")
+    _FIT_ARGUMENTS["X"] = kwargs.get(keyword="X")
+    _FIT_ARGUMENTS["y"] = kwargs.get(keyword="y")
     # This rule only records the arguments; the tests make the assertions.
     return True
 
@@ -107,7 +107,7 @@ class _FitArgumentTestCase(DilleCheckerTestCase):
     def input_property(self, property_name: str, column_name: Optional[str] = None) -> Any:
         """Resolves a property of the `self` argument of the call that assigned the fitted `X`."""
         call = self.checker.state.data_tracer.resolve_to_assigned_value_node(_FIT_ARGUMENTS["X"])
-        input_node = self.checker.state.node_kwarg_resolver.get(call).get("self")
+        input_node = self.checker.state.node_kwarg_resolver.get(call).get(keyword="self")
         prop = self.checker.state.property_resolver.get_property(
             node=input_node, property=property_name, column_name=column_name
         )
@@ -300,7 +300,7 @@ class TestScalerGuarantees(_FitArgumentTestCase):
     def _eval_input(self) -> nodes.NodeNG:
         call = self.checker.state.data_tracer.resolve_to_assigned_value_node(_FIT_ARGUMENTS["X"])
         kwargs = self.checker.state.node_kwarg_resolver.get(call)
-        eval_input = kwargs.get("X")
+        eval_input = kwargs.get(keyword="X")
         return eval_input
 
     @staticmethod
@@ -366,9 +366,16 @@ class TestRandomOverSamplerGuarantee(_FitArgumentTestCase):
 
     def test_rejects_unknown_feature_statistics(self):
         self._walk_sampler('"auto"')
-        for property_name in ["mean", "value_counts", "spearman"]:
-            with pytest.raises(GuaranteeCalculatorError):
-                self.fit_property("X", property_name, "x1")
+        with pytest.raises(GuaranteeCalculatorError):
+            self.fit_property("X", "mean", "x1")
+
+    def test_propagates_feature_statistics(self):
+        # Design decision (sampling): the statistics of `X` are inherited as if nothing was sampled.
+        self._walk_sampler('"auto"')
+        features = _load("numeric_uniform_dataset")[["x1", "x2", "x97"]]
+        assert self.fit_property("X", "value_counts", "x1") == features["x1"].value_counts().to_dict()
+        spearman = self.fit_property("X", "spearman", "x1")
+        assert spearman["x2"] == pytest.approx(features["x1"].corr(features["x2"], method="spearman"))
 
 
 class TestConcatenationGuarantees(_FitArgumentTestCase):
