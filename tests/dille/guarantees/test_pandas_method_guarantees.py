@@ -40,12 +40,15 @@ class _PandasTestCase(FitArgumentTestCase):
 
 class TestResetIndexGuarantees(_PandasTestCase):
     @pytest.mark.parametrize("call", ["reset_index()", "reset_index(drop=False)", 'reset_index(names="row")'])
-    def test_keeping_the_index_is_not_implemented(self, call: str) -> None:
+    def test_keeping_the_index_inserts_it_as_a_column(self, call: str) -> None:
         self._walk_method(call, columns=["x1", "x2"])
-        for property_name in ["columns", "column_count", "shape"]:
-            assert_caused_by(lambda: self.fit_property("X", property_name), GuaranteeNotImplementedError)
-        for property_name in ["nunique", "hasna", "spearman"]:
-            assert_caused_by(lambda: self.fit_property("X", property_name, "x1"), GuaranteeNotImplementedError)
+        expected = load(_NUMERIC)[["x1", "x2"]].reset_index(names="row" if "names" in call else None)
+        assert self.fit_property("X", "columns") == list(expected.columns)
+        assert self.fit_property("X", "column_count") == expected.shape[1]
+        assert self.fit_property("X", "shape") == expected.shape
+        assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
+        assert self.fit_property("X", "hasna", "x1") is False
+        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0078")
 
     def test_dropping_the_index_keeps_everything(self) -> None:
         self._walk_method("reset_index(drop=True)", columns=["x1", "x2"])
@@ -371,9 +374,10 @@ class TestReindexGuarantees(_PandasTestCase):
         assert self.fit_property("X", "value_counts", "new") == {0: 10000}
         assert self.fit_property("X", "hasna", "new") is False
 
-    def test_reindexing_rows_needs_the_index_lineage(self) -> None:
+    def test_reindexing_rows_keeps_the_columns(self) -> None:
         self._walk_method("reindex([1, 2, 3])", columns=["x1"])
-        assert_caused_by(lambda: self.fit_property("X", "columns"), GuaranteeNotImplementedError)
+        assert self.fit_property("X", "columns") == ["x1"]
+        assert self.fit_property("X", "row_count") == 3
 
 
 class TestSelectDtypesGuarantees(_PandasTestCase):

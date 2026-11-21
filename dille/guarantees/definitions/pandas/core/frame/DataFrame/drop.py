@@ -1,10 +1,16 @@
-"""Guarantees of `DataFrame.drop`, which removes columns by label, or rows by index label."""
+"""
+Guarantees of `DataFrame.drop`, which removes columns by label, or rows by index label. Which rows are removed depends
+on the row labels, so only their number is derivable, and only when the labels of the frame are unique (see
+`index_lineage`) and the removed labels are known: literal labels, or the labels of a traced frame (`X.index`).
+"""
 
 from typing import Any
 
 from dille.astroid_tools.kwargs.util import get_const_or_sequence, is_given
+from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import Range, contains, is_index_attribute, is_label_set, resolve_label_set
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
@@ -18,6 +24,7 @@ from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImpleme
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 
 _DROP_ENDPOINTS = get_method_endpoints(method="drop")
+_ROW_STRUCTURE_PROPERTIES = ("row_count", "shape")
 _SHADOW_PROPERTIES = load_shadow_properties()
 _COLUMN_STATISTICS = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if COLUMN_STATISTIC_TAG in prop.tags)
 _CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
@@ -47,7 +54,7 @@ def dataframe_drop_columns(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0014",
     api_endpoints=_DROP_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: not _removes_rows(context),
+    precondition=lambda context: not removes_rows(context),
 )
 def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
     """
@@ -64,11 +71,36 @@ def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0015",
     api_endpoints=_DROP_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: _removes_rows(context),
-    reason="Rows are removed by index label, and the index is not tracked (e.g., `df.drop(df[mask].index)`)",
+    precondition=lambda context: removes_rows(context) and not _is_known_row_structure(context),
+    reason="Rows are removed by index label, which selects rows that depend on the labels (e.g., `df.drop(df[mask].index)`)",
 )
 def dataframe_drop_rows() -> None:
-    """Which rows are removed, and how many, depends on the index labels and often on the data itself."""
+    """
+    Which rows are removed depends on the index labels and often on the data itself. Only how many rows are removed can
+    be known (see DF-0079).
+    """
+
+
+@multi_guarantee(
+    guarantee_id="DF-0079",
+    api_endpoints=_DROP_ENDPOINTS,
+    applies_to=_ROW_STRUCTURE_PROPERTIES,
+    precondition=lambda context: removes_rows(context) and _is_known_row_structure(context),
+)
+def dataframe_drop_row_structure(context: GuaranteeCalculationContext) -> Any:
+    """
+    Removing rows by label from a frame with unique labels removes one row per distinct label. With `errors="raise"`
+    (the default), every label must exist, so the distinct labels are counted. With `errors="ignore"`, only the labels
+    that exist are counted, which is known for a default index or for labels that the frame provably contains.
+    """
+    df_self = get_self(context)
+    row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
+    remaining_rows = row_count - _get_removed_row_count(context)
+    if context.property_name == "row_count":
+        return remaining_rows
+    remaining_columns = _get_remaining_columns(context)
+    shape = (remaining_rows, len(remaining_columns))
+    return shape
 
 
 @multi_guarantee(
@@ -88,8 +120,8 @@ def dataframe_drop_hasna(context: GuaranteeCalculationContext) -> bool:
     if not hasna:
         # Removing columns or rows cannot introduce missing values.
         return False
-    removes_rows = _removes_rows(context)
-    if removes_rows:
+    rows_are_removed = removes_rows(context)
+    if rows_are_removed:
         raise GuaranteeNotDerivableError(
             context, reason="Which missing values remain depends on the rows that are removed, which are selected by index"
         )
@@ -107,7 +139,7 @@ def dataframe_drop_vif() -> None:
     """The VIF of a column depends on the joint distribution of all columns."""
 
 
-def _removes_rows(context: GuaranteeCalculationContext) -> bool:
+def removes_rows(context: GuaranteeCalculationContext) -> bool:
     """Tests whether a `DataFrame.drop` call removes rows: through `index`, or through `labels` along the rows."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     has_index = is_given(kwargs, keyword="index")
@@ -119,8 +151,57 @@ def _removes_rows(context: GuaranteeCalculationContext) -> bool:
         # Without `index` or `labels`, only `columns` can be removed.
         return False
     axis = get_dataframe_axis(kwargs)
-    removes_rows = axis == 0
-    return removes_rows
+    rows_are_removed = axis == 0
+    return rows_are_removed
+
+
+def _is_known_row_structure(context: GuaranteeCalculationContext) -> bool:
+    """
+    Tests whether the `row_count` or `shape` of a call that removes rows is requested and derivable. This never raises,
+    so the preconditions that depend on it are complementary.
+    """
+    if context.property_name not in _ROW_STRUCTURE_PROPERTIES:
+        # Only the row structure is derivable after removing rows.
+        return False
+    try:
+        removed_rows = _get_removed_row_count(context)
+    except Exception:
+        # A number of rows that cannot be resolved is not known.
+        return False
+    is_known = removed_rows is not None
+    return is_known
+
+
+def _get_removed_row_count(context: GuaranteeCalculationContext) -> int | None:
+    """Counts the rows that removing rows by label removes, or returns `None` if their number is not known."""
+    frame = resolve_label_set(context, node=get_self(context))
+    if not is_label_set(frame.lineage):
+        # A label of a frame with duplicate labels removes every row with that label.
+        return None
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    keyword = "index" if is_given(kwargs, keyword="index") else "labels"
+    labels = kwargs.get_value(keyword=keyword)
+    must_exist = kwargs.get_const(keyword="errors") != "ignore"
+    if is_index_attribute(labels):
+        removed = resolve_label_set(context, node=labels.expr)
+        is_contained = must_exist or contains(frame.lineage, removed.lineage)
+        removed_rows = removed.row_count if is_label_set(removed.lineage) and is_contained else None
+        return removed_rows
+    values = resolve_static_value(context.state.data_tracer, node=labels)
+    distinct_values = set(values) if isinstance(values, list | tuple) else {values}
+    if must_exist:
+        removed_rows = len(distinct_values)
+        return removed_rows
+    if not isinstance(frame.lineage, Range):
+        # Which literal labels exist is only known for a default index.
+        return None
+    removed_rows = sum(1 for value in distinct_values if _is_default_label(value, length=frame.lineage.length))
+    return removed_rows
+
+
+def _is_default_label(value: Any, *, length: int) -> bool:
+    is_label = isinstance(value, int | float) and not isinstance(value, bool) and value in range(length)
+    return is_label
 
 
 def _get_remaining_columns(context: GuaranteeCalculationContext) -> list[Any]:

@@ -1,15 +1,33 @@
 """
-Guarantees of `DataFrame.reindex` along the columns, which conforms the frame to the given column labels: existing
-columns are kept, and new columns are filled with `fill_value` (NaN by default). Reindexing the rows depends on how the
-index relates to the given labels, which requires the `index_lineage` property.
+Guarantees of `DataFrame.reindex`, which conforms the frame to the given labels. Along the columns (`columns=`, or
+`labels` with `axis=1`), existing columns are kept, and new columns are filled with `fill_value` (NaN by default). Along
+the rows (`index=`, or `labels` along the rows), the result has exactly the given row labels: the rows of the frame with
+those labels, and new rows for labels that the frame lacks. The given labels must be the index of a traced frame
+(`X.index`) or a literal list; how they relate to the labels of the frame follows from the `index_lineage` property.
 """
 
 import math
+from dataclasses import dataclass
 from typing import Any
 
+import astroid.nodes as nodes
+
+from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import (
+    AlignedRows,
+    IndexLineage,
+    LabelSet,
+    Range,
+    Unknown,
+    align_label_sets,
+    calculate_aligned_column_property,
+    get_origin,
+    is_index_attribute,
+    resolve_label_set,
+)
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
@@ -19,22 +37,33 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
     inherit_column_subset,
 )
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 
-_REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
+REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
 _UNSUPPORTED_OPTIONS = ("method", "level", "limit", "tolerance")
+
+
+@dataclass(frozen=True)
+class ReindexedRows:
+    """The row labels that `reindex` conforms the frame to, their number, and how the rows of the frame relate to them."""
+
+    lineage: IndexLineage
+    row_count: int | None
+    rows: AlignedRows
 
 
 @multi_guarantee(
     guarantee_id="DF-0056",
-    api_endpoints=_REINDEX_ENDPOINTS,
+    api_endpoints=REINDEX_ENDPOINTS,
     applies_to=("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "hasna", "spearman"),
 )
-def dataframe_reindex_columns(context: GuaranteeCalculationContext) -> Any:
+def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
     """
-    The result has exactly the given columns. Kept columns are unchanged, and new columns hold `fill_value` in every
-    row: without it, they are all-NaN (`nunique` 0, `hasna` True). The correlations of and with new columns are NaN,
-    as a constant column has no variance.
+    The result has exactly the given columns and rows. Kept columns keep their values in the kept rows: their statistics
+    are unchanged if the rows are, and if rows are only added, the added rows hold `fill_value` (NaN by default, which
+    statistics disregard). New columns hold `fill_value` in every row: without it, they are all-NaN (`nunique` 0, `hasna`
+    True), and their correlations are NaN, as a constant column has no variance.
     """
     df_self = get_self(context)
     self_columns = context.state.property_resolver.get_property(node=df_self, property="columns")
@@ -46,35 +75,149 @@ def dataframe_reindex_columns(context: GuaranteeCalculationContext) -> Any:
     if context.property_name == "column_count":
         column_count = len(columns)
         return column_count
+    reindexed_rows = get_reindexed_rows(context)
+    row_count = _get_row_count(context, reindexed_rows=reindexed_rows)
     if context.property_name == "shape" and context.target_column is None:
-        row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
         shape = (row_count, len(columns))
         return shape
+    if context.property_name == "row_count":
+        return row_count
     kept_columns = [column for column in columns if column in existing_columns]
     is_new_column = context.target_column is not None and context.target_column not in existing_columns
-    if not is_new_column:
+    if is_new_column:
+        if context.target_column not in columns:
+            raise KeyError(f"Column {context.target_column!r} is not part of the result")
+        prop = _calculate_new_column_property(context, columns=columns, row_count=row_count)
+        return prop
+    if reindexed_rows is None:
         prop = inherit_column_subset(context, data=df_self, columns=kept_columns)
         if context.property_name == "spearman":
             prop = {column: prop.get(column, math.nan) for column in columns}
         return prop
-    if context.target_column not in columns:
+    if context.target_column not in kept_columns:
         raise KeyError(f"Column {context.target_column!r} is not part of the result")
-    row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
-    prop = _calculate_new_column_property(context, columns=columns, row_count=row_count)
+    prop = _calculate_reindexed_column_property(context, data=df_self, columns=columns, rows=reindexed_rows.rows)
     return prop
+
+
+def get_reindexed_rows(context: GuaranteeCalculationContext) -> ReindexedRows | None:
+    """
+    Relates the rows of the frame to the given row labels, or returns `None` if only the columns are reindexed. The
+    result has the given labels, like a left join of the given labels with the frame; pandas raises if the frame has
+    duplicate labels.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    _check_options(kwargs)
+    keyword = _get_row_label_keyword(kwargs)
+    if keyword is None:
+        # Only the columns are reindexed.
+        return None
+    label_value = kwargs.get_value(keyword=keyword)
+    target = _resolve_target_labels(context, labels=label_value)
+    frame = resolve_label_set(context, node=get_self(context))
+    if isinstance(frame.lineage, Range) and isinstance(label_value, nodes.List | nodes.Tuple):
+        rows = _relate_range_to_literal_labels(context, frame=frame.lineage, labels=label_value)
+        reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=rows)
+        return reindexed_rows
+    alignment = align_label_sets([target, frame], how="left", origin=get_origin(context))
+    reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=alignment.inputs[1])
+    return reindexed_rows
+
+
+def get_row_label_value(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
+    """Returns the row labels that the frame is reindexed to, or `None` if only the columns are reindexed."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    keyword = _get_row_label_keyword(kwargs)
+    if keyword is None:
+        # Only the columns are reindexed.
+        return None
+    label_value = kwargs.get_value(keyword=keyword)
+    return label_value
+
+
+def _get_row_label_keyword(kwargs: EnrichedKwargs) -> str | None:
+    if is_given(kwargs, keyword="index"):
+        # `index` always holds row labels.
+        return "index"
+    reindexes_rows = is_given(kwargs, keyword="labels") and get_dataframe_axis(kwargs) == 0
+    if reindexes_rows:
+        # `labels` holds row labels along the rows.
+        return "labels"
+    # Only the columns are reindexed.
+    return None
+
+
+def _resolve_target_labels(context: GuaranteeCalculationContext, *, labels: nodes.NodeNG) -> LabelSet:
+    """Resolves the given row labels: the index of a traced frame, or literal labels."""
+    if is_index_attribute(labels):
+        target = resolve_label_set(context, node=labels.expr)
+        return target
+    if not isinstance(labels, nodes.List | nodes.Tuple):
+        raise GuaranteeNotImplementedError(f"Reindexing the rows to `{labels.as_string()}` is not supported")
+    values = list(resolve_static_value(context.state.data_tracer, node=labels))
+    is_default_index = all(type(value) is int and value == position for position, value in enumerate(values))
+    lineage = Range(length=len(values)) if is_default_index else Unknown()
+    target = LabelSet(lineage=lineage, row_count=len(values))
+    return target
+
+
+def _relate_range_to_literal_labels(
+    context: GuaranteeCalculationContext, *, frame: Range, labels: nodes.List | nodes.Tuple
+) -> AlignedRows:
+    """Literal labels select the rows of a default index that they contain, and add a row for every other label."""
+    values = list(resolve_static_value(context.state.data_tracer, node=labels))
+    existing = [value for value in values if type(value) is int and 0 <= value < frame.length]
+    adds_rows = len(existing) < len(values)
+    keeps_every_row = len(set(existing)) == frame.length and len(existing) == frame.length
+    keeps_only_rows = not adds_rows and len(set(existing)) == len(existing)
+    rows = AlignedRows(keeps_every_row=keeps_every_row, keeps_only_rows=keeps_only_rows, adds_rows=adds_rows)
+    return rows
+
+
+def _get_row_count(context: GuaranteeCalculationContext, *, reindexed_rows: ReindexedRows | None) -> int:
+    if reindexed_rows is None:
+        row_count = context.state.property_resolver.get_property(node=get_self(context), property="row_count")
+        return row_count
+    if reindexed_rows.row_count is None:
+        raise GuaranteeNotDerivableError(context, reason="The number of given row labels is not known")
+    row_count = reindexed_rows.row_count
+    return row_count
+
+
+def _calculate_reindexed_column_property(
+    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any], rows: AlignedRows
+) -> Any:
+    """A kept column holds its values in the kept rows, and `fill_value` (NaN by default) in the added rows."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    if is_given(kwargs, keyword="fill_value") and rows.adds_rows is not False:
+        raise GuaranteeNotImplementedError("Rows that are added with a `fill_value` are not supported")
+    if context.property_name != "spearman":
+        prop = calculate_aligned_column_property(context, data=data, column=context.target_column, rows=rows)
+        return prop
+    if not rows.keeps_every_row:
+        raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
+    # Added rows are missing values, which correlations disregard.
+    correlations = context.state.property_resolver.get_property(
+        node=data, property="spearman", column_name=context.target_column
+    )
+    reindexed_correlations = {column: correlations.get(column, math.nan) for column in columns}
+    return reindexed_correlations
+
+
+def _check_options(kwargs: EnrichedKwargs) -> None:
+    for option in _UNSUPPORTED_OPTIONS:
+        if is_given(kwargs, keyword=option):
+            raise GuaranteeNotImplementedError(f"reindex guarantees do not support `{option}`")
 
 
 def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: list[Any]) -> list[Any]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    for option in _UNSUPPORTED_OPTIONS:
-        if is_given(kwargs, keyword=option):
-            raise GuaranteeNotImplementedError(f"reindex guarantees do not support `{option}`")
-    has_index = is_given(kwargs, keyword="index")
+    _check_options(kwargs)
     has_columns = is_given(kwargs, keyword="columns")
-    has_labels = is_given(kwargs, keyword="labels")
-    reindexes_rows = has_index or (has_labels and get_dataframe_axis(kwargs) == 0)
-    if reindexes_rows:
-        raise GuaranteeNotImplementedError("Reindexing the rows requires the index_lineage property")
+    reindexes_columns = has_columns or (is_given(kwargs, keyword="labels") and get_dataframe_axis(kwargs) == 1)
+    if not reindexes_columns:
+        # Only the rows are reindexed, which keeps every column.
+        return existing_columns
     keyword = "columns" if has_columns else "labels"
     labels = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword=keyword))
     if not isinstance(labels, list | tuple):
