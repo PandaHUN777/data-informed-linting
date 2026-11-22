@@ -1,10 +1,10 @@
-"""Specifications of the guarantees that create row labels: file readers and the pandas constructors."""
+"""Specifications of the guarantees that create an index: file readers and the pandas constructors."""
 
 from textwrap import dedent
 
 import pandas
 
-from dille.guarantees.calculators.index_lineage import NoLabels, Range, SameAs, SubsetOf, Unknown
+from dille.guarantees.calculators.index_lineage import NoIndex, Range, SameAs, SubsetOf, Unknown
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by, load
 from tests.resources.resource_management import get_dataset_path
@@ -33,7 +33,7 @@ class TestFileReaderIndex(FitArgumentTestCase):
         self._walk_reader(", index_col=False")
         assert self.fit_property("X", "index_lineage") == Range(length=len(load(_RECORDS)))
 
-    def test_reads_a_unique_key_as_a_label_set_of_its_own(self):
+    def test_reads_a_unique_key_as_a_tracked_index_of_its_own(self):
         expected = pandas.read_csv(get_dataset_path(_RECORDS), index_col="id")
         assert expected.index.is_unique
         for arguments in [', index_col="id"', ', index_col=["id"]', ", index_col=0"]:
@@ -77,7 +77,7 @@ class TestConstructorIndex(FitArgumentTestCase):
             assert self.fit_property("X", "index_lineage") == expected, statements
             assert self.fit_property("X", "index_name") is None, statements
 
-    def test_keeps_the_labels_of_data_with_labels_and_of_an_index_argument(self):
+    def test_keeps_the_index_of_data_and_of_an_index_argument(self):
         cases = [
             "X = pandas.DataFrame(X)",
             "X = pandas.DataFrame(X, columns=['x1'])",
@@ -90,7 +90,7 @@ class TestConstructorIndex(FitArgumentTestCase):
             assert isinstance(lineage, SubsetOf), statements
             assert "dropna" in lineage.origin.node.as_string(), statements
 
-    def test_identifies_unique_literal_labels_by_their_constructor(self):
+    def test_identifies_a_unique_literal_index_by_its_constructor(self):
         self._walk('X = pandas.DataFrame({"a": [1, 2]}, index=["p", "q"])\ny = labels["y"]')
         lineage = self.fit_property("X", "index_lineage")
         assert isinstance(lineage, SameAs)
@@ -100,4 +100,4 @@ class TestConstructorIndex(FitArgumentTestCase):
 
     def test_describes_arrays_as_rows_without_labels(self):
         self._walk('X = data[["x1", "x2"]]\nX = numpy.array(X)\ny = labels["y"]')
-        assert self.fit_property("X", "index_lineage") == NoLabels()
+        assert self.fit_property("X", "index_lineage") == NoIndex()

@@ -4,8 +4,8 @@ Guarantees of `DataFrame.reset_index`, which replaces the index by a default one
 - With `drop=True`, the old index is discarded, so every column, row, and value is unchanged.
 - With `drop=False` (the default), the old index is inserted as the first column. It is named after `names` if given,
   after the index if that is named (the `index_name` property), and `index` otherwise (or `level_0` if a column is
-  already named `index`). Its values are the old labels, whose statistics follow from the `index_lineage` property (see
-  `calculate_label_statistic`). The other columns are unchanged, but their correlations include the inserted column,
+  already named `index`). Its values are the old index entries, whose statistics follow from the `index_lineage` property (see
+  `calculate_index_statistic`). The other columns are unchanged, but their correlations include the inserted column,
   whose correlations depend on the order of the rows, so `spearman` is not derivable.
 """
 
@@ -18,7 +18,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.index_lineage import resolve_index_lineage, resolve_index_name, resolve_row_count
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.index_lineage.labels import calculate_label_statistic
+from dille.guarantees.definitions.index_lineage.index_values import calculate_index_statistic
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import select_target_columns
@@ -46,7 +46,7 @@ _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
 def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
     """
     With `drop=True`, every column, row, and value is unchanged. Otherwise, the old index is inserted as the first
-    column, whose statistics follow from the old labels; the other columns are unchanged.
+    column, whose statistics follow from the old index; the other columns are unchanged.
     """
     _check_options(context)
     if _drops_index(context):
@@ -69,7 +69,7 @@ def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
         case _ if context.target_column == inserted_column:
             lineage = resolve_index_lineage(context, node=df_self)
             row_count = resolve_row_count(context, node=df_self)
-            prop = calculate_label_statistic(context, lineage=lineage, row_count=row_count)
+            prop = calculate_index_statistic(context, lineage=lineage, row_count=row_count)
         case _ if context.target_column in self_columns:
             prop = context.state.property_resolver.get_property(
                 node=df_self, property=context.property_name, column_name=context.target_column
@@ -98,7 +98,7 @@ def dataframe_reset_index_dropped_spearman(context: GuaranteeCalculationContext)
     reason="The correlations with the inserted index column depend on the order of the rows",
 )
 def dataframe_reset_index_inserted_spearman() -> None:
-    """The correlations of every column include the inserted column of the old labels."""
+    """The correlations of every column include the inserted column of the old index."""
 
 
 def _drops_index(context: GuaranteeCalculationContext) -> bool:

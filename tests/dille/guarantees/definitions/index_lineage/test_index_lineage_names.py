@@ -31,7 +31,7 @@ class TestCombinedIndexNames(FitArgumentTestCase):
                 if "U" not in statements:
                     assert self.fit_property("X", "index_name") == expected.index.name == "id", (statements, how)
                     continue
-                # pandas names the result after either index, depending on the order of the labels.
+                # pandas names the result after either index, depending on the order of the index entries.
                 assert_not_derivable(lambda: self.fit_property("X", "index_name"), guarantee_prefix="IL-00")
 
     def test_keeps_the_name_of_the_frame_in_a_join_on_a_key_column(self):

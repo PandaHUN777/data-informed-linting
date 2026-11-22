@@ -1,10 +1,10 @@
 """
-Guarantees of `DataFrame.align`, which conforms two frames to the same labels and returns both: `(left, right)`. It
-joins (`join`, by default `outer`) the column labels with `axis=1`, the row labels with `axis=0`, and both by default
-(`axis=None`).
+Guarantees of `DataFrame.align`, which conforms two frames to the same columns and index, and returns both:
+`(left, right)`. It joins (`join`, by default `outer`) the column labels with `axis=1`, the indexes with `axis=0`, and
+both by default (`axis=None`).
 
 - Aligning the columns keeps every row, keeps the columns that remain, and adds all-NaN columns.
-- Aligning the rows depends on how the row labels of both frames relate (see `index_lineage`). Each result only holds
+- Aligning the rows depends on how the indexes of both frames relate (see `index_lineage`). Each result only holds
   the columns of its own frame, so its correlations are kept as long as it keeps every row: added rows are missing
   values, which correlations disregard.
 """
@@ -21,10 +21,10 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
     AlignedRows,
     Alignment,
-    align_label_sets,
+    align_indexes,
     calculate_aligned_column_property,
     get_origin,
-    resolve_label_set,
+    resolve_sized_index,
 )
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import multi_guarantee
@@ -62,7 +62,7 @@ def dataframe_align_columns(context: GuaranteeCalculationContext) -> Any:
 )
 def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
     """
-    The rows follow from how the row labels of both frames relate when they are aligned, and are kept otherwise. Kept
+    The rows follow from how the indexes of both frames relate when they are aligned, and are kept otherwise. Kept
     columns keep their statistics if their rows are unchanged; if rows are only added, their values and correlations are
     kept, and the added rows are missing values. Added columns are all-NaN.
     """
@@ -70,7 +70,7 @@ def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
     columns = get_aligned_columns(context)
     if context.property_name in ("row_count", "shape"):
         if row_count is None:
-            raise GuaranteeNotDerivableError(context, reason="The row labels of the frames are not known to be related")
+            raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
         shape_or_row_count = row_count if context.property_name == "row_count" else (row_count, len(columns))
         return shape_or_row_count
     if context.target_column not in columns:
@@ -134,11 +134,11 @@ def get_aligned_rows(context: GuaranteeCalculationContext) -> tuple[AlignedRows,
 
 
 def get_row_alignment(context: GuaranteeCalculationContext) -> Alignment:
-    """Aligns the row labels of both frames, which both results share (see `align_label_sets`)."""
+    """Aligns the indexes of both frames, which both results share (see `align_indexes`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     frames = (get_self(context), _get_other(context))
-    label_sets = [resolve_label_set(context, node=frame) for frame in frames]
-    alignment = align_label_sets(label_sets, how=get_align_join(kwargs), origin=get_origin(context))
+    indexes = [resolve_sized_index(context, node=frame) for frame in frames]
+    alignment = align_indexes(indexes, how=get_align_join(kwargs), origin=get_origin(context))
     return alignment
 
 

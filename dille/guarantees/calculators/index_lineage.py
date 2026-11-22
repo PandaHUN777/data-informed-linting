@@ -1,30 +1,37 @@
 """
-The `index_lineage` property records how the row labels (the index) of a frame relate to the row labels of other frames.
-It describes the *set* of labels: not their order, and not their values. Operations that pair rows by label (e.g.,
-`DataFrame.join`, column-wise `pandas.concat`, or `DataFrame.align`) can only be derived when the label sets of their
-inputs are provably related, which this property establishes. Its values are:
+The `index_lineage` property records how the index of a frame (the identifiers of its rows) relates to the indexes of
+other frames. It describes the *set* of index entries: not their order, and not their values. Operations that pair rows
+by index (e.g., `DataFrame.join`, column-wise `pandas.concat`, or `DataFrame.align`) can only be derived when the indexes
+of their inputs are provably related, which this property establishes.
 
-- `Range(n)`: the labels `0, ..., n-1`, which are fully known and unique (e.g., after `pandas.read_csv`).
-- `SameAs(origin)`: the label set of the frame created at `origin`. The labels themselves are unknown, but they are unique
-  and never missing (e.g., after `set_index` on a unique key).
-- `SubsetOf(parent, origin)`: an unknown subset of the labels of `parent`, namely the label set of the frame created at
-  `origin` (e.g., after `dropna`). Its size is the frame's `row_count`. The origin distinguishes different subsets of
-  the same parent (e.g., the train and test split), which are not equal.
-- `Unknown()`: anything else, including label sets with duplicate labels.
-- `NoLabels()`: the rows have positions but no labels, as in NumPy arrays and sparse matrices.
+NOTE: pandas calls the entries of an index (like the names of columns) *labels*. Dille deliberately speaks of the index
+and its entries instead, to keep them apart from the labels of features (the column names, e.g., `df["my_feature"]`)
+and from the labels that a model learns (`y`).
 
-Every value other than `Unknown` and `NoLabels` is a *label set*: its labels are unique and never missing. Two frames
-with equal label sets are aligned row for row by pandas, without introducing missing values. Sharing a label set does
-not make correlations between the frames derivable, though, as the same label can hold unrelated rows in each frame.
+The values of the property are:
+
+- `Range(n)`: the entries `0, ..., n-1` of a default index, which are fully known (e.g., after `pandas.read_csv`).
+- `SameAs(origin)`: the index of the frame created at `origin`, whose entries are not known (e.g., after `set_index` on a
+  unique key).
+- `SubsetOf(parent, origin)`: an unknown subset of the entries of the `parent` index, namely the index of the frame
+  created at `origin` (e.g., after `dropna`). Its size is the frame's `row_count`. The origin tells different subsets of
+  the same parent apart (e.g., the train and the test split), which are not equal.
+- `Unknown()`: an index that is not tracked, which may have duplicate or missing entries.
+- `NoIndex()`: no index at all; the rows only have positions, as in NumPy arrays and sparse matrices.
+
+`Range`, `SameAs`, and `SubsetOf` are tracked indexes (see `TrackedIndex`): Dille knows which entries they have relative
+to other tracked indexes, and their entries are unique and never missing. pandas aligns two frames with equal tracked
+indexes row for row, without introducing missing values. Sharing an index does not make correlations between the frames
+derivable, though, as the same entry can identify unrelated rows in each frame.
 
 The `index_name` property records the name of the index (`None` if it is unnamed), which `reset_index` uses to name the
-inserted column. It is a separate property, as most operations that keep the labels also keep the name, but some change
-only one of them (e.g., `rename_axis` renames the index without relabelling the rows).
+inserted column. It is a separate property, as most operations that keep the index also keep its name, but some change
+only one of them (e.g., `rename_axis` renames the index without changing its entries).
 
 Resolve both properties of an input through `resolve_index_lineage` and `resolve_index_name`, as they account for
 in-place mutations of the index (e.g., `df.index = ...`), which are not traced. `resolve_index_lineage` never raises:
-anything that cannot be resolved is `Unknown`, so the guarantees that compare label sets fall back to their
-non-derivable behaviour.
+anything that cannot be resolved is `Unknown`, so the guarantees that compare indexes fall back to their non-derivable
+behaviour.
 """
 
 import logging
@@ -50,7 +57,7 @@ INDEX_NAME = "index_name"
 INDEX_PROPERTIES = (INDEX_LINEAGE, INDEX_NAME)
 
 _INDEX_ATTRIBUTE = "index"
-# Label-based setters that add a row when they assign to a label that does not exist yet (enlargement).
+# Setters that add a row when they assign to an index entry that does not exist yet (enlargement).
 _ENLARGING_INDEXERS = ("loc", "at")
 # Operators whose result is a boolean mask, which selects rows without adding any.
 _MASK_OPERATORS = ("&", "|", "^", "~")
@@ -78,7 +85,7 @@ _MASK_METHODS = (
 
 
 @dataclass(frozen=True)
-class LabelOrigin:
+class IndexOrigin:
     """
     Identifies the frame that a call (or subscript) creates: its node, and the position of the output for calls that
     return several frames (e.g., `train_test_split`). Nodes are compared by identity, which is stable for as long as the
@@ -99,40 +106,51 @@ class IndexLineage:
 
 
 @dataclass(frozen=True)
-class Range(IndexLineage):
-    """The labels `0, ..., length-1` (a default `RangeIndex`)."""
+class TrackedIndex(IndexLineage):
+    """
+    An index whose entries Dille tracks: it knows which entries the index has relative to other tracked indexes (see
+    `contains`), even if it does not know their values. Only indexes whose entries are provably unique and never missing
+    are tracked; an index that may have duplicate or missing entries is `Unknown`. Guarantees therefore rely on a tracked
+    index for three reasons: to relate it to other indexes, to match every entry with at most one row (e.g., the right
+    side of a left join), and to know that no entry is missing (e.g., in the column that `reset_index` inserts).
+    """
+
+
+@dataclass(frozen=True)
+class Range(TrackedIndex):
+    """The entries `0, ..., length-1` of a default index (a `RangeIndex`)."""
 
     length: int
 
 
 @dataclass(frozen=True)
-class SameAs(IndexLineage):
-    """The unique, non-missing labels of the frame created at `origin`, whose values are unknown."""
+class SameAs(TrackedIndex):
+    """The index of the frame created at `origin`, whose entries are not known."""
 
-    origin: LabelOrigin
+    origin: IndexOrigin
 
 
 @dataclass(frozen=True)
-class SubsetOf(IndexLineage):
-    """An unknown subset of the labels of `parent`: the labels of the frame created at `origin`."""
+class SubsetOf(TrackedIndex):
+    """An unknown subset of the entries of the `parent` index: the index of the frame created at `origin`."""
 
-    parent: IndexLineage
-    origin: LabelOrigin
+    parent: TrackedIndex
+    origin: IndexOrigin
 
 
 @dataclass(frozen=True)
 class Unknown(IndexLineage):
-    """Labels that are not known to relate to any other labels, and may contain duplicates or missing values."""
+    """An index that is not tracked: it is not known to relate to other indexes, and may have duplicate or missing entries."""
 
 
 @dataclass(frozen=True)
-class NoLabels(IndexLineage):
-    """Rows that are identified by their position only, as in NumPy arrays and sparse matrices."""
+class NoIndex(IndexLineage):
+    """No index at all: the rows are identified by their position only, as in NumPy arrays and sparse matrices."""
 
 
 @dataclass(frozen=True)
-class LabelSet:
-    """The labels of an input of an operation that aligns rows by label, with its number of rows if it is known."""
+class SizedIndex:
+    """The index of an input of an operation that aligns rows by index, with its number of rows if it is known."""
 
     lineage: IndexLineage
     row_count: int | None
@@ -141,7 +159,7 @@ class LabelSet:
 @dataclass(frozen=True)
 class AlignedRows:
     """
-    How the rows of an input relate to the rows of a result that aligns rows by label (e.g., a join):
+    How the rows of an input relate to the rows of a result that aligns rows by index (e.g., a join):
 
     - `keeps_every_row`: every row of the input appears exactly once in the result.
     - `keeps_only_rows`: every row of the result is a row of the input.
@@ -156,7 +174,7 @@ class AlignedRows:
 
 @dataclass(frozen=True)
 class Alignment:
-    """The labels of a result that aligns rows by label, and how the rows of each input relate to them."""
+    """The index of a result that aligns rows by index, and how the rows of each input relate to it."""
 
     lineage: IndexLineage
     row_count: int | None
@@ -167,33 +185,27 @@ _UNRELATED_ROWS = AlignedRows(keeps_every_row=False, keeps_only_rows=False, adds
 _IDENTICAL_ROWS = AlignedRows(keeps_every_row=True, keeps_only_rows=True, adds_rows=False)
 
 
-def get_origin(context: GuaranteeCalculationContext) -> LabelOrigin:
+def get_origin(context: GuaranteeCalculationContext) -> IndexOrigin:
     """Identifies the frame that the current call creates."""
-    origin = LabelOrigin(node=context.node, output_idx=context.output_idx)
+    origin = IndexOrigin(node=context.node, output_idx=context.output_idx)
     return origin
 
 
 def is_index_attribute(node: nodes.NodeNG) -> bool:
-    """Tests whether a node is the index of a frame (`X.index`), whose labels are those of the frame."""
+    """Tests whether a node is the index of a frame (`X.index`)."""
     is_attribute = isinstance(node, nodes.Attribute) and node.attrname == _INDEX_ATTRIBUTE
     return is_attribute
 
 
-def is_label_set(lineage: IndexLineage) -> bool:
-    """Tests whether a value describes a set of unique, non-missing labels."""
-    is_set = isinstance(lineage, Range | SameAs | SubsetOf)
-    return is_set
-
-
-def subset_of(parent: IndexLineage, *, origin: LabelOrigin) -> IndexLineage:
+def subset_of(parent: IndexLineage, *, origin: IndexOrigin) -> IndexLineage:
     """
-    Describes the labels of a frame whose rows are a subset of the rows of a frame with the `parent` labels, such as a
-    filtered frame. A subset of an array has no labels either, and a subset of unknown labels is unknown.
+    Describes the index of a frame whose rows are a subset of the rows of a frame with the `parent` index, such as a
+    filtered frame. A subset of an array has no index either, and a subset of an untracked index is not tracked.
     """
-    if isinstance(parent, NoLabels):
-        lineage = NoLabels()
+    if isinstance(parent, NoIndex):
+        lineage = NoIndex()
         return lineage
-    if not is_label_set(parent):
+    if not isinstance(parent, TrackedIndex):
         lineage = Unknown()
         return lineage
     lineage = SubsetOf(parent=parent, origin=origin)
@@ -201,12 +213,12 @@ def subset_of(parent: IndexLineage, *, origin: LabelOrigin) -> IndexLineage:
 
 
 def contains(outer: IndexLineage, inner: IndexLineage) -> bool:
-    """Tests whether every label of `inner` is provably a label of `outer`."""
-    if not is_label_set(outer) or not is_label_set(inner):
-        # Without a label set, the labels cannot be related.
+    """Tests whether every entry of the `inner` index is provably an entry of the `outer` index."""
+    if not isinstance(outer, TrackedIndex) or not isinstance(inner, TrackedIndex):
+        # Indexes that are not tracked cannot be related.
         return False
     if outer == inner:
-        # Equal values describe the same labels.
+        # Equal values describe the same index.
         return True
     if isinstance(outer, Range) and isinstance(inner, Range):
         is_prefix = inner.length <= outer.length
@@ -214,7 +226,7 @@ def contains(outer: IndexLineage, inner: IndexLineage) -> bool:
     if isinstance(inner, SubsetOf):
         is_contained = contains(outer, inner.parent)
         return is_contained
-    # The labels of different origins are not known to relate.
+    # The indexes of different origins are not known to relate.
     return False
 
 
@@ -222,7 +234,7 @@ def resolve_index_lineage(context: GuaranteeCalculationContext, *, node: nodes.N
     """
     Resolves the `index_lineage` of an input of the current call. This never raises: when the lineage cannot be
     resolved (e.g., because an operation has no guarantee for it), or when the index of the input was mutated in place
-    before the call (e.g., `df.index = ...`), the labels are `Unknown`.
+    before the call (e.g., `df.index = ...`), the index is `Unknown`.
     """
     try:
         is_mutated = _is_index_mutated_in_place(context, node=node, include_name_changes=False)
@@ -250,7 +262,7 @@ def resolve_index_name(context: GuaranteeCalculationContext, *, node: nodes.Node
 
 
 def inherit_index_property(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> Any:
-    """Calculates the `index_lineage` or `index_name` of a result that keeps the labels of `data` and their order."""
+    """Calculates the `index_lineage` or `index_name` of a result that keeps the index of `data`."""
     if context.property_name == INDEX_NAME:
         name = resolve_index_name(context, node=data)
         return name
@@ -283,7 +295,7 @@ def fresh_index_property(context: GuaranteeCalculationContext) -> Any:
 
 
 def get_fresh_range(context: GuaranteeCalculationContext) -> IndexLineage:
-    """Describes a new default index of the result of the current call, which has one label per row."""
+    """Describes a new default index of the result of the current call, which has one entry per row."""
     row_count = get_output_row_count(context)
     if row_count is None:
         lineage = Unknown()
@@ -333,7 +345,7 @@ def calculate_node_property(
     property_name: str,
     target_column: Any = None,
 ) -> Any:
-    """Calculates a property of the result of a call (e.g., the origin of a label set) through its guarantees."""
+    """Calculates a property of the result of a call (e.g., the origin of a tracked index) through its guarantees."""
     request = GuaranteeRequest(
         state=context.state,
         node=node,
@@ -347,9 +359,9 @@ def calculate_node_property(
 
 def is_unique_column(get_property: Callable[[str, Any], Any], *, column: Any) -> bool:
     """
-    Tests whether the values of a column are provably unique and never missing, so that they can serve as a label set
-    (e.g., as the key of `set_index`). `get_property(name, column)` resolves a property of the frame that holds the column.
-    This never raises: a column whose properties cannot be resolved is not known to be unique.
+    Tests whether the values of a column are provably unique and never missing, so that they can serve as a tracked
+    index (e.g., as the key of `set_index`). `get_property(name, column)` resolves a property of the frame that holds
+    the column. This never raises: a column whose properties cannot be resolved is not known to be unique.
 
     Besides `nunique == row_count`, the value counts must sum to `row_count`. Under the sampling design decision, the
     statistics of a sample describe the sampled population, so `nunique` alone can coincide with the size of a sample of
@@ -370,18 +382,18 @@ def is_unique_column(get_property: Callable[[str, Any], Any], *, column: Any) ->
     return is_unique
 
 
-def resolve_label_set(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> LabelSet:
-    """Resolves the labels of an input of an operation that aligns rows by label, and its number of rows if known."""
+def resolve_sized_index(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> SizedIndex:
+    """Resolves the index of an input of an operation that aligns rows by index, and its number of rows if known."""
     lineage = resolve_index_lineage(context, node=node)
     row_count = resolve_row_count(context, node=node)
     if isinstance(lineage, Range) and row_count is not None and row_count != lineage.length:
         # The properties contradict each other, so neither is trusted.
-        label_set = LabelSet(lineage=Unknown(), row_count=None)
-        return label_set
+        sized_index = SizedIndex(lineage=Unknown(), row_count=None)
+        return sized_index
     if isinstance(lineage, Range):
         row_count = lineage.length
-    label_set = LabelSet(lineage=lineage, row_count=row_count)
-    return label_set
+    sized_index = SizedIndex(lineage=lineage, row_count=row_count)
+    return sized_index
 
 
 def resolve_row_count(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> int | None:
@@ -398,22 +410,22 @@ def resolve_row_count(context: GuaranteeCalculationContext, *, node: nodes.NodeN
     return row_count
 
 
-def align_label_sets(label_sets: Sequence[LabelSet], *, how: str, origin: LabelOrigin) -> Alignment:
+def align_indexes(indexes: Sequence[SizedIndex], *, how: str, origin: IndexOrigin) -> Alignment:
     """
-    Calculates the labels of a result that aligns the rows of its inputs by label, as joins do: `left` and `right` keep
-    the labels of the first and last input, `inner` keeps the labels that all inputs share, and `outer` keeps the labels
-    of any input. The rows are only related when the inputs have unique labels, as a duplicate label repeats the
-    matching rows of the other inputs.
+    Calculates the index of a result that aligns the rows of its inputs by index, as joins do: `left` and `right` keep
+    the index of the first and last input, `inner` keeps the entries that all inputs share, and `outer` keeps the entries
+    of any input. The rows are only related when the indexes are tracked, as a duplicate entry repeats the matching rows
+    of the other inputs.
     """
     match how:
         case "left":
-            alignment = _align_on_anchor(label_sets, anchor_idx=0)
+            alignment = _align_on_anchor(indexes, anchor_idx=0)
         case "right":
-            alignment = _align_on_anchor(label_sets, anchor_idx=len(label_sets) - 1)
+            alignment = _align_on_anchor(indexes, anchor_idx=len(indexes) - 1)
         case "inner":
-            alignment = _align_on_intersection(label_sets, origin=origin)
+            alignment = _align_on_intersection(indexes, origin=origin)
         case "outer":
-            alignment = _align_on_union(label_sets)
+            alignment = _align_on_union(indexes)
         case _:
             raise ValueError(f"Rows cannot be aligned with how={how!r}")
     return alignment
@@ -435,7 +447,7 @@ def calculate_aligned_column_property(
     if property_name in ("value_counts", "nunique"):
         if not rows.keeps_every_row:
             raise GuaranteeNotDerivableError(
-                context, reason="Which rows of this column remain depends on row labels that are not known to be related"
+                context, reason="Which rows of this column remain depends on indexes that are not known to be related"
             )
         prop = context.state.property_resolver.get_property(node=data, property=property_name, column_name=column)
         return prop
@@ -457,39 +469,40 @@ def _calculate_aligned_hasna(context: GuaranteeCalculationContext, *, input_hasn
         # Removing (or repeating) rows cannot introduce missing values.
         return False
     raise GuaranteeNotDerivableError(
-        context, reason="Whether missing values remain or are added depends on row labels that are not known to be related"
+        context, reason="Whether missing values remain or are added depends on indexes that are not known to be related"
     )
 
 
-def _align_on_anchor(label_sets: Sequence[LabelSet], *, anchor_idx: int) -> Alignment:
-    """A left (or right) join keeps the labels of the anchor, provided that the other inputs have unique labels."""
-    anchor = label_sets[anchor_idx]
-    others_are_unique = all(is_label_set(item.lineage) for idx, item in enumerate(label_sets) if idx != anchor_idx)
+def _align_on_anchor(indexes: Sequence[SizedIndex], *, anchor_idx: int) -> Alignment:
+    """A left (or right) join keeps the index of the anchor, provided that the indexes of the other inputs are unique."""
+    anchor = indexes[anchor_idx]
+    # The entries of a tracked index are unique, so every row of the anchor matches at most one row of the others.
+    others_are_unique = all(isinstance(item.lineage, TrackedIndex) for idx, item in enumerate(indexes) if idx != anchor_idx)
     if not others_are_unique:
-        alignment = _unknown_alignment(len(label_sets))
+        alignment = _unknown_alignment(len(indexes))
         return alignment
     inputs = list()
-    for idx, item in enumerate(label_sets):
+    for idx, item in enumerate(indexes):
         rows = _IDENTICAL_ROWS if idx == anchor_idx else _relate(item, result=anchor)
         inputs.append(rows)
     alignment = Alignment(lineage=anchor.lineage, row_count=anchor.row_count, inputs=tuple(inputs))
     return alignment
 
 
-def _align_on_intersection(label_sets: Sequence[LabelSet], *, origin: LabelOrigin) -> Alignment:
-    """An inner join keeps the shared labels, which are those of an input that every other input contains."""
-    if not all(is_label_set(item.lineage) for item in label_sets):
-        alignment = _unknown_alignment(len(label_sets))
+def _align_on_intersection(indexes: Sequence[SizedIndex], *, origin: IndexOrigin) -> Alignment:
+    """An inner join keeps the shared entries, which are those of an input that every other input contains."""
+    if not all(isinstance(item.lineage, TrackedIndex) for item in indexes):
+        alignment = _unknown_alignment(len(indexes))
         return alignment
-    smallest = [item for item in label_sets if all(contains(other.lineage, item.lineage) for other in label_sets)]
+    smallest = [item for item in indexes if all(contains(other.lineage, item.lineage) for other in indexes)]
     if len(smallest) > 0:
         result = smallest[0]
     else:
-        # The shared labels are a subset of the labels of any input.
-        result = LabelSet(lineage=subset_of(label_sets[0].lineage, origin=origin), row_count=None)
+        # The shared entries are a subset of the entries of any input.
+        result = SizedIndex(lineage=subset_of(indexes[0].lineage, origin=origin), row_count=None)
     inputs = list()
-    for item in label_sets:
-        is_smallest = all(contains(other.lineage, item.lineage) for other in label_sets)
+    for item in indexes:
+        is_smallest = all(contains(other.lineage, item.lineage) for other in indexes)
         rows = _refine_by_size(
             keeps_every_row=is_smallest, keeps_only_rows=True, input_rows=item.row_count, result_rows=result.row_count
         )
@@ -498,16 +511,16 @@ def _align_on_intersection(label_sets: Sequence[LabelSet], *, origin: LabelOrigi
     return alignment
 
 
-def _align_on_union(label_sets: Sequence[LabelSet]) -> Alignment:
-    """An outer join keeps every label, which are those of an input that contains every other input."""
-    if not all(is_label_set(item.lineage) for item in label_sets):
-        alignment = _unknown_alignment(len(label_sets))
+def _align_on_union(indexes: Sequence[SizedIndex]) -> Alignment:
+    """An outer join keeps every entry, which are those of an input that contains every other input."""
+    if not all(isinstance(item.lineage, TrackedIndex) for item in indexes):
+        alignment = _unknown_alignment(len(indexes))
         return alignment
-    largest = [item for item in label_sets if all(contains(item.lineage, other.lineage) for other in label_sets)]
-    result = largest[0] if len(largest) > 0 else LabelSet(lineage=Unknown(), row_count=None)
+    largest = [item for item in indexes if all(contains(item.lineage, other.lineage) for other in indexes)]
+    result = largest[0] if len(largest) > 0 else SizedIndex(lineage=Unknown(), row_count=None)
     inputs = list()
-    for item in label_sets:
-        is_largest = all(contains(item.lineage, other.lineage) for other in label_sets)
+    for item in indexes:
+        is_largest = all(contains(item.lineage, other.lineage) for other in indexes)
         rows = _refine_by_size(
             keeps_every_row=True, keeps_only_rows=is_largest, input_rows=item.row_count, result_rows=result.row_count
         )
@@ -516,7 +529,7 @@ def _align_on_union(label_sets: Sequence[LabelSet]) -> Alignment:
     return alignment
 
 
-def _relate(item: LabelSet, *, result: LabelSet) -> AlignedRows:
+def _relate(item: SizedIndex, *, result: SizedIndex) -> AlignedRows:
     keeps_every_row = contains(result.lineage, item.lineage)
     keeps_only_rows = contains(item.lineage, result.lineage)
     rows = _refine_by_size(
@@ -532,9 +545,9 @@ def _refine_by_size(
     *, keeps_every_row: bool, keeps_only_rows: bool, input_rows: int | None, result_rows: int | None
 ) -> AlignedRows:
     """
-    Completes the relation between the rows of an input and of the result with their sizes: one set of unique labels
-    that contains another set of the same size is equal to it, and a result that contains an input has rows that the
-    input lacks if it is larger.
+    Completes the relation between the rows of an input and of the result with their sizes: a tracked index that
+    contains another one of the same size is equal to it (their entries are unique), and a result that contains an input
+    has rows that the input lacks if it is larger.
     """
     sizes_are_known = input_rows is not None and result_rows is not None
     if sizes_are_known and input_rows == result_rows and (keeps_every_row or keeps_only_rows):
@@ -560,7 +573,7 @@ def _is_index_mutated_in_place(context: GuaranteeCalculationContext, *, node: no
     the current call. Such mutations are not traced, so the frame's properties would describe the index before them:
 
     - Assigning a new index (`df.index = ...`, also as which `df.index.rename(..., inplace=True)` is preprocessed).
-    - Enlarging the frame by assigning to a new label (`df.loc[label] = ...` or `df.at[...] = ...`).
+    - Enlarging the frame by assigning to a new index entry (`df.loc[entry] = ...` or `df.at[...] = ...`).
     - For the name: assigning to an attribute of any index (`df.index.name = ...`), as frames can share index objects.
 
     The analysis rewrites other in-place operations (e.g., `df.set_index(..., inplace=True)`) into assignments.
@@ -584,9 +597,9 @@ def _is_index_mutated_in_place(context: GuaranteeCalculationContext, *, node: no
             if include_name_changes and _changes_any_index(target):
                 # Index objects are shared between frames, so changing an attribute of one changes the others.
                 return True
-            changes_labels = _changes_labels(context, target=target)
-            if changes_labels and _refers_to(context, target=target, frame_assignment=frame_assignment):
-                # The labels of the frame are replaced or extended.
+            changes_index = _changes_index(context, target=target)
+            if changes_index and _refers_to(context, target=target, frame_assignment=frame_assignment):
+                # The index of the frame is replaced or extended.
                 return True
     # No statement mutates the index in place.
     return False
@@ -642,14 +655,14 @@ def _changes_any_index(target: nodes.NodeNG) -> bool:
     return False
 
 
-def _changes_labels(context: GuaranteeCalculationContext, *, target: nodes.NodeNG) -> bool:
+def _changes_index(context: GuaranteeCalculationContext, *, target: nodes.NodeNG) -> bool:
     """Tests whether an assignment target replaces the index of a frame, or can add a row to it."""
     replaces_index = isinstance(target, nodes.AssignAttr) and target.attrname == _INDEX_ATTRIBUTE
     if replaces_index:
-        # `df.index = ...` replaces the labels.
+        # `df.index = ...` replaces the index.
         return True
     if not isinstance(target, nodes.Subscript):
-        # Other attributes (e.g., `df.columns`) do not change the row labels.
+        # Other attributes (e.g., `df.columns`) do not change the index.
         return False
     indexer = target.value
     is_enlarging_indexer = isinstance(indexer, nodes.Attribute) and indexer.attrname in _ENLARGING_INDEXERS

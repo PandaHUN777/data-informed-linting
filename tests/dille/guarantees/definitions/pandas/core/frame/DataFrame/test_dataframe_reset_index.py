@@ -66,7 +66,7 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         self._walk('X = X.rename(columns={"x1": "index", "x2": "level_0"})\nX = X.reset_index()')
         assert_caused_by(lambda: self.fit_property("X", "columns"), ValueError)
 
-    def test_counts_unique_labels_of_a_subset_but_not_their_values(self):
+    def test_counts_the_unique_entries_of_a_subset_but_not_their_values(self):
         expected = load(_MIXED)[["x1", "x2"]].dropna(subset=["x1"]).reset_index()
         self._walk('X = X.dropna(subset=["x1"])\nX = X.reset_index()', data=_MIXED)
         assert self.fit_property("X", "row_count") == len(expected)
@@ -74,7 +74,7 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "hasna", "index") is False
         assert_not_derivable(lambda: self.fit_property("X", "value_counts", "index"), guarantee_prefix="DF-0026")
 
-    def test_rejects_statistics_of_unknown_labels(self):
+    def test_rejects_statistics_of_unknown_indexes(self):
         self._walk("X = X.sample(n=100, replace=True)\nX = X.reset_index()")
         assert self.fit_property("X", "columns") == ["index", "x1", "x2"]
         for property_name in ["nunique", "value_counts", "hasna"]:

@@ -21,18 +21,18 @@ from dille.guarantees.decorators import guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 
 _SUBSCRIPT_ENDPOINT = "dille.guarantees.subscript"
-_LABEL_INDEXER = "loc"
-_POSITION_INDEXER = "iloc"
+_LOC_INDEXER = "loc"
+_ILOC_INDEXER = "iloc"
 
 
 class _Selection(Enum):
-    """What a subscript selects, as far as it affects the row labels."""
+    """What a subscript selects, as far as it affects the index."""
 
-    # Every row, with its label (e.g., a column selection).
+    # Every row, with its index entry (e.g., a column selection).
     ALL_ROWS = auto()
-    # A subset of the rows, with their labels.
+    # A subset of the rows, with their index entries.
     SOME_ROWS = auto()
-    # Rows that may repeat (e.g., a list of labels with duplicates), or a single row (whose labels are the columns).
+    # Rows that may repeat (e.g., a list of index entries with duplicates), or a single row (indexed by the columns).
     UNKNOWN = auto()
 
 
@@ -43,14 +43,14 @@ class _Selection(Enum):
 )
 def subscript_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Selecting columns keeps every row; selecting rows by a boolean mask, a slice, or distinct labels or positions keeps a
+    Selecting columns keeps every row; selecting rows by a boolean mask, a slice, or distinct index entries or positions keeps a
     subset of them. For a DataFrame, any other key selects either columns or rows by a mask, which both keep a subset.
     The name of the index is kept, unless a single row is selected.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     frame = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
     key = kwargs.get_node(keyword="slice")
-    is_indexer = isinstance(frame, nodes.Attribute) and frame.attrname in (_LABEL_INDEXER, _POSITION_INDEXER)
+    is_indexer = isinstance(frame, nodes.Attribute) and frame.attrname in (_LOC_INDEXER, _ILOC_INDEXER)
     if is_indexer:
         selection = _get_indexer_selection(context, indexer=frame.attrname, key=key)
         frame = frame.expr
@@ -70,12 +70,12 @@ def subscript_index(context: GuaranteeCalculationContext) -> Any:
 
 def _get_subscript_selection(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG, key: nodes.NodeNG) -> _Selection:
     """
-    `df[key]` selects columns by label, or rows by a boolean mask or a slice. For a Series, it selects rows by label,
-    which a list of labels may repeat.
+    `df[key]` selects columns by label, or rows by a boolean mask or a slice. For a Series, it selects rows by index
+    entry, which a list of entries may repeat.
     """
     value = _resolve_name(context, node=key)
     if isinstance(value, nodes.Const):
-        # A column of a DataFrame, or a single value of a Series (whose labels are irrelevant).
+        # A column of a DataFrame, or a single value of a Series (whose index is irrelevant).
         return _Selection.ALL_ROWS
     if is_mask_or_slice(context, node=key):
         # A boolean mask or a slice selects rows.
@@ -84,42 +84,42 @@ def _get_subscript_selection(context: GuaranteeCalculationContext, *, frame: nod
         selection = _get_list_selection(context, frame=frame, elements=value.elts)
         return selection
     if _is_dataframe(context, frame=frame):
-        # A DataFrame key selects columns, or rows by a mask, so the labels are a subset either way.
+        # A DataFrame key selects columns, or rows by a mask, so the index is a subset either way.
         return _Selection.SOME_ROWS
-    # A Series may select repeated labels.
+    # A Series may select repeated index entries.
     return _Selection.UNKNOWN
 
 
 def _get_list_selection(
     context: GuaranteeCalculationContext, *, frame: nodes.NodeNG, elements: list[nodes.NodeNG]
 ) -> _Selection:
-    """A list of column labels selects columns; distinct row labels (of a Series) select a subset of its rows."""
+    """A list of column labels selects columns; distinct index entries (of a Series) select a subset of its rows."""
     values = [_resolve_name(context, node=element) for element in elements]
     if not all(isinstance(value, nodes.Const) for value in values):
-        # Computed labels are not resolved.
+        # Computed keys are not resolved.
         return _Selection.UNKNOWN
-    labels = [value.value for value in values]
-    if all(isinstance(label, bool) for label in labels):
+    keys = [value.value for value in values]
+    if all(isinstance(key, bool) for key in keys):
         # A boolean list is a mask of the rows.
         return _Selection.SOME_ROWS
     try:
         columns = list(context.state.property_resolver.get_property(node=frame, property="columns"))
     except Exception:
         columns = list()
-    if len(labels) > 0 and all(label in columns for label in labels):
+    if len(keys) > 0 and all(key in columns for key in keys):
         # Column labels select columns.
         return _Selection.ALL_ROWS
-    if len(set(labels)) == len(labels):
-        # Distinct labels select distinct rows (pandas raises for absent ones), or columns that were not resolved.
+    if len(set(keys)) == len(keys):
+        # Distinct index entries select distinct rows (pandas raises for absent ones), or columns that were not resolved.
         return _Selection.SOME_ROWS
-    # Repeated row labels repeat rows.
+    # Repeated index entries repeat rows.
     return _Selection.UNKNOWN
 
 
 def _get_indexer_selection(context: GuaranteeCalculationContext, *, indexer: str, key: nodes.NodeNG) -> _Selection:
     """
     `df.loc[rows, columns]` and `df.iloc[rows, columns]` select rows by the first key: every row for `:`, a subset for a
-    mask, a slice, or distinct labels (positions). A single label (position) selects one row, which is a Series indexed
+    mask, a slice, or distinct index entries (positions). A single entry (position) selects one row, which is a Series indexed
     by the columns.
     """
     row_key = key.elts[0] if isinstance(key, nodes.Tuple) else key
@@ -130,7 +130,7 @@ def _get_indexer_selection(context: GuaranteeCalculationContext, *, indexer: str
         # `:` selects every row.
         return _Selection.ALL_ROWS
     is_mask = is_mask_or_slice(context, node=row_key)
-    if is_mask and (indexer == _LABEL_INDEXER or isinstance(_resolve_name(context, node=row_key), nodes.Slice)):
+    if is_mask and (indexer == _LOC_INDEXER or isinstance(_resolve_name(context, node=row_key), nodes.Slice)):
         # `iloc` does not accept a boolean Series, so only its slices are recognized.
         return _Selection.SOME_ROWS
     value = _resolve_name(context, node=row_key)
@@ -139,10 +139,10 @@ def _get_indexer_selection(context: GuaranteeCalculationContext, *, indexer: str
         return _Selection.UNKNOWN
     values = [_resolve_name(context, node=element) for element in value.elts]
     if not all(isinstance(element, nodes.Const) for element in values):
-        # Computed labels (positions) are not resolved.
+        # Computed index entries (positions) are not resolved.
         return _Selection.UNKNOWN
-    labels = [element.value for element in values]
-    is_distinct = len(set(labels)) == len(labels)
+    keys = [element.value for element in values]
+    is_distinct = len(set(keys)) == len(keys)
     selection = _Selection.SOME_ROWS if is_distinct else _Selection.UNKNOWN
     return selection
 

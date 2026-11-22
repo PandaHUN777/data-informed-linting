@@ -1,4 +1,4 @@
-"""Guarantees of the `index_lineage` and `index_name` of pandas functions that keep or replace the labels of their input."""
+"""Guarantees of the `index_lineage` and `index_name` of pandas functions that keep or replace the index of their input."""
 
 from typing import Any
 
@@ -22,7 +22,7 @@ from dille.guarantees.decorators import guarantee
     applies_to=INDEX_PROPERTIES,
 )
 def get_dummies_index(context: GuaranteeCalculationContext) -> Any:
-    """Encoding replaces columns by indicator columns, and keeps every row with its label."""
+    """Encoding replaces columns by indicator columns, and keeps every row with its index entry."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     index_property = inherit_index_property(context, data=data)
@@ -36,8 +36,8 @@ def get_dummies_index(context: GuaranteeCalculationContext) -> Any:
 )
 def to_numeric_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Converting a Series keeps its labels. Converting an array (or a list) returns an array, which the lineage of the
-    input already describes as having no labels.
+    Converting a Series keeps its index. Converting an array (or a list) returns an array, which the lineage of the
+    input already describes as having no index.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = kwargs.get(keyword="arg", obj_type=nodes.NodeNG)
@@ -53,7 +53,7 @@ def to_numeric_index(context: GuaranteeCalculationContext) -> Any:
 def melt_index(context: GuaranteeCalculationContext) -> Any:
     """
     Melting stacks the value columns, which gives a new default index (`ignore_index=True`, the default). Otherwise, the
-    labels of the input repeat once per value column, so they are unknown, but the name of the index is kept.
+    index entries of the input repeat once per value column, so the index is unknown, but its name is kept.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     ignores_index = kwargs.get_const(keyword="ignore_index") is not False

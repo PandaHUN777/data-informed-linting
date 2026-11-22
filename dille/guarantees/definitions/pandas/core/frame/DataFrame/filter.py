@@ -1,7 +1,7 @@
 """
-Guarantees of `DataFrame.filter`, which keeps the labels that match `items`, `like`, or `regex`. For a DataFrame, it
-filters the columns by default; filtering the index (`axis=0`, or any Series) depends on the index labels, which are
-only known for a default index (see `index_lineage`).
+Guarantees of `DataFrame.filter`, which keeps the column labels (or index entries) that match `items`, `like`, or
+`regex`. For a DataFrame, it filters the columns by default; filtering the index (`axis=0`, or any Series) depends on
+the index entries, which are only known for a default index (see `index_lineage`).
 """
 
 import re
@@ -57,10 +57,10 @@ def dataframe_filter_columns(context: GuaranteeCalculationContext) -> Any:
     api_endpoints=_FILTER_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
     precondition=lambda context: not filters_columns(context) and not _is_derivable_index_filter(context),
-    reason="Filtering along the index keeps the rows whose index labels match, which depends on the index labels",
+    reason="Filtering along the index keeps the rows whose index entries match, which depends on the index entries",
 )
 def dataframe_filter_index() -> None:
-    """The index labels are not known, so which rows remain is unknown."""
+    """The index entries are not known, so which rows remain is unknown."""
 
 
 @multi_guarantee(
@@ -71,7 +71,7 @@ def dataframe_filter_index() -> None:
 )
 def dataframe_filter_known_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Filtering the labels of a default index keeps a known number of rows; if it keeps every row, every property is
+    Filtering the entries of a default index keeps a known number of rows; if it keeps every row, every property is
     unchanged. Keeping a subset of the rows cannot introduce missing values.
     """
     df_self = get_self(context)
@@ -116,25 +116,25 @@ def _is_derivable_index_filter(context: GuaranteeCalculationContext) -> bool:
 
 def _count_kept_rows(context: GuaranteeCalculationContext) -> int | None:
     """
-    Counts the rows whose labels match, which is only known for a default index (the labels `0, ..., n-1`). Like pandas,
-    `items` keeps the distinct labels that exist, and `like` and `regex` match the labels as strings.
+    Counts the rows whose index entries match, which is only known for a default index (the entries `0, ..., n-1`).
+    Like pandas, `items` keeps the distinct entries that exist, and `like` and `regex` match the entries as strings.
     """
     lineage = resolve_index_lineage(context, node=get_self(context))
     if not isinstance(lineage, Range):
-        # Other labels are not known.
+        # The entries of other indexes are not known.
         return None
-    labels = range(lineage.length)
+    entries = range(lineage.length)
     selector, pattern = _get_selector(context)
     if selector == "items":
         items = pattern if isinstance(pattern, list | tuple) else [pattern]
-        kept_labels = {item for item in items if not isinstance(item, bool) and item in labels}
-        kept_rows = len(kept_labels)
+        kept_entries = {item for item in items if not isinstance(item, bool) and item in entries}
+        kept_rows = len(kept_entries)
         return kept_rows
     if selector == "like":
-        kept_rows = sum(1 for label in labels if pattern in str(label))
+        kept_rows = sum(1 for entry in entries if pattern in str(entry))
         return kept_rows
     matcher = re.compile(pattern)
-    kept_rows = sum(1 for label in labels if matcher.search(str(label)) is not None)
+    kept_rows = sum(1 for entry in entries if matcher.search(str(entry)) is not None)
     return kept_rows
 
 

@@ -1,6 +1,6 @@
 """
-Specifications of the guarantees of DataFrame methods that select rows by label: `reindex` and `filter` along the rows,
-and `drop` of rows. They are derivable as far as the labels are known (see `index_lineage`). Compared with the values
+Specifications of the guarantees of DataFrame methods that select rows by index entry: `reindex` and `filter` along
+the rows, and `drop` of rows. They are derivable as far as the index is known (see `index_lineage`). Compared with the values
 that pandas calculates.
 """
 
@@ -15,7 +15,7 @@ _LABELS = "binary_labels"
 _COLUMNS = ["x1", "x2", "x3", "color"]
 
 
-class _RowLabelTestCase(FitArgumentTestCase):
+class _IndexSelectionTestCase(FitArgumentTestCase):
     def _walk(self, statements: str) -> None:
         self.walk_body(f'X = data[{_COLUMNS!r}]\n{statements}\ny = labels["y"]', data=_MIXED, labels=_LABELS)
 
@@ -24,16 +24,16 @@ class _RowLabelTestCase(FitArgumentTestCase):
         return data
 
 
-class TestReindexRows(_RowLabelTestCase):
-    def test_reindexes_to_literal_labels_of_a_default_index(self):
+class TestReindexRows(_IndexSelectionTestCase):
+    def test_reindexes_a_default_index_to_literal_entries(self):
         data = self._data()
-        for labels in [[0, 1, 2], [0, 1, 20000], list(range(len(data))), list(range(len(data) + 5))]:
-            expected = data.reindex(labels)
-            self._walk(f"X = X.reindex({labels!r})")
+        for entries in [[0, 1, 2], [0, 1, 20000], list(range(len(data))), list(range(len(data) + 5))]:
+            expected = data.reindex(entries)
+            self._walk(f"X = X.reindex({entries!r})")
             assert self.fit_property("X", "columns") == _COLUMNS
-            assert self.fit_property("X", "row_count") == len(expected), labels[:3]
-            assert self.fit_property("X", "hasna", "x3") == expected["x3"].hasnans, labels[:3]
-            if set(data.index) <= set(labels):
+            assert self.fit_property("X", "row_count") == len(expected), entries[:3]
+            assert self.fit_property("X", "hasna", "x3") == expected["x3"].hasnans, entries[:3]
+            if set(data.index) <= set(entries):
                 # Every row is kept; added rows are missing values.
                 assert self.fit_property("X", "value_counts", "color") == expected["color"].value_counts().to_dict()
             else:
@@ -41,7 +41,7 @@ class TestReindexRows(_RowLabelTestCase):
         self._walk("X = X.reindex([0, 1, 2])")
         assert self.fit_property("X", "index_lineage") == Range(length=3)
 
-    def test_reindexes_to_the_labels_of_a_subset(self):
+    def test_reindexes_to_the_index_of_a_subset(self):
         data = self._data()
         subset = data.dropna(subset=["x1"])
         expected = data.reindex(index=subset.index)
@@ -52,7 +52,7 @@ class TestReindexRows(_RowLabelTestCase):
         lineage = self.fit_property("X", "index_lineage")
         assert isinstance(lineage, SubsetOf) and "dropna" in lineage.origin.node.as_string()
 
-    def test_reindexes_a_subset_to_the_labels_of_its_frame(self):
+    def test_reindexes_a_subset_to_the_index_of_its_frame(self):
         data = self._data()
         expected = data.dropna(subset=["x1"]).reindex(data.index)
         self._walk('S = X.dropna(subset=["x1"])\nX = S.reindex(X.index)')
@@ -62,15 +62,15 @@ class TestReindexRows(_RowLabelTestCase):
         assert self.fit_property("X", "hasna", "x1") is expected["x1"].hasnans is True
         assert self.fit_property("X", "index_lineage") == Range(length=len(data))
 
-    def test_rejects_unresolved_labels_and_fill_values(self):
+    def test_rejects_unresolved_indexes_and_fill_values(self):
         self._walk("L = X.x1\nX = X.reindex(L)")
         assert_caused_by(lambda: self.fit_property("X", "row_count"), GuaranteeNotImplementedError)
         self._walk("X = X.reindex([0, 20000], fill_value=0)")
         assert_caused_by(lambda: self.fit_property("X", "hasna", "x3"), GuaranteeNotImplementedError)
 
 
-class TestDropRows(_RowLabelTestCase):
-    def test_counts_the_rows_that_literal_labels_remove(self):
+class TestDropRows(_IndexSelectionTestCase):
+    def test_counts_the_rows_that_literal_index_entries_remove(self):
         data = self._data()
         cases = [
             ("X = X.drop(index=[0, 1])", data.drop(index=[0, 1])),
@@ -86,7 +86,7 @@ class TestDropRows(_RowLabelTestCase):
             assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0015")
             assert self.fit_property("X", "hasna", "x3") is False
 
-    def test_counts_the_rows_that_the_labels_of_a_subset_remove(self):
+    def test_counts_the_rows_that_the_index_of_a_subset_removes(self):
         data = self._data()
         sample = data.sample(n=100, random_state=0)
         expected = data.drop(sample.index)
@@ -99,14 +99,14 @@ class TestDropRows(_RowLabelTestCase):
         # `df.drop(df[mask].index)`: how many rows the mask selects depends on the data.
         self._walk('S = X[X["x3"] > 0]\nX = X.drop(S.index)')
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0015")
-        # Labels of a frame with duplicate labels remove every row with that label.
+        # An entry of an index with duplicate entries removes every row with that entry.
         self._walk('X = X.set_index("color")\nX = X.drop(index=["red"])')
         assert self.fit_property("X", "index_lineage") == Unknown()
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0015")
 
 
-class TestFilterRows(_RowLabelTestCase):
-    def test_counts_the_rows_whose_default_labels_match(self):
+class TestFilterRows(_IndexSelectionTestCase):
+    def test_counts_the_rows_whose_default_index_entries_match(self):
         data = self._data()
         cases = [
             ("X = X.filter(items=[0, 5, 20000], axis=0)", data.filter(items=[0, 5, 20000], axis=0)),
@@ -121,13 +121,13 @@ class TestFilterRows(_RowLabelTestCase):
             assert_not_derivable(lambda: self.fit_property("X", "hasna", "x1"), guarantee_prefix="DF-0055")
             assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0055")
 
-    def test_keeps_every_property_if_every_label_matches(self):
+    def test_keeps_every_property_if_every_index_entry_matches(self):
         data = self._data()
         expected = data.filter(regex="[0-9]", axis=0)
         self._walk('X = X.filter(regex="[0-9]", axis=0)')
         assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
         assert self.fit_property("X", "hasna", "x1") is expected["x1"].hasnans is True
 
-    def test_rejects_rows_of_unknown_labels(self):
+    def test_rejects_rows_of_unknown_indexes(self):
         self._walk('X = X.set_index("color")\nX = X.filter(like="r", axis=0)')
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0055")

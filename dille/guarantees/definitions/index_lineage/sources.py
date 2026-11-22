@@ -1,4 +1,4 @@
-"""Guarantees of the operations that create the row labels of a frame: file readers and the pandas constructors."""
+"""Guarantees of the operations that create the index of a frame: file readers and the pandas constructors."""
 
 import re
 from collections.abc import Hashable
@@ -14,7 +14,7 @@ from dille.guarantees.calculators.index_lineage import (
     INDEX_NAME,
     INDEX_PROPERTIES,
     IndexLineage,
-    NoLabels,
+    NoIndex,
     Range,
     SameAs,
     Unknown,
@@ -45,13 +45,13 @@ _UNNAMED_COLUMN_PATTERN = re.compile(r"Unnamed: \d+")
 )
 def read_file_index(context: GuaranteeCalculationContext) -> Any:
     """
-    A file is read with a new default index, one label per row, unless `index_col` makes a column the index. Such a
-    key gives a label set of its own if it is provably unique and complete; otherwise (e.g., several key columns, whose
-    joint uniqueness is not known), the labels are unknown. With `chunksize` or `iterator`, the result is a reader
+    A file is read with a new default index, one entry per row, unless `index_col` makes a column the index. Such a key
+    gives a tracked index of its own if it is provably unique and complete; otherwise (e.g., several key columns, whose
+    joint uniqueness is not known), the index is unknown. With `chunksize` or `iterator`, the result is a reader
     rather than a frame.
 
     NOTE: The data loaders read the file without `index_col`, so the key column remains in the loaded data at its
-    position in the file. Its properties, and the label of a key given by position, are resolved from that data.
+    position in the file. Its properties, and the column label of a key given by position, are resolved from that data.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     returns_reader = _returns_reader(kwargs)
@@ -82,9 +82,9 @@ def read_file_index(context: GuaranteeCalculationContext) -> Any:
 )
 def dataframe_constructor_index(context: GuaranteeCalculationContext) -> Any:
     """
-    A DataFrame takes its labels from `index` when it is given: data with labels (a DataFrame or Series) is reindexed
-    to them, and data without labels is labelled by them. Otherwise, it keeps the labels of data with labels, and gets a
-    new default index for data without labels (an array, or literal rows or columns).
+    A DataFrame takes its index from `index` when it is given: data with an index (a DataFrame or Series) is reindexed
+    to it, and data without an index is indexed by it. Otherwise, it keeps the index of data with an index, and gets a
+    new default index for data without an index (an array, or literal rows or columns).
     """
     index_property = _calculate_constructor_index_property(context, is_series=False)
     return index_property
@@ -97,9 +97,9 @@ def dataframe_constructor_index(context: GuaranteeCalculationContext) -> Any:
 )
 def series_constructor_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Like a DataFrame, a Series takes its labels from `index`, keeps the labels of a Series, and gets a new default index
-    for data without labels (an array, a list, or a scalar, which gives a single row). A dict gives its keys as labels,
-    which are not resolved.
+    Like a DataFrame, a Series takes its index from `index`, keeps the index of a Series, and gets a new default index
+    for data without an index (an array, a list, or a scalar, which gives a single row). A dict gives its keys as index
+    entries, which are not resolved.
     """
     index_property = _calculate_constructor_index_property(context, is_series=True)
     return index_property
@@ -120,8 +120,8 @@ def _returns_reader(kwargs: EnrichedKwargs) -> bool:
 
 def get_file_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call, output_idx: int | None) -> Hashable | None:
     """
-    Resolves the label of the column that `index_col` makes the index of a file reader `node`, or `None` if it keeps a
-    default index. A key given by position is labelled after the column at that position in the loaded data.
+    Resolves the column label of the key that `index_col` makes the index of a file reader `node`, or `None` if it keeps
+    a default index. A key given by position is the column at that position in the loaded data.
     """
     kwargs = context.state.node_kwarg_resolver.get(node)
     if not is_given(kwargs, keyword="index_col"):
@@ -164,7 +164,7 @@ def _calculate_constructor_index_property(context: GuaranteeCalculationContext, 
         index_property = _calculate_index_argument_property(context, kwargs=kwargs)
         return index_property
     if not is_given(kwargs, keyword="data"):
-        raise GuaranteeNotImplementedError("The labels of an empty frame are not resolved")
+        raise GuaranteeNotImplementedError("The index of an empty frame is not resolved")
     data_value = kwargs.get_value(keyword="data")
     literal_length = _get_literal_length(data_value, is_series=is_series)
     if literal_length is not None and context.property_name == INDEX_NAME:
@@ -174,18 +174,18 @@ def _calculate_constructor_index_property(context: GuaranteeCalculationContext, 
         lineage = Range(length=literal_length)
         return lineage
     if isinstance(data_value, nodes.Const | nodes.Dict | nodes.Set):
-        raise GuaranteeNotImplementedError("The labels of a scalar, a set, or a dict of data are not resolved")
+        raise GuaranteeNotImplementedError("The index of a scalar, a set, or a dict of data is not resolved")
     data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     data_lineage = resolve_index_lineage(context, node=data)
-    has_labels = not isinstance(data_lineage, NoLabels)
-    if has_labels and context.property_name == INDEX_NAME:
+    has_index = not isinstance(data_lineage, NoIndex)
+    if has_index and context.property_name == INDEX_NAME:
         name = resolve_index_name(context, node=data)
         return name
-    if has_labels:
-        # Data with labels keeps them; unknown data may also be an array, but then its labels are unknown too.
+    if has_index:
+        # Data with an index keeps it; unknown data may also be an array, but then its index is unknown too.
         return data_lineage
     if context.property_name == INDEX_NAME:
-        # Data without labels gets a default index, which has no name.
+        # Data without an index gets a default index, which has no name.
         return None
     lineage = get_fresh_range(context)
     return lineage
@@ -193,8 +193,8 @@ def _calculate_constructor_index_property(context: GuaranteeCalculationContext, 
 
 def _calculate_index_argument_property(context: GuaranteeCalculationContext, *, kwargs: EnrichedKwargs) -> Any:
     """
-    The labels are those of `index`: the index of a traced frame (`X.index`), or a literal list of labels. pandas raises
-    if their number differs from the number of rows of data without labels, and reindexes data with labels.
+    The index is the given `index`: the index of a traced frame (`X.index`), or a literal list of entries. pandas raises
+    if its length differs from the number of rows of data without an index, and reindexes data with an index.
     """
     index_value = kwargs.get_value(keyword="index")
     if is_index_attribute(index_value) and context.property_name == INDEX_NAME:
@@ -204,39 +204,39 @@ def _calculate_index_argument_property(context: GuaranteeCalculationContext, *, 
         lineage = resolve_index_lineage(context, node=index_value.expr)
         return lineage
     if not isinstance(index_value, nodes.List | nodes.Tuple):
-        raise GuaranteeNotImplementedError(f"The labels of `index={index_value.as_string()}` are not resolved")
+        raise GuaranteeNotImplementedError(f"The index `index={index_value.as_string()}` is not resolved")
     if context.property_name == INDEX_NAME:
-        # A list of labels has no name.
+        # A list of entries has no name.
         return None
-    lineage = _get_literal_labels_lineage(context)
+    lineage = _get_literal_index_lineage(context)
     return lineage
 
 
-def get_literal_index_labels(context: GuaranteeCalculationContext, *, node: nodes.Call) -> list[Hashable] | None:
+def get_literal_index_entries(context: GuaranteeCalculationContext, *, node: nodes.Call) -> list[Hashable] | None:
     """
-    Resolves the literal `index` of a constructor `node` if its labels are unique and not missing, so that they form a
-    label set. Returns `None` otherwise (e.g., for computed or duplicate labels).
+    Resolves the literal `index` of a constructor `node` if its entries are unique and not missing, so that it is a
+    tracked index. Returns `None` otherwise (e.g., for computed or duplicate entries).
     """
     kwargs = context.state.node_kwarg_resolver.get(node)
     if not is_given(kwargs, keyword="index"):
-        # Without `index`, the labels are not literal.
+        # Without `index`, the index is not literal.
         return None
-    labels = kwargs.get_value(keyword="index")
+    index_value = kwargs.get_value(keyword="index")
     try:
-        values = list(resolve_static_value(context.state.data_tracer, node=labels))
+        values = list(resolve_static_value(context.state.data_tracer, node=index_value))
     except TypeError:
-        # Computed labels are not literal.
+        # Computed entries are not literal.
         return None
     is_hashable = all(isinstance(value, Hashable) for value in values)
     if not is_hashable or len(set(values)) != len(values) or any(value is None or value != value for value in values):
-        # Labels that are duplicated or missing do not form a label set.
+        # Duplicate or missing entries do not form a tracked index.
         return None
     return values
 
 
-def _get_literal_labels_lineage(context: GuaranteeCalculationContext) -> IndexLineage:
-    """Literal labels are a label set if they are unique and not missing; they equal a default index if they count up."""
-    values = get_literal_index_labels(context, node=context.node)
+def _get_literal_index_lineage(context: GuaranteeCalculationContext) -> IndexLineage:
+    """A literal index is tracked if its entries are unique and not missing; it is a default index if they count up."""
+    values = get_literal_index_entries(context, node=context.node)
     if values is None:
         lineage = Unknown()
         return lineage
@@ -252,7 +252,7 @@ def _get_literal_length(data: nodes.NodeNG, *, is_series: bool) -> int | None:
     """
     Returns the number of rows of literal data that gets a default index: a list or tuple (of literal rows, for a
     DataFrame), a scalar (for a Series), or a dict of literal columns of equal length (for a DataFrame). Other data
-    (e.g., a list of Series, whose names become labels) returns `None`.
+    (e.g., a list of Series, whose names become the index) returns `None`.
     """
     if is_series and isinstance(data, nodes.List | nodes.Tuple):
         length = len(data.elts)
@@ -261,7 +261,7 @@ def _get_literal_length(data: nodes.NodeNG, *, is_series: bool) -> int | None:
         # A scalar without an index gives a single row.
         return 1
     if is_series:
-        # The keys of a dict, and the labels of other data, are not literal.
+        # The keys of a dict, and the index of other data, are not literal.
         return None
     if isinstance(data, nodes.List | nodes.Tuple):
         has_literal_rows = all(isinstance(row, nodes.Const | nodes.List | nodes.Tuple | nodes.Dict) for row in data.elts)
@@ -273,7 +273,7 @@ def _get_literal_length(data: nodes.NodeNG, *, is_series: bool) -> int | None:
     column_lengths = {len(column.elts) for _, column in data.items if isinstance(column, nodes.List | nodes.Tuple)}
     has_literal_columns = all(isinstance(column, nodes.List | nodes.Tuple) for _, column in data.items)
     if not has_literal_columns or len(column_lengths) != 1:
-        # Columns of other types (e.g., Series) are aligned on their labels.
+        # Columns of other types (e.g., Series) are aligned on their index.
         return None
     length = column_lengths.pop()
     return length

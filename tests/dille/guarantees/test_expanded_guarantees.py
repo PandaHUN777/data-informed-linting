@@ -409,7 +409,7 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
             assert self.fit_property("X", "shape") == (20000, len(expected.columns)), arguments
 
     def test_calculates_structure_of_columnwise_pandas_concat_of_aligned_frames(self):
-        # The inputs have the same row labels (`index_lineage`), so the rows are aligned one to one.
+        # The inputs have the same index (`index_lineage`), so the rows are aligned one to one.
         self._walk_concatenation('X = pandas.concat([X1, X3], axis="columns")')
         assert self.fit_property("X", "columns") == ["x1", "x2", "x4", "x5"]
         assert self.fit_property("X", "column_count") == 4
@@ -856,7 +856,7 @@ class TestDropGuarantees(_FitArgumentTestCase):
         for property_name, column in [("mean", "x3"), ("spearman", "x3")]:
             cause = _assert_caused_by(lambda: self.fit_property("X", property_name, column), GuaranteeNotDerivableError)
             assert cause.guarantee_id.startswith("DF-0015-"), property_name
-        # The number of rows that literal labels remove is known, as the frame has unique labels (`index_lineage`);
+        # The number of rows that literal index entries remove is known, as the frame has a unique index (`index_lineage`);
         # how many rows a mask selects is not.
         if "rows" in body:
             cause = _assert_caused_by(lambda: self.fit_property("X", "row_count"), GuaranteeNotDerivableError)

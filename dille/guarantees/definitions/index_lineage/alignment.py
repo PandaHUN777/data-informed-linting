@@ -1,6 +1,6 @@
 """
 Guarantees of the `index_lineage` and `index_name` of operations that combine frames: `pandas.concat`, merges, joins,
-and `DataFrame.align`. Operations that align rows by label keep the labels that `align_label_sets` derives. The name of a
+and `DataFrame.align`. Operations that align rows by index keep the index that `align_indexes` derives. The name of a
 joined index is only derivable if all frames share it (see `_get_joined_name`).
 """
 
@@ -32,7 +32,7 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_se
 from dille.guarantees.definitions.pandas.merge import (
     MERGE_ENDPOINTS,
     MergeKind,
-    get_label_merge_alignment,
+    get_index_merge_alignment,
     get_merge_kind,
     get_merge_sides,
 )
@@ -47,10 +47,10 @@ from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 )
 def concat_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Row-wise concatenation stacks the labels of the inputs, which may repeat, unless `ignore_index` replaces them by a
-    default index; a single input keeps its labels. Column-wise concatenation aligns the rows of the inputs on their
-    labels (`ignore_index` only relabels the columns). The index keeps a name that all inputs share; names that differ
-    are dropped (row-wise), or depend on the order of the labels (column-wise).
+    Row-wise concatenation stacks the indexes of the inputs, whose entries may repeat, unless `ignore_index` replaces
+    them by a default index; a single input keeps its index. Column-wise concatenation aligns the rows of the inputs on
+    their indexes (`ignore_index` only relabels the columns). The index keeps a name that all inputs share; names that
+    differ are dropped (row-wise), or depend on the order of the index entries (column-wise).
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     objects = get_concatenated_objects(context)
@@ -66,7 +66,7 @@ def concat_index(context: GuaranteeCalculationContext) -> Any:
         name = _get_concatenated_name(context, frames=objects)
         return name
     if not is_columnwise(context):
-        # Stacked labels may repeat.
+        # Stacked index entries may repeat.
         lineage = Unknown()
         return lineage
     alignment = get_columnwise_alignment(context, objects=objects)
@@ -81,16 +81,15 @@ def concat_index(context: GuaranteeCalculationContext) -> Any:
 )
 def merge_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Merging on key columns (or a cross join) gives a new default index. Merging on the row labels of both sides aligns
-    the rows like a join. Merging a key column on one side with the row labels on the other gives labels that are not
-    resolved.
+    Merging on key columns (or a cross join) gives a new default index. Merging on the indexes of both sides aligns the
+    rows like a join. Merging a key column on one side with the index on the other gives an index that is not resolved.
     """
     kind = get_merge_kind(context)
     if kind in (MergeKind.KEY_COLUMNS, MergeKind.CROSS):
         index_property = fresh_index_property(context)
         return index_property
     if kind == MergeKind.MIXED and context.property_name == INDEX_NAME:
-        raise GuaranteeNotImplementedError("The index of a merge on a key column and row labels is not resolved")
+        raise GuaranteeNotImplementedError("The index of a merge on a key column and an index is not resolved")
     if kind == MergeKind.MIXED:
         lineage = Unknown()
         return lineage
@@ -99,7 +98,7 @@ def merge_index(context: GuaranteeCalculationContext) -> Any:
     if context.property_name == INDEX_NAME:
         name = _get_joined_name(context, frames=get_merge_sides(context), how=how)
         return name
-    alignment = get_label_merge_alignment(context)
+    alignment = get_index_merge_alignment(context)
     lineage = alignment.lineage
     return lineage
 
@@ -111,8 +110,8 @@ def merge_index(context: GuaranteeCalculationContext) -> Any:
 )
 def join_index(context: GuaranteeCalculationContext) -> Any:
     """
-    A join on the row labels aligns the rows of both frames. A join on a key column (`on`) keeps the labels of the frame
-    it is called on if the labels of the other frame are unique.
+    A join on the indexes aligns the rows of both frames. A join on a key column (`on`) keeps the index of the frame it
+    is called on if the index of the other frame is tracked (unique).
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     frames = get_join_frames(context)
@@ -134,8 +133,8 @@ def join_index(context: GuaranteeCalculationContext) -> Any:
 )
 def align_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Aligning only the columns keeps the rows of each frame. Aligning the rows gives both results the labels of the row
-    alignment (see `align_label_sets`).
+    Aligning only the columns keeps the rows of each frame. Aligning the rows gives both results the index of the row
+    alignment (see `align_indexes`).
     """
     if context.output_idx not in (0, 1):
         raise ValueError("The results of DataFrame.align must be unpacked into the left and the right frame")
@@ -154,14 +153,14 @@ def align_index(context: GuaranteeCalculationContext) -> Any:
 
 def _get_joined_name(context: GuaranteeCalculationContext, *, frames: Sequence[nodes.NodeNG], how: str) -> Hashable | None:
     """
-    pandas names a joined index after the left index, the right index, or neither, depending on whether the labels are
-    equal and sorted (e.g., a right join of unsorted labels keeps the right name, unless the labels are equal). The order
-    of the labels is not known, so the name is only derivable if every frame has the same name.
+    pandas names a joined index after the left index, the right index, or neither, depending on whether the indexes
+    are equal and sorted (e.g., a right join of unsorted indexes keeps the right name, unless the indexes are equal). The
+    order of the index entries is not known, so the name is only derivable if every frame has the same name.
     """
     names = [resolve_index_name(context, node=frame) for frame in frames]
     if any(name != names[0] for name in names):
         raise GuaranteeNotDerivableError(
-            context, reason=f"The name of a {how} join of differently named indexes depends on the order of their labels"
+            context, reason=f"The name of a {how} join of differently named indexes depends on the order of their entries"
         )
     name = names[0]
     return name

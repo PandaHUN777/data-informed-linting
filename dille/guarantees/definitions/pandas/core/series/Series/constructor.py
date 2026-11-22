@@ -19,8 +19,8 @@ from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImpleme
 def series_constructor_shape(context: GuaranteeCalculationContext) -> tuple[int]:
     """
     A Series has one value per element of `data`: a list, tuple, or dict literal, or a dataset (e.g., an array or
-    another Series). With a scalar `data`, it has one value per label of `index` (a literal, or the index of a frame).
-    A given `index` always determines the length: data without labels must have as many values, and data with labels
+    another Series). With a scalar `data`, it has one value per entry of `index` (a literal, or the index of a frame).
+    A given `index` always determines the length: data without an index must have as many values, and data with one
     (e.g., a Series or a dict) is reindexed to it.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -60,7 +60,7 @@ def _get_index_length(context: GuaranteeCalculationContext) -> int:
         return length
     index = kwargs.get_value(keyword="index")
     if is_index_attribute(index):
-        # The index of a frame has one label per row.
+        # The index of a frame has one entry per row.
         length = context.state.property_resolver.get_property(node=index.expr, property="row_count")
         return length
     if not isinstance(index, nodes.List | nodes.Tuple):

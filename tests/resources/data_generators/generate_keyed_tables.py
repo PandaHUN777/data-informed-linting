@@ -1,5 +1,5 @@
 """
-Small tables with keys, for operations that pair rows by key or by label (merges, joins, and indexes). They are small,
+Small tables with keys, for operations that pair rows by key or by index (merges, joins, and indexes). They are small,
 so that many-to-many merges remain small enough to calculate with pandas.
 """
 
@@ -39,12 +39,12 @@ def generate_keyed_records(output_path: Path, write_to_file: bool = True) -> pd.
 def generate_key_lookup(output_path: Path, write_to_file: bool = True) -> pd.DataFrame:
     """
     A lookup table whose `key` repeats `a`, lacks `d`, adds `e`, and has a missing key, which matches the missing keys
-    of `keyed_records` in a merge. Its `label` has a missing value.
+    of `keyed_records` in a merge. Its `tag` has a missing value.
     """
     keys = ["a", "a", "b", "c", "e", None]
     scores = [1, 2, 3, 4, 5, 6]
-    labels = ["x", "y", None, "x", "z", "y"]
-    df = pd.DataFrame(dict(key=keys, score=scores, label=labels))
+    tags = ["x", "y", None, "x", "z", "y"]
+    df = pd.DataFrame(dict(key=keys, score=scores, tag=tags))
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df

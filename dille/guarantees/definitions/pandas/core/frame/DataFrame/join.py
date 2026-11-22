@@ -1,14 +1,14 @@
 """
-Guarantees of `DataFrame.join`, which joins the rows of another frame (or a named Series) on its row labels: either on
-the row labels of the frame it is called on, or on a key column of that frame (`on`).
+Guarantees of `DataFrame.join`, which joins the rows of another frame (or a named Series) on its index: either on the
+index of the frame it is called on, or on a key column of that frame (`on`).
 
 - The columns follow from the arguments: the columns of the frame, then those of the other frame, where labels that
   occur on both sides get `lsuffix` and `rsuffix` (pandas raises without them).
-- Joining on the row labels aligns the rows, which is derivable when the labels of both frames are related (e.g.,
+- Joining on the indexes aligns the rows, which is derivable when the indexes of both frames are related (e.g.,
   `df.join(pandas.get_dummies(df["x"]))`, see `index_lineage`). A left join keeps the rows of the frame as they are,
-  provided that the labels of the other frame are unique.
-- Joining on a key column (`on`) behaves like a left merge on the labels of the other frame: if those are unique, every
-  row of the frame appears exactly once. Which rows of the other frame match depends on the key values and the labels.
+  provided that the index of the other frame is tracked (and thus unique).
+- Joining on a key column (`on`) behaves like a left merge on the index of the other frame: if it is unique, every row
+  of the frame appears exactly once. Which rows of the other frame match depends on the key values and the index.
 """
 
 from collections.abc import Hashable
@@ -24,12 +24,12 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
     AlignedRows,
     Alignment,
+    TrackedIndex,
     Unknown,
-    align_label_sets,
+    align_indexes,
     calculate_aligned_column_property,
     get_origin,
-    is_label_set,
-    resolve_label_set,
+    resolve_sized_index,
 )
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
@@ -65,7 +65,7 @@ def dataframe_join_columns(context: GuaranteeCalculationContext) -> Any:
 )
 def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
     """
-    The rows follow from how the labels of both frames relate (see `index_lineage`). A column keeps its statistics if
+    The rows follow from how the indexes of both frames relate (see `index_lineage`). A column keeps its statistics if
     the result has exactly the rows of its frame; if the result only adds rows, its values are kept, and the added rows
     are missing values. Otherwise, the statistics are not derivable, except that removing rows from a column without
     missing values cannot introduce any.
@@ -73,7 +73,7 @@ def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
     alignment = get_join_alignment(context)
     if context.property_name in ("row_count", "shape"):
         if alignment.row_count is None:
-            raise GuaranteeNotDerivableError(context, reason="The row labels of the frames are not known to be related")
+            raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
         if context.property_name == "row_count":
             row_count = alignment.row_count
             return row_count
@@ -92,10 +92,10 @@ def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0074",
     api_endpoints=JOIN_ENDPOINTS,
     applies_to=("spearman",),
-    reason="Joining pairs the rows of different frames by label, so correlations depend on how their rows are distributed",
+    reason="Joining pairs the rows of different frames by index, so correlations depend on how their rows are distributed",
 )
 def dataframe_join_spearman() -> None:
-    """Even frames with the same labels can hold unrelated rows under the same label (cf. NA-0006)."""
+    """Even frames with the same index can hold unrelated rows under the same entry (cf. NA-0006)."""
 
 
 def get_join_frames(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG, nodes.NodeNG]:
@@ -111,24 +111,24 @@ def get_join_frames(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG,
 
 def get_join_alignment(context: GuaranteeCalculationContext) -> Alignment:
     """
-    Aligns the rows of a join on the labels of both frames (see `align_label_sets`). A join on a key column (`on`) keeps
-    every row of the frame exactly once if the labels of the other frame are unique, as each key matches at most one of
-    them; which rows of the other frame match is unknown.
+    Aligns the rows of a join on the indexes of both frames (see `align_indexes`). A join on a key column (`on`) keeps
+    every row of the frame exactly once if the index of the other frame is tracked (and thus unique), as each key matches
+    at most one of its entries; which rows of the other frame match is unknown.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     how = _get_how(kwargs)
     frames = get_join_frames(context)
-    label_sets = [resolve_label_set(context, node=frame) for frame in frames]
+    indexes = [resolve_sized_index(context, node=frame) for frame in frames]
     if not is_given(kwargs, keyword="on"):
-        alignment = align_label_sets(label_sets, how=how, origin=get_origin(context))
+        alignment = align_indexes(indexes, how=how, origin=get_origin(context))
         return alignment
     if how != "left":
         raise GuaranteeNotImplementedError(f"Joining on a key column with how={how!r} is not supported")
-    if not is_label_set(label_sets[1].lineage):
-        # Duplicate labels of the other frame repeat the rows of the frame.
+    if not isinstance(indexes[1].lineage, TrackedIndex):
+        # Duplicate entries in the index of the other frame repeat the rows of the frame.
         alignment = Alignment(lineage=Unknown(), row_count=None, inputs=(_UNRELATED_ROWS, _UNRELATED_ROWS))
         return alignment
-    frame = label_sets[0]
+    frame = indexes[0]
     alignment = Alignment(lineage=frame.lineage, row_count=frame.row_count, inputs=(_SAME_ROWS, _UNRELATED_ROWS))
     return alignment
 

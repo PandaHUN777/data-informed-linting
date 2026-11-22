@@ -1,6 +1,6 @@
 """
 Specifications of the guarantees of `pandas.concat` that depend on how the rows of its inputs relate: column-wise
-concatenation aligns the rows on their labels (see `index_lineage`). Compared with the values that pandas calculates.
+concatenation aligns the rows on their indexes (see `index_lineage`). Compared with the values that pandas calculates.
 """
 
 import pandas
@@ -18,11 +18,11 @@ class TestColumnwiseConcatenation(FitArgumentTestCase):
     def _walk(self, statements: str) -> None:
         self.walk_body(f'X = data[["x1", "x2", "x3", "color"]]\n{statements}\ny = labels["y"]', data=_MIXED, labels=_LABELS)
 
-    def _assert_statistics(self, expected: pandas.DataFrame, *, label: str) -> None:
+    def _assert_statistics(self, expected: pandas.DataFrame, *, case: str) -> None:
         for column in expected.columns:
-            assert self.fit_property("X", "nunique", column) == expected[column].nunique(), (label, column)
-            assert self.fit_property("X", "value_counts", column) == expected[column].value_counts().to_dict(), (label, column)
-            assert self.fit_property("X", "hasna", column) == expected[column].hasnans, (label, column)
+            assert self.fit_property("X", "nunique", column) == expected[column].nunique(), (case, column)
+            assert self.fit_property("X", "value_counts", column) == expected[column].value_counts().to_dict(), (case, column)
+            assert self.fit_property("X", "hasna", column) == expected[column].hasnans, (case, column)
 
     def test_concatenates_encoded_columns_of_the_same_frame_row_for_row(self):
         # `pd.concat([df.drop(columns="x"), pd.get_dummies(df["x"])], axis=1)`
@@ -39,7 +39,7 @@ class TestColumnwiseConcatenation(FitArgumentTestCase):
             assert self.fit_property("X", "row_count") == len(expected), join
             assert self.fit_property("X", "shape") == expected.shape, join
             assert self.fit_property("X", "index_lineage") == Range(length=len(expected)), join
-            self._assert_statistics(expected, label=join)
+            self._assert_statistics(expected, case=join)
             if join:
                 # An inner join that keeps every row keeps every statistic.
                 assert self.fit_property("X", "mean", "x3") == expected["x3"].mean()
@@ -57,7 +57,7 @@ class TestColumnwiseConcatenation(FitArgumentTestCase):
             for column in ["x3", "y"]:
                 assert self.fit_property("X", "hasna", column) == expected[column].hasnans, (join, column)
             if join == "outer":
-                self._assert_statistics(expected, label=join)
+                self._assert_statistics(expected, case=join)
                 continue
             # The longer input keeps an unknown subset of its rows.
             assert_not_derivable(lambda: self.fit_property("X", "nunique", "y"), guarantee_prefix="PD-0020")
@@ -65,7 +65,7 @@ class TestColumnwiseConcatenation(FitArgumentTestCase):
 
     def test_rejects_rows_of_a_split_and_an_array_of_its_rows(self):
         # `pd.concat([X_train, pd.DataFrame(enc)], axis=1)`: the frame of the array has a new default index, whereas the
-        # split keeps labels of its frame, so pandas misaligns the rows and adds missing values.
+        # split keeps index entries of its frame, so pandas misaligns the rows and adds missing values.
         data = load(_MIXED)[["x2", "x3"]]
         X_train, _ = sklearn.model_selection.train_test_split(data, random_state=0)
         encoded = pandas.DataFrame(sklearn.preprocessing.StandardScaler().fit_transform(X_train), columns=["e2", "e3"])

@@ -1,6 +1,6 @@
 """
-Specifications of how operations propagate row labels: they keep the labels, keep a subset of them, give a new default
-index, make them unknown, or return arrays without labels. Every expectation is checked against the labels that the
+Specifications of how operations propagate the index: they keep the index, keep a subset of its entries, give a new
+default index, make it unknown, or return arrays without an index. Every expectation is checked against the index that the
 libraries produce.
 """
 
@@ -10,7 +10,7 @@ import sklearn.model_selection
 from imblearn.over_sampling import RandomOverSampler
 from imblearn.under_sampling import RandomUnderSampler
 
-from dille.guarantees.calculators.index_lineage import IndexLineage, NoLabels, Range, SameAs, SubsetOf, Unknown
+from dille.guarantees.calculators.index_lineage import IndexLineage, NoIndex, Range, SameAs, SubsetOf, Unknown
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by, load
 
@@ -36,8 +36,8 @@ class _LineageTestCase(FitArgumentTestCase):
         assert lineage.parent == parent
 
 
-class TestLabelKeepingOperations(_LineageTestCase):
-    def test_keeps_the_labels_and_their_name(self):
+class TestIndexKeepingOperations(_LineageTestCase):
+    def test_keeps_the_index_and_its_name(self):
         data = load(_MIXED)[["x1", "x2", "x3", "color"]]
         cases = [
             ("X = X.copy()", data.copy()),
@@ -65,7 +65,7 @@ class TestLabelKeepingOperations(_LineageTestCase):
             assert self._lineage() == Range(length=_ROWS), statements
             assert self.fit_property("X", "index_name") is None, statements
 
-    def test_keeps_the_labels_of_transformers_with_pandas_output(self):
+    def test_keeps_the_index_of_transformers_with_pandas_output(self):
         statements = (
             'X = X[["x2", "x3"]]\nX = X.dropna()\nscaler = sklearn.preprocessing.StandardScaler()\n'
             '_ = scaler.set_output(transform="pandas")\nX = scaler.fit_transform(X)'
@@ -76,7 +76,7 @@ class TestLabelKeepingOperations(_LineageTestCase):
         output = sklearn.preprocessing.StandardScaler().set_output(transform="pandas").fit_transform(data)
         assert output.index.equals(data.index)
 
-    def test_renames_the_index_without_relabelling_it(self):
+    def test_renames_the_index_without_changing_its_entries(self):
         self._walk('X = X.rename_axis("row")')
         assert self._lineage() == Range(length=_ROWS)
         assert self.fit_property("X", "index_name") == "row"
@@ -119,7 +119,7 @@ class TestRowSelectingOperations(_LineageTestCase):
         self._assert_subset(self._lineage("y"), origin_snippet="train_test_split", parent=Range(length=_ROWS))
         assert self._lineage("X").origin.output_idx == 0
         assert self._lineage("y").origin.output_idx == 2
-        # The labels of the train split of `X` equal those of `y` at runtime, but they are not known to be equal.
+        # The index of the train split of `X` equals that of `y` at runtime, but they are not known to be equal.
         assert self._lineage("X") != self._lineage("y")
         data = load(_MIXED)
         X_train, _, y_train, _ = sklearn.model_selection.train_test_split(data, load(_LABELS)["y"], random_state=0)
@@ -139,7 +139,7 @@ class TestRowSelectingOperations(_LineageTestCase):
         assert X.index.isin(data.index).all() and X.index.is_unique and X.index.equals(y.index)
 
 
-class TestRelabellingOperations(_LineageTestCase):
+class TestReindexingOperations(_LineageTestCase):
     def test_gives_a_new_default_index(self):
         data = load(_MIXED)[["x1", "x2", "x3", "color"]]
         cases = [
@@ -168,7 +168,7 @@ class TestRelabellingOperations(_LineageTestCase):
         assert self._lineage("X") == Range(length=len(X))
         assert self._lineage("y") == Range(length=len(y))
 
-    def test_makes_labels_unknown_when_they_may_repeat_or_change(self):
+    def test_makes_the_index_unknown_when_its_entries_may_repeat_or_change(self):
         data = load(_MIXED)[["x1", "x2", "x3", "color"]]
         cases = [
             ("X = X.sample(n=20000, replace=True)", data.sample(n=20000, replace=True, random_state=0)),
@@ -185,7 +185,7 @@ class TestRelabellingOperations(_LineageTestCase):
 
 
 class TestKeyIndexes(_LineageTestCase):
-    def test_sets_a_unique_key_as_a_label_set_of_its_own(self):
+    def test_sets_a_unique_key_as_a_tracked_index_of_its_own(self):
         self.walk_body('X = records.set_index("id")\ny = X["weight"]', records=_RECORDS)
         lineage = self._lineage()
         assert isinstance(lineage, SameAs)
@@ -219,7 +219,7 @@ class TestArrayOutputs(_LineageTestCase):
         ]
         for statements in cases:
             self._walk(statements)
-            assert self._lineage() == NoLabels(), statements
+            assert self._lineage() == NoIndex(), statements
         assert isinstance(numpy.array(load(_MIXED)), numpy.ndarray)
 
     def test_does_not_resolve_a_global_output_configuration(self):
@@ -242,7 +242,7 @@ class TestInPlaceMutations(_LineageTestCase):
     # The analysis does not trace assignments to attributes or indexers, which it skips in safe mode, as in production.
     RUN_SAFE = True
 
-    def test_makes_labels_unknown_after_assigning_the_index(self):
+    def test_makes_the_index_unknown_after_assigning_it(self):
         for statements in [
             'Z = X\nZ.index = X["x2"]\nX = X.copy()',
             'X.index = X["x2"]\nX = X.copy()',
@@ -251,7 +251,7 @@ class TestInPlaceMutations(_LineageTestCase):
             self._walk(statements)
             assert self._lineage() == Unknown(), statements
 
-    def test_keeps_labels_after_assigning_values_to_existing_rows(self):
+    def test_keeps_the_index_after_assigning_values_to_existing_rows(self):
         data = load(_MIXED)[["x1", "x2", "x3", "color"]]
         data.loc[data["x2"] > 0, "x3"] = 0
         assert data.index.equals(pandas.RangeIndex(_ROWS))

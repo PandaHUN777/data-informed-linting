@@ -36,7 +36,7 @@ class TestJoinGuarantees(FitArgumentTestCase):
         assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0074")
 
     def test_joins_a_split_with_the_frame_it_was_split_from(self):
-        # `X_train.join(y_df)`: every label of the split is a label of the frame it comes from. A method called on a
+        # `X_train.join(y_df)`: every index entry of the split is an entry of the frame it comes from. A method called on a
         # name bound by unpacking is not resolved (see `CallNameResolver`), so the split is joined to the frame here.
         data = load(_MIXED)[["x1", "x2"]]
         labels = load(_LABELS)
@@ -53,13 +53,13 @@ class TestJoinGuarantees(FitArgumentTestCase):
             # The split keeps the statistics of its frame (sampling design decision); the join keeps or adds rows.
             assert self.fit_property("X", "nunique", "x1") == data["x1"].nunique(), how
             if how in ("left", "outer"):
-                # The labels that the split lacks have missing values.
+                # The rows that the split lacks have missing values.
                 assert self.fit_property("X", "hasna", "x2") is expected["x2"].hasnans is True, how
                 assert self.fit_property("X", "index_lineage") == Range(length=len(labels)), how
                 continue
             lineage = self.fit_property("X", "index_lineage")
             assert isinstance(lineage, SubsetOf) and "train_test_split" in lineage.origin.node.as_string(), how
-            # The labels are restricted to the rows of the split, which cannot introduce missing values.
+            # The labels `y` are restricted to the rows of the split, which cannot introduce missing values.
             assert self.fit_property("X", "hasna", "y") is expected["y"].hasnans is False, how
             assert_not_derivable(lambda: self.fit_property("X", "value_counts", "y"), guarantee_prefix="DF-0073")
 
@@ -88,10 +88,10 @@ class TestJoinGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "columns") == list(expected.columns)
         assert self.fit_property("X", "row_count") == len(expected)
         assert self.fit_property("X", "value_counts", "color") == expected["color"].value_counts().to_dict()
-        # The sample is a subset of the frame, so the labels that it lacks have missing values.
+        # The sample is a subset of the frame, so the rows that it lacks have missing values.
         assert self.fit_property("X", "hasna", "x2_sample") is expected["x2_sample"].hasnans is True
 
-    def test_keeps_the_rows_of_the_frame_in_a_left_join_with_unrelated_unique_labels(self):
+    def test_keeps_the_rows_of_the_frame_in_a_left_join_with_an_unrelated_tracked_index(self):
         statements = 'Z = records.set_index("id")\nZ = Z[["weight"]]\nX = X.join(Z, how="{how}")'
         data = load(_MIXED)[["x1", "x2", "color"]]
         self._walk_with_records(statements.format(how="left"))
@@ -99,7 +99,7 @@ class TestJoinGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "row_count") == len(data)
         assert self.fit_property("X", "index_lineage") == Range(length=len(data))
         assert self.fit_property("X", "value_counts", "color") == data["color"].value_counts().to_dict()
-        # Which labels of the other frame match is not known.
+        # Which index entries of the other frame match is not known.
         assert_not_derivable(lambda: self.fit_property("X", "hasna", "weight"), guarantee_prefix="DF-0073")
         self._walk_with_records(statements.format(how="inner"))
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0073")
@@ -113,10 +113,10 @@ class TestJoinGuarantees(FitArgumentTestCase):
             records=_RECORDS,
         )
 
-    def test_rejects_rows_of_frames_with_unknown_labels(self):
+    def test_rejects_rows_of_frames_with_unknown_indexes(self):
         self._walk('Z = X.sample(n=20000, replace=True)\nZ = Z[["x2"]]\nX = X.join(Z, rsuffix="_sample")')
         assert self.fit_property("X", "columns") == ["x1", "x2", "color", "x2_sample"]
-        # Repeated labels of the other frame repeat the rows of the frame.
+        # Repeated index entries of the other frame repeat the rows of the frame.
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0073")
         assert_not_derivable(lambda: self.fit_property("X", "nunique", "x1"), guarantee_prefix="DF-0073")
         assert self.fit_property("X", "index_lineage") == Unknown()
@@ -143,6 +143,6 @@ class TestJoinGuarantees(FitArgumentTestCase):
         assert_caused_by(lambda: self.fit_property("X", "columns"), ValueError)
         self._walk('Z = X[["x2"]]\nX = X.join(Z, lsuffix="_l", rsuffix="_r")')
         assert self.fit_property("X", "columns") == ["x1", "x2_l", "color", "x2_r"]
-        # Equal labels align the rows, so every column keeps its statistics.
+        # Equal indexes align the rows, so every column keeps its statistics.
         assert self.fit_property("X", "hasna", "x2_r") == load(_MIXED)["x2"].hasnans
         assert_caused_by(lambda: self.fit_property("X", "spearman", "x1"), GuaranteeNotDerivableError)

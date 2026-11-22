@@ -5,12 +5,12 @@ from dille.guarantees.calculators.shadow_properties.annotations import shadow_pr
 
 # The file readers derive the index properties with their own guarantees (see
 # `dille.guarantees.definitions.index_lineage.sources`), so precomputed files need not contain them. These calculators
-# describe the loaded dataset as it is, which a sampled backend loads with a subset of the labels.
+# describe the loaded dataset as it is, which a sampled backend loads with a subset of the index.
 
 
 @shadow_property(input_type="either")
 def index_lineage(dataset: DataFrame) -> IndexLineage:
-    """The labels of the loaded dataset: a default index, or labels that are not related to other frames."""
+    """The index of the loaded dataset: a default index, or an index that is not tracked."""
     has_default_index = dataset.index.equals(RangeIndex(len(dataset)))
     if has_default_index:
         lineage = Range(length=len(dataset))

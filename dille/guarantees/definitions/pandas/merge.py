@@ -1,6 +1,6 @@
 """
 Guarantees of `pandas.merge` and `DataFrame.merge`, which join the rows of two frames: on key columns (`on`, or
-`left_on` and `right_on`), on their row labels (`left_index` and `right_index`), or on every pair of rows (`how="cross"`).
+`left_on` and `right_on`), on their indexes (`left_index` and `right_index`), or on every pair of rows (`how="cross"`).
 
 - The columns follow from the arguments: the left columns and then the right columns, where a key that both sides share
   appears once (it is coalesced) and other labels that occur on both sides get `suffixes`.
@@ -9,8 +9,8 @@ Guarantees of `pandas.merge` and `DataFrame.merge`, which join the rows of two f
   a match are kept by a left (right) or outer join, with missing values in the columns of the other side. The other
   columns of a side keep their statistics if every row of that side appears exactly once. Several keys need the joint
   counts of the keys, which are not known.
-- Merging on the row labels aligns the rows like `DataFrame.join`, which `index_lineage` describes.
-- Mixing a key column on one side with the row labels on the other is not supported.
+- Merging on the indexes aligns the rows like `DataFrame.join`, which `index_lineage` describes.
+- Mixing a key column on one side with the index on the other is not supported.
 
 NOTE: Under the sampling design decision, the statistics of a sample describe its population, so the key counts of a
 sample are unknown. The key counts are only used when they add up to the number of rows of their frame.
@@ -29,10 +29,10 @@ from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
     Alignment,
-    align_label_sets,
+    align_indexes,
     calculate_aligned_column_property,
     get_origin,
-    resolve_label_set,
+    resolve_sized_index,
 )
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints
@@ -52,7 +52,7 @@ class MergeKind(Enum):
     """How a merge pairs the rows of its two frames."""
 
     KEY_COLUMNS = auto()
-    ROW_LABELS = auto()
+    INDEX = auto()
     MIXED = auto()
     CROSS = auto()
 
@@ -101,7 +101,7 @@ def merge_columns(context: GuaranteeCalculationContext) -> Any:
 def merge_rows(context: GuaranteeCalculationContext) -> Any:
     """
     A merge on a single key has `sum(l[k] * r[k])` rows for an inner join, where `l` and `r` count every key on both
-    sides, plus `l[k]` (or `r[k]`) for every key without a match on a side that the join keeps. A merge on the row labels
+    sides, plus `l[k]` (or `r[k]`) for every key without a match on a side that the join keeps. A merge on the indexes
     aligns the rows (see `index_lineage`), and a cross join pairs every left row with every right row.
     """
     row_count = calculate_merge_row_count(context)
@@ -132,9 +132,9 @@ def merge_column_statistics(context: GuaranteeCalculationContext) -> Any:
         raise GuaranteeNotImplementedError("The statistics of the indicator column are not calculated")
     kind = get_merge_kind(context)
     if kind == MergeKind.MIXED:
-        raise GuaranteeNotImplementedError("Merging a key column on one side with the row labels on the other is not supported")
-    if kind == MergeKind.ROW_LABELS:
-        prop = _calculate_label_merge_statistic(context, column=column)
+        raise GuaranteeNotImplementedError("Merging a key column on one side with the index on the other is not supported")
+    if kind == MergeKind.INDEX:
+        prop = _calculate_index_merge_statistic(context, column=column)
         return prop
     if kind == MergeKind.CROSS:
         prop = _calculate_cross_join_statistic(context, column=column)
@@ -164,10 +164,10 @@ def get_merge_kind(context: GuaranteeCalculationContext) -> MergeKind:
     left_index = kwargs.get_const(keyword="left_index") is True
     right_index = kwargs.get_const(keyword="right_index") is True
     if left_index and right_index:
-        # Both sides are joined on their row labels.
-        return MergeKind.ROW_LABELS
+        # Both sides are joined on their indexes.
+        return MergeKind.INDEX
     if left_index or right_index:
-        # A key column on one side is joined with the row labels on the other.
+        # A key column on one side is joined with the index on the other.
         return MergeKind.MIXED
     # Both sides are joined on key columns.
     return MergeKind.KEY_COLUMNS
@@ -183,13 +183,13 @@ def get_merge_sides(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG,
     return sides
 
 
-def get_label_merge_alignment(context: GuaranteeCalculationContext) -> Alignment:
-    """Aligns the rows of a merge on the row labels of both sides, which pandas joins like `DataFrame.join`."""
+def get_index_merge_alignment(context: GuaranteeCalculationContext) -> Alignment:
+    """Aligns the rows of a merge on the indexes of both sides, which pandas joins like `DataFrame.join`."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     how = kwargs.get_const(keyword="how")
     left, right = get_merge_sides(context)
-    label_sets = [resolve_label_set(context, node=side) for side in (left, right)]
-    alignment = align_label_sets(label_sets, how=how, origin=get_origin(context))
+    indexes = [resolve_sized_index(context, node=side) for side in (left, right)]
+    alignment = align_indexes(indexes, how=how, origin=get_origin(context))
     return alignment
 
 
@@ -198,16 +198,16 @@ def calculate_merge_row_count(context: GuaranteeCalculationContext) -> int:
     kind = get_merge_kind(context)
     left, right = get_merge_sides(context)
     if kind == MergeKind.MIXED:
-        raise GuaranteeNotImplementedError("Merging a key column on one side with the row labels on the other is not supported")
+        raise GuaranteeNotImplementedError("Merging a key column on one side with the index on the other is not supported")
     if kind == MergeKind.CROSS:
         left_rows = context.state.property_resolver.get_property(node=left, property="row_count")
         right_rows = context.state.property_resolver.get_property(node=right, property="row_count")
         row_count = left_rows * right_rows
         return row_count
-    if kind == MergeKind.ROW_LABELS:
-        alignment = get_label_merge_alignment(context)
+    if kind == MergeKind.INDEX:
+        alignment = get_index_merge_alignment(context)
         if alignment.row_count is None:
-            raise GuaranteeNotDerivableError(context, reason="The row labels of the frames are not known to be related")
+            raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
         row_count = alignment.row_count
         return row_count
     counts = _get_key_counts(context)
@@ -528,9 +528,9 @@ def _count_unmatched_other_rows(
     return row_count
 
 
-def _calculate_label_merge_statistic(context: GuaranteeCalculationContext, *, column: _ResultColumn) -> Any:
-    """A merge on the row labels relates the rows of each side to the result like a join (see `index_lineage`)."""
-    alignment = get_label_merge_alignment(context)
+def _calculate_index_merge_statistic(context: GuaranteeCalculationContext, *, column: _ResultColumn) -> Any:
+    """A merge on the indexes relates the rows of each side to the result like a join (see `index_lineage`)."""
+    alignment = get_index_merge_alignment(context)
     left, right = get_merge_sides(context)
     side_idx = _SIDES.index(column.side)
     data = (left, right)[side_idx]

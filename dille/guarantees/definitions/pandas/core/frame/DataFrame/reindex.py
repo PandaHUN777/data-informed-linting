@@ -1,9 +1,9 @@
 """
-Guarantees of `DataFrame.reindex`, which conforms the frame to the given labels. Along the columns (`columns=`, or
-`labels` with `axis=1`), existing columns are kept, and new columns are filled with `fill_value` (NaN by default). Along
-the rows (`index=`, or `labels` along the rows), the result has exactly the given row labels: the rows of the frame with
-those labels, and new rows for labels that the frame lacks. The given labels must be the index of a traced frame
-(`X.index`) or a literal list; how they relate to the labels of the frame follows from the `index_lineage` property.
+Guarantees of `DataFrame.reindex`, which conforms the frame to the given column labels or index. Along the columns
+(`columns=`, or `labels` with `axis=1`), existing columns are kept, and new columns are filled with `fill_value` (NaN by
+default). Along the rows (`index=`, or `labels` along the rows), the result has exactly the given index: the rows of the
+frame with those entries, and new rows for entries that the frame lacks. The given index must be the index of a traced
+frame (`X.index`) or a literal list; how it relates to the index of the frame follows from the `index_lineage` property.
 """
 
 import math
@@ -19,14 +19,14 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
     AlignedRows,
     IndexLineage,
-    LabelSet,
     Range,
+    SizedIndex,
     Unknown,
-    align_label_sets,
+    align_indexes,
     calculate_aligned_column_property,
     get_origin,
     is_index_attribute,
-    resolve_label_set,
+    resolve_sized_index,
 )
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
@@ -46,7 +46,7 @@ _UNSUPPORTED_OPTIONS = ("method", "level", "limit", "tolerance")
 
 @dataclass(frozen=True)
 class ReindexedRows:
-    """The row labels that `reindex` conforms the frame to, their number, and how the rows of the frame relate to them."""
+    """The index that `reindex` conforms the frame to, its number of entries, and how the rows of the frame relate to it."""
 
     lineage: IndexLineage
     row_count: int | None
@@ -102,70 +102,70 @@ def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
 
 def get_reindexed_rows(context: GuaranteeCalculationContext) -> ReindexedRows | None:
     """
-    Relates the rows of the frame to the given row labels, or returns `None` if only the columns are reindexed. The
-    result has the given labels, like a left join of the given labels with the frame; pandas raises if the frame has
-    duplicate labels.
+    Relates the rows of the frame to the given index, or returns `None` if only the columns are reindexed. The result has
+    the given index, like a left join of the given index with the frame; pandas raises if the index of the frame has
+    duplicate entries.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     _check_options(kwargs)
-    keyword = _get_row_label_keyword(kwargs)
+    keyword = _get_target_index_keyword(kwargs)
     if keyword is None:
         # Only the columns are reindexed.
         return None
-    label_value = kwargs.get_value(keyword=keyword)
-    target = _resolve_target_labels(context, labels=label_value)
-    frame = resolve_label_set(context, node=get_self(context))
-    if isinstance(frame.lineage, Range) and isinstance(label_value, nodes.List | nodes.Tuple):
-        rows = _relate_range_to_literal_labels(context, frame=frame.lineage, labels=label_value)
+    target_value = kwargs.get_value(keyword=keyword)
+    target = _resolve_target_index(context, target_value=target_value)
+    frame = resolve_sized_index(context, node=get_self(context))
+    if isinstance(frame.lineage, Range) and isinstance(target_value, nodes.List | nodes.Tuple):
+        rows = _relate_range_to_literal_index(context, frame=frame.lineage, entries=target_value)
         reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=rows)
         return reindexed_rows
-    alignment = align_label_sets([target, frame], how="left", origin=get_origin(context))
+    alignment = align_indexes([target, frame], how="left", origin=get_origin(context))
     reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=alignment.inputs[1])
     return reindexed_rows
 
 
-def get_row_label_value(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
-    """Returns the row labels that the frame is reindexed to, or `None` if only the columns are reindexed."""
+def get_target_index_value(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
+    """Returns the index that the frame is reindexed to, or `None` if only the columns are reindexed."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    keyword = _get_row_label_keyword(kwargs)
+    keyword = _get_target_index_keyword(kwargs)
     if keyword is None:
         # Only the columns are reindexed.
         return None
-    label_value = kwargs.get_value(keyword=keyword)
-    return label_value
+    target_value = kwargs.get_value(keyword=keyword)
+    return target_value
 
 
-def _get_row_label_keyword(kwargs: EnrichedKwargs) -> str | None:
+def _get_target_index_keyword(kwargs: EnrichedKwargs) -> str | None:
     if is_given(kwargs, keyword="index"):
-        # `index` always holds row labels.
+        # `index` always holds the new index.
         return "index"
     reindexes_rows = is_given(kwargs, keyword="labels") and get_dataframe_axis(kwargs) == 0
     if reindexes_rows:
-        # `labels` holds row labels along the rows.
+        # `labels` holds the new index along the rows.
         return "labels"
     # Only the columns are reindexed.
     return None
 
 
-def _resolve_target_labels(context: GuaranteeCalculationContext, *, labels: nodes.NodeNG) -> LabelSet:
-    """Resolves the given row labels: the index of a traced frame, or literal labels."""
-    if is_index_attribute(labels):
-        target = resolve_label_set(context, node=labels.expr)
+def _resolve_target_index(context: GuaranteeCalculationContext, *, target_value: nodes.NodeNG) -> SizedIndex:
+    """Resolves the given index: the index of a traced frame, or a literal list of entries."""
+    if is_index_attribute(target_value):
+        target = resolve_sized_index(context, node=target_value.expr)
         return target
-    if not isinstance(labels, nodes.List | nodes.Tuple):
-        raise GuaranteeNotImplementedError(f"Reindexing the rows to `{labels.as_string()}` is not supported")
-    values = list(resolve_static_value(context.state.data_tracer, node=labels))
+    if not isinstance(target_value, nodes.List | nodes.Tuple):
+        raise GuaranteeNotImplementedError(f"Reindexing the rows to `{target_value.as_string()}` is not supported")
+    values = list(resolve_static_value(context.state.data_tracer, node=target_value))
     is_default_index = all(type(value) is int and value == position for position, value in enumerate(values))
     lineage = Range(length=len(values)) if is_default_index else Unknown()
-    target = LabelSet(lineage=lineage, row_count=len(values))
+    target = SizedIndex(lineage=lineage, row_count=len(values))
     return target
 
 
-def _relate_range_to_literal_labels(
-    context: GuaranteeCalculationContext, *, frame: Range, labels: nodes.List | nodes.Tuple
+def _relate_range_to_literal_index(
+    context: GuaranteeCalculationContext, *, frame: Range, entries: nodes.List | nodes.Tuple
 ) -> AlignedRows:
-    """Literal labels select the rows of a default index that they contain, and add a row for every other label."""
-    values = list(resolve_static_value(context.state.data_tracer, node=labels))
+    """Literal entries select the rows of a default index that they contain, and add a row for every other entry."""
+    values = list(resolve_static_value(context.state.data_tracer, node=entries))
     existing = [value for value in values if type(value) is int and 0 <= value < frame.length]
     adds_rows = len(existing) < len(values)
     keeps_every_row = len(set(existing)) == frame.length and len(existing) == frame.length
@@ -179,7 +179,7 @@ def _get_row_count(context: GuaranteeCalculationContext, *, reindexed_rows: Rein
         row_count = context.state.property_resolver.get_property(node=get_self(context), property="row_count")
         return row_count
     if reindexed_rows.row_count is None:
-        raise GuaranteeNotDerivableError(context, reason="The number of given row labels is not known")
+        raise GuaranteeNotDerivableError(context, reason="The number of entries of the given index is not known")
     row_count = reindexed_rows.row_count
     return row_count
 

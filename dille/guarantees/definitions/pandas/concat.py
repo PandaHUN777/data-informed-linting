@@ -7,10 +7,10 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
     AlignedRows,
     Alignment,
-    align_label_sets,
+    align_indexes,
     calculate_aligned_column_property,
     get_origin,
-    resolve_label_set,
+    resolve_sized_index,
 )
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
@@ -100,10 +100,10 @@ def concat_value_counts(context: GuaranteeCalculationContext) -> Any:
     api_endpoint=_ENDPOINT,
     applies_to=_ALIGNED_STATISTICS,
     precondition=lambda context: _is_columnwise_inner_join(context) and not _keeps_rows_of_target_input(context),
-    reason="An inner join along the columns removes the rows whose index labels are missing from any input",
+    reason="An inner join along the columns removes the rows whose index entries are missing from any input",
 )
 def concat_columnwise_inner_join_statistics() -> None:
-    """The row labels of the inputs are not known to be related, so which rows remain is unknown."""
+    """The indexes of the inputs are not known to be related, so which rows remain is unknown."""
 
 
 @guarantee(
@@ -114,8 +114,9 @@ def concat_columnwise_inner_join_statistics() -> None:
 )
 def concat_columnwise_inner_join_kept_statistics(context: GuaranteeCalculationContext) -> Any:
     """
-    An inner join along the columns keeps the labels that all inputs share. If these are all labels of the input that
-    holds the column (e.g., because the other inputs have the same labels, see `index_lineage`), the column is unchanged.
+    An inner join along the columns keeps the index entries that all inputs share. If these are all entries of the input
+    that holds the column (e.g., because the other inputs have the same index, see `index_lineage`), the column is
+    unchanged.
     """
     item, source_column, _ = _get_target_source(context)
     prop = context.state.property_resolver.get_property(node=item, property=context.property_name, column_name=source_column)
@@ -127,10 +128,10 @@ def concat_columnwise_inner_join_kept_statistics(context: GuaranteeCalculationCo
     api_endpoint=_ENDPOINT,
     applies_to=("row_count", "shape"),
     precondition=lambda context: is_columnwise(context) and _get_columnwise_row_count(context) is None,
-    reason="Column-wise concatenation aligns the rows of the inputs on their index labels",
+    reason="Column-wise concatenation aligns the rows of the inputs on their indexes",
 )
 def concat_columnwise_rows() -> None:
-    """The row labels of the inputs are not known to be related, so how many rows they have in common is unknown."""
+    """The indexes of the inputs are not known to be related, so how many rows they have in common is unknown."""
 
 
 @guarantee(
@@ -141,8 +142,8 @@ def concat_columnwise_rows() -> None:
 )
 def concat_columnwise_aligned_rows(context: GuaranteeCalculationContext) -> Any:
     """
-    Column-wise concatenation aligns the rows of the inputs on their labels. An outer join keeps the labels of an input
-    that contains the labels of every other input, and an inner join keeps those of an input that every other input
+    Column-wise concatenation aligns the rows of the inputs on their indexes. An outer join keeps the index of an input
+    that contains the indexes of every other input, and an inner join keeps that of an input that every other input
     contains (see `index_lineage`).
     """
     row_count = _get_columnwise_row_count(context)
@@ -163,7 +164,7 @@ def concat_hasna(context: GuaranteeCalculationContext) -> bool:
     """
     Row-wise concatenation stacks the rows, so a column has missing values if it has them in any input that contains it,
     or if an outer join adds it to an input with rows that lacks it. Column-wise concatenation aligns the rows on their
-    labels: an outer join keeps every row of every input and adds missing values for the labels that an input lacks, and
+    indexes: an outer join keeps every row of every input and adds missing values for the entries that an input lacks, and
     an inner join removes rows (see `index_lineage`).
     """
     concatenates_columns = is_columnwise(context)
@@ -184,7 +185,7 @@ def concat_hasna(context: GuaranteeCalculationContext) -> bool:
 def concat_spearman() -> None:
     """
     Stacking pairs the values of different inputs in the same columns, and placing inputs side by side pairs the rows of
-    different inputs by label; even inputs with the same labels can hold unrelated rows under the same label.
+    different inputs by index; even inputs with the same index can hold unrelated rows under the same entry.
     """
 
 
@@ -209,14 +210,14 @@ def get_concatenated_objects(context: GuaranteeCalculationContext) -> list[nodes
 
 def get_columnwise_alignment(context: GuaranteeCalculationContext, *, objects: Sequence[nodes.NodeNG]) -> Alignment:
     """
-    Aligns the rows of column-wise concatenation, an outer or inner join of the labels of the inputs. pandas raises if
-    an input with duplicate labels must be aligned, so an outer join keeps every row of every input, and an inner join
-    keeps only rows of every input, even if their labels are not known to be related.
+    Aligns the rows of column-wise concatenation, an outer or inner join of the indexes of the inputs. pandas raises if
+    an input with duplicate index entries must be aligned, so an outer join keeps every row of every input, and an inner
+    join keeps only rows of every input, even if their indexes are not known to be related.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     join = kwargs.get_const(keyword="join")
-    label_sets = [resolve_label_set(context, node=item) for item in objects]
-    alignment = align_label_sets(label_sets, how=join, origin=get_origin(context))
+    indexes = [resolve_sized_index(context, node=item) for item in objects]
+    alignment = align_indexes(indexes, how=join, origin=get_origin(context))
     concatenated_inputs = list()
     for rows in alignment.inputs:
         keeps_every_row = rows.keeps_every_row or join == "outer"

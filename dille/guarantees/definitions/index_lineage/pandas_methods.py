@@ -1,6 +1,6 @@
 """
-Guarantees of the `index_lineage` and `index_name` of DataFrame and Series methods, which keep the labels of the frame
-they are called on, keep a subset of them, or replace them.
+Guarantees of the `index_lineage` and `index_name` of DataFrame and Series methods, which keep the index of the frame
+they are called on, keep a subset of its entries, or replace it.
 """
 
 from collections.abc import Hashable
@@ -32,14 +32,14 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.filter import filt
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.reindex import (
     REINDEX_ENDPOINTS,
     get_reindexed_rows,
-    get_row_label_value,
+    get_target_index_value,
 )
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_dataframe_axis, get_method_endpoints, get_self
 from dille.guarantees.definitions.pandas.core.series.Series.util import get_series_method_endpoints
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 
-# Methods that keep every row and its label (they may permute rows, or change columns or values).
-_LABEL_KEEPING_METHODS = (
+# Methods that keep every row and its index entry (they may permute rows, or change columns or values).
+_INDEX_KEEPING_METHODS = (
     "copy",
     "astype",
     "convert_dtypes",
@@ -53,8 +53,8 @@ _LABEL_KEEPING_METHODS = (
     "select_dtypes",
     "pop",
 )
-_LABEL_KEEPING_ENDPOINTS = (
-    *(endpoint for method in _LABEL_KEEPING_METHODS for endpoint in get_method_endpoints(method=method)),
+_INDEX_KEEPING_ENDPOINTS = (
+    *(endpoint for method in _INDEX_KEEPING_METHODS for endpoint in get_method_endpoints(method=method)),
     *get_series_method_endpoints(method="map"),
 )
 # Methods that keep a subset of the rows, unless they remove columns instead (`dropna(axis=1)`).
@@ -67,12 +67,12 @@ _ROW_FILTERING_ENDPOINTS = (
 
 @multi_guarantee(
     guarantee_id="IL-0004",
-    api_endpoints=_LABEL_KEEPING_ENDPOINTS,
+    api_endpoints=_INDEX_KEEPING_ENDPOINTS,
     applies_to=INDEX_PROPERTIES,
 )
-def label_keeping_method_index(context: GuaranteeCalculationContext) -> Any:
+def index_keeping_method_index(context: GuaranteeCalculationContext) -> Any:
     """
-    These methods keep every row with its label: they change values (e.g., `fillna`), dtypes, or columns (e.g.,
+    These methods keep every row with its index entry: they change values (e.g., `fillna`), dtypes, or columns (e.g.,
     `select_dtypes`, or `pop`, which returns a column of the frame).
     """
     index_property = inherit_index_property(context, data=get_self(context))
@@ -85,7 +85,7 @@ def label_keeping_method_index(context: GuaranteeCalculationContext) -> Any:
     applies_to=INDEX_PROPERTIES,
 )
 def sort_values_index(context: GuaranteeCalculationContext) -> Any:
-    """Sorting permutes the rows, which keeps their labels, unless `ignore_index` replaces them by a default index."""
+    """Sorting permutes the rows, which keeps their index, unless `ignore_index` replaces it by a default index."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     if _ignores_index(kwargs):
         index_property = fresh_index_property(context)
@@ -101,8 +101,8 @@ def sort_values_index(context: GuaranteeCalculationContext) -> Any:
 )
 def row_filtering_method_index(context: GuaranteeCalculationContext) -> Any:
     """
-    `dropna`, `drop_duplicates`, and `query` keep a subset of the rows with their labels, unless `ignore_index` replaces
-    them by a default index. `dropna(axis=1)` removes columns instead, which keeps every row.
+    `dropna`, `drop_duplicates`, and `query` keep a subset of the rows with their index entries, unless `ignore_index`
+    replaces them by a default index. `dropna(axis=1)` removes columns instead, which keeps every row.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     if _ignores_index(kwargs):
@@ -123,7 +123,7 @@ def row_filtering_method_index(context: GuaranteeCalculationContext) -> Any:
     applies_to=INDEX_PROPERTIES,
 )
 def drop_index(context: GuaranteeCalculationContext) -> Any:
-    """Removing rows by label keeps the other rows; removing only columns keeps every row."""
+    """Removing rows by index entry keeps the other rows; removing only columns keeps every row."""
     df_self = get_self(context)
     if removes_rows(context):
         index_property = subset_index_property(context, data=df_self)
@@ -138,7 +138,7 @@ def drop_index(context: GuaranteeCalculationContext) -> Any:
     applies_to=INDEX_PROPERTIES,
 )
 def filter_index(context: GuaranteeCalculationContext) -> Any:
-    """Filtering the columns keeps every row; filtering the index keeps the rows whose labels match."""
+    """Filtering the columns keeps every row; filtering the index keeps the rows whose index entries match."""
     df_self = get_self(context)
     if filters_columns(context):
         index_property = inherit_index_property(context, data=df_self)
@@ -154,8 +154,8 @@ def filter_index(context: GuaranteeCalculationContext) -> Any:
 )
 def rename_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Renaming only the columns keeps the row labels. Renaming the index relabels the rows, which may make labels equal,
-    so the labels are unknown; the name of the index is kept either way.
+    Renaming only the columns keeps the index. Renaming the index entries may make entries equal, so the index is
+    unknown; the name of the index is kept either way.
     """
     df_self = get_self(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -176,7 +176,7 @@ def rename_index(context: GuaranteeCalculationContext) -> Any:
 )
 def rename_axis_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Renaming an axis keeps the row labels. The index is renamed by `mapper` along the rows (the default axis) or by
+    Renaming an axis keeps the index entries. The index is renamed by `mapper` along the rows (the default axis) or by
     `index`, which may also map the old name through a dict; a function that maps it is not resolved.
     """
     df_self = get_self(context)
@@ -206,9 +206,9 @@ def rename_axis_index(context: GuaranteeCalculationContext) -> Any:
 def sample_index(context: GuaranteeCalculationContext) -> Any:
     """
     Sampling columns (`axis=1`) keeps every row. Sampling rows without replacement keeps a subset of them, whereas
-    sampling with replacement can repeat rows and their labels, which makes the labels unknown. `index_lineage` is
-    structural, like `row_count`, so the sampling design decision (propagating statistics as if nothing was sampled)
-    does not apply to it. `ignore_index` replaces the labels by a default index.
+    sampling with replacement can repeat rows and their index entries, which makes the index unknown. `index_lineage`
+    is structural, like `row_count`, so the sampling design decision (propagating statistics as if nothing was sampled)
+    does not apply to it. `ignore_index` replaces the index by a default index.
     """
     df_self = get_self(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -236,9 +236,9 @@ def sample_index(context: GuaranteeCalculationContext) -> Any:
 )
 def set_index_index(context: GuaranteeCalculationContext) -> Any:
     """
-    A single key column becomes the index, which is named after it. Its values are a label set of their own if they are
+    A single key column becomes the index, which is named after it. It is a tracked index of its own if its values are
     provably unique and complete (see `is_unique_column`). Several keys (or `append=True`) give a MultiIndex, whose joint
-    uniqueness is not known, and keys that are arrays are not resolved; their labels are unknown.
+    uniqueness is not known, and keys that are arrays are not resolved; such an index is unknown.
     """
     df_self = get_self(context)
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -285,16 +285,16 @@ def reset_index_index(context: GuaranteeCalculationContext) -> Any:
 )
 def reindex_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Reindexing the columns keeps the row labels. Reindexing the rows gives exactly the given labels: those of a traced
-    frame (`X.index`, including its name), or a literal list (which keeps the name of the frame's index).
+    Reindexing the columns keeps the index. Reindexing the rows gives exactly the given index: that of a traced frame
+    (`X.index`, including its name), or a literal list (which keeps the name of the frame's index).
     """
     df_self = get_self(context)
-    label_value = get_row_label_value(context)
-    if label_value is None:
+    target_index = get_target_index_value(context)
+    if target_index is None:
         index_property = inherit_index_property(context, data=df_self)
         return index_property
-    if context.property_name == INDEX_NAME and is_index_attribute(label_value):
-        name = resolve_index_name(context, node=label_value.expr)
+    if context.property_name == INDEX_NAME and is_index_attribute(target_index):
+        name = resolve_index_name(context, node=target_index.expr)
         return name
     if context.property_name == INDEX_NAME:
         name = resolve_index_name(context, node=df_self)
@@ -305,16 +305,16 @@ def reindex_index(context: GuaranteeCalculationContext) -> Any:
 
 
 def _ignores_index(kwargs: EnrichedKwargs) -> bool:
-    """Tests whether `ignore_index` replaces the labels of the result by a default index."""
+    """Tests whether `ignore_index` replaces the index of the result by a default index."""
     if not kwargs.has(keyword="ignore_index") or kwargs.is_default_kwarg(keyword="ignore_index"):
-        # The methods that accept it keep the labels by default.
+        # The methods that accept it keep the index by default.
         return False
     ignores_index = kwargs.get_const(keyword="ignore_index") is True
     return ignores_index
 
 
 def get_set_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call) -> Hashable | None:
-    """Resolves the label of the only key of a `set_index` call, or `None` for several keys or a key that is an array."""
+    """Resolves the column label of the only key of a `set_index` call, or `None` for several keys or an array key."""
     kwargs = context.state.node_kwarg_resolver.get(node)
     keys = kwargs.get_value(keyword="keys")
     key_nodes = keys.elts if isinstance(keys, nodes.List | nodes.Tuple) else [keys]

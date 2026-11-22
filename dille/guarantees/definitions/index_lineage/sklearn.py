@@ -1,7 +1,7 @@
 """
 Guarantees of the `index_lineage` and `index_name` of scikit-learn functions and estimators. Splitting and shuffling
-keep the labels of pandas inputs; transformers return arrays without labels, unless `set_output(transform="pandas")`
-makes them return a DataFrame with the labels of the input.
+keep the index of pandas inputs; transformers return arrays without an index, unless `set_output(transform="pandas")`
+makes them return a DataFrame with the index of the input.
 """
 
 from typing import Any
@@ -13,7 +13,7 @@ from dille.guarantees.calculators.index_lineage import (
     INDEX_LINEAGE,
     INDEX_NAME,
     INDEX_PROPERTIES,
-    NoLabels,
+    NoIndex,
     Unknown,
     fresh_index_property,
     inherit_index_property,
@@ -95,7 +95,7 @@ _ARRAY_ENDPOINTS = (
 )
 def train_test_split_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Every split of an input is a subset of its rows, with their labels (or an array, for an array input). The train and
+    Every split of an input is a subset of its rows, with their index entries (or an array, for an array input). The train and
     test splits are different subsets, so they are not equal (see `SubsetOf`).
     """
     if context.output_idx is None or context.output_idx < 0:
@@ -112,7 +112,7 @@ def train_test_split_index(context: GuaranteeCalculationContext) -> Any:
     applies_to=INDEX_PROPERTIES,
 )
 def shuffle_index(context: GuaranteeCalculationContext) -> Any:
-    """Shuffling permutes the rows of every input, which keeps their labels (without `n_samples`)."""
+    """Shuffling permutes the rows of every input, which keeps their index (without `n_samples`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = get_sampled_input(context)
     if kwargs.get_const(keyword="n_samples") is not None:
@@ -129,8 +129,8 @@ def shuffle_index(context: GuaranteeCalculationContext) -> Any:
 )
 def resample_index(context: GuaranteeCalculationContext) -> Any:
     """
-    Sampling without replacement keeps a subset of the rows with their labels; sampling with replacement (the default)
-    can repeat them, which makes the labels unknown. `index_lineage` is structural, so the sampling design decision does
+    Sampling without replacement keeps a subset of the rows with their index entries; sampling with replacement (the
+    default) can repeat them, which makes the index unknown. `index_lineage` is structural, so the sampling design decision does
     not apply to it.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -153,18 +153,18 @@ def resample_index(context: GuaranteeCalculationContext) -> Any:
 )
 def transformer_index(context: GuaranteeCalculationContext) -> Any:
     """
-    A transformer returns an array without labels by default. With `set_output(transform="pandas")`, it returns a
-    DataFrame with the labels of a DataFrame input, or with a new default index for an array input. Other containers,
+    A transformer returns an array without an index by default. With `set_output(transform="pandas")`, it returns a
+    DataFrame with the index of a DataFrame input, or with a new default index for an array input. Other containers,
     and a global configuration that is not overridden, are not resolved.
     """
     container = get_transformer_output_container(context)
     if container == DEFAULT_OUTPUT_CONTAINER and context.property_name == INDEX_LINEAGE:
-        lineage = NoLabels()
+        lineage = NoIndex()
         return lineage
     if container == DEFAULT_OUTPUT_CONTAINER:
         raise ValueError("An array has no index")
     if container != _PANDAS_OUTPUT_CONTAINER and context.property_name == INDEX_LINEAGE:
-        # The container (e.g., a global configuration) is not resolved, so neither are its labels.
+        # The container (e.g., a global configuration) is not resolved, so neither is its index.
         lineage = Unknown()
         return lineage
     if container != _PANDAS_OUTPUT_CONTAINER:
@@ -172,7 +172,7 @@ def transformer_index(context: GuaranteeCalculationContext) -> Any:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
     input_lineage = resolve_index_lineage(context, node=data)
-    if isinstance(input_lineage, NoLabels):
+    if isinstance(input_lineage, NoIndex):
         index_property = fresh_index_property(context)
         return index_property
     index_property = inherit_index_property(context, data=data)
@@ -184,7 +184,7 @@ def transformer_index(context: GuaranteeCalculationContext) -> Any:
     api_endpoints=_ARRAY_ENDPOINTS,
     applies_to=(INDEX_LINEAGE,),
 )
-def array_output_index(context: GuaranteeCalculationContext) -> NoLabels:
-    """These functions and methods return arrays (or sparse matrices), whose rows have no labels."""
-    lineage = NoLabels()
+def array_output_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """These functions and methods return arrays (or sparse matrices), which have no index."""
+    lineage = NoIndex()
     return lineage

@@ -1,7 +1,7 @@
 """
-Guarantees of `DataFrame.drop`, which removes columns by label, or rows by index label. Which rows are removed depends
-on the row labels, so only their number is derivable, and only when the labels of the frame are unique (see
-`index_lineage`) and the removed labels are known: literal labels, or the labels of a traced frame (`X.index`).
+Guarantees of `DataFrame.drop`, which removes columns by label, or rows by index entry. Which rows are removed depends
+on the index, so only their number is derivable, and only when the index of the frame is tracked (see `index_lineage`)
+and the removed entries are known: literal entries, or the index of a traced frame (`X.index`).
 """
 
 from typing import Any
@@ -10,7 +10,7 @@ from dille.astroid_tools.kwargs.util import get_const_or_sequence, is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.index_lineage import Range, contains, is_index_attribute, is_label_set, resolve_label_set
+from dille.guarantees.calculators.index_lineage import Range, TrackedIndex, contains, is_index_attribute, resolve_sized_index
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
@@ -72,11 +72,11 @@ def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
     api_endpoints=_DROP_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
     precondition=lambda context: removes_rows(context) and not _is_known_row_structure(context),
-    reason="Rows are removed by index label, which selects rows that depend on the labels (e.g., `df.drop(df[mask].index)`)",
+    reason="Rows are removed by index entry, which selects rows that depend on the index (e.g., `df.drop(df[mask].index)`)",
 )
 def dataframe_drop_rows() -> None:
     """
-    Which rows are removed depends on the index labels and often on the data itself. Only how many rows are removed can
+    Which rows are removed depends on the index entries and often on the data itself. Only how many rows are removed can
     be known (see DF-0079).
     """
 
@@ -89,9 +89,10 @@ def dataframe_drop_rows() -> None:
 )
 def dataframe_drop_row_structure(context: GuaranteeCalculationContext) -> Any:
     """
-    Removing rows by label from a frame with unique labels removes one row per distinct label. With `errors="raise"`
-    (the default), every label must exist, so the distinct labels are counted. With `errors="ignore"`, only the labels
-    that exist are counted, which is known for a default index or for labels that the frame provably contains.
+    Removing rows by index entry from a frame with a tracked (and thus unique) index removes one row per distinct entry.
+    With `errors="raise"` (the default), every entry must exist, so the distinct entries are counted. With
+    `errors="ignore"`, only the entries that exist are counted, which is known for a default index or for an index that
+    the frame provably contains.
     """
     df_self = get_self(context)
     row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
@@ -173,35 +174,36 @@ def _is_known_row_structure(context: GuaranteeCalculationContext) -> bool:
 
 
 def _get_removed_row_count(context: GuaranteeCalculationContext) -> int | None:
-    """Counts the rows that removing rows by label removes, or returns `None` if their number is not known."""
-    frame = resolve_label_set(context, node=get_self(context))
-    if not is_label_set(frame.lineage):
-        # A label of a frame with duplicate labels removes every row with that label.
+    """Counts the rows that removing rows by index entry removes, or returns `None` if their number is not known."""
+    frame = resolve_sized_index(context, node=get_self(context))
+    if not isinstance(frame.lineage, TrackedIndex):
+        # An entry of an index with duplicate entries removes every row with that entry.
         return None
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     keyword = "index" if is_given(kwargs, keyword="index") else "labels"
-    labels = kwargs.get_value(keyword=keyword)
+    entries = kwargs.get_value(keyword=keyword)
     must_exist = kwargs.get_const(keyword="errors") != "ignore"
-    if is_index_attribute(labels):
-        removed = resolve_label_set(context, node=labels.expr)
+    if is_index_attribute(entries):
+        removed = resolve_sized_index(context, node=entries.expr)
         is_contained = must_exist or contains(frame.lineage, removed.lineage)
-        removed_rows = removed.row_count if is_label_set(removed.lineage) and is_contained else None
+        # The entries of a tracked index are unique, so each removes one row.
+        removed_rows = removed.row_count if isinstance(removed.lineage, TrackedIndex) and is_contained else None
         return removed_rows
-    values = resolve_static_value(context.state.data_tracer, node=labels)
+    values = resolve_static_value(context.state.data_tracer, node=entries)
     distinct_values = set(values) if isinstance(values, list | tuple) else {values}
     if must_exist:
         removed_rows = len(distinct_values)
         return removed_rows
     if not isinstance(frame.lineage, Range):
-        # Which literal labels exist is only known for a default index.
+        # Which literal entries exist is only known for a default index.
         return None
-    removed_rows = sum(1 for value in distinct_values if _is_default_label(value, length=frame.lineage.length))
+    removed_rows = sum(1 for value in distinct_values if _is_default_index_entry(value, length=frame.lineage.length))
     return removed_rows
 
 
-def _is_default_label(value: Any, *, length: int) -> bool:
-    is_label = isinstance(value, int | float) and not isinstance(value, bool) and value in range(length)
-    return is_label
+def _is_default_index_entry(value: Any, *, length: int) -> bool:
+    is_entry = isinstance(value, int | float) and not isinstance(value, bool) and value in range(length)
+    return is_entry
 
 
 def _get_remaining_columns(context: GuaranteeCalculationContext) -> list[Any]:
