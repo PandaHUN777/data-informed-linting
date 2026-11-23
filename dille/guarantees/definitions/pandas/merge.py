@@ -17,7 +17,7 @@ sample are unknown. The key counts are only used when they add up to the number 
 """
 
 from collections.abc import Hashable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum, auto
 from typing import Any
 
@@ -69,6 +69,20 @@ class _ResultColumn:
     side: str | None
     source: Hashable
     is_shared_key: bool
+
+
+@dataclass(frozen=True)
+class _MergeArguments:
+    """The literal arguments that determine the columns of a merge, named as `pandas.merge` names them."""
+
+    how: str
+    on: Hashable | list[Hashable] | None
+    left_on: Hashable | list[Hashable] | None
+    right_on: Hashable | list[Hashable] | None
+    left_index: bool
+    right_index: bool
+    suffixes: tuple[str | None, str | None]
+    indicator: bool | str
 
 
 @dataclass(frozen=True)
@@ -267,7 +281,7 @@ def _get_result_columns(context: GuaranteeCalculationContext) -> dict[Hashable, 
     shared_keys = _get_shared_keys(context, arguments=arguments, left_columns=left_columns, right_columns=right_columns)
     kept_right_columns = [column for column in right_columns if column not in shared_keys]
     overlap = {column for column in left_columns if column in kept_right_columns}
-    left_suffix, right_suffix = arguments["suffixes"]
+    left_suffix, right_suffix = arguments.suffixes
     result_columns = dict()
     for column in left_columns:
         label = _add_suffix(column, suffix=left_suffix) if column in overlap else column
@@ -275,25 +289,32 @@ def _get_result_columns(context: GuaranteeCalculationContext) -> dict[Hashable, 
     for column in kept_right_columns:
         label = _add_suffix(column, suffix=right_suffix) if column in overlap else column
         result_columns[label] = _ResultColumn(side=_RIGHT, source=column, is_shared_key=False)
-    if arguments["indicator"] is not False:
-        indicator = _INDICATOR_COLUMN if arguments["indicator"] is True else arguments["indicator"]
+    if arguments.indicator is not False:
+        indicator = _INDICATOR_COLUMN if arguments.indicator is True else arguments.indicator
         result_columns[indicator] = _ResultColumn(side=None, source=indicator, is_shared_key=False)
     empty_left = pandas.DataFrame(columns=left_columns)
     empty_right = pandas.DataFrame(columns=right_columns)
-    expected_columns = list(pandas.merge(empty_left, empty_right, **arguments).columns)
+    expected_columns = list(pandas.merge(empty_left, empty_right, **asdict(arguments)).columns)
     if expected_columns != list(result_columns):
         raise GuaranteeNotImplementedError(f"The columns {expected_columns!r} of this merge are not traced to their sources")
     return result_columns
 
 
-def _get_static_arguments(context: GuaranteeCalculationContext) -> dict[str, Any]:
+def _get_static_arguments(context: GuaranteeCalculationContext) -> _MergeArguments:
     """Resolves the arguments that determine the columns of a merge, which must be literals."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    arguments = dict()
-    for keyword in ("how", "on", "left_on", "right_on", "left_index", "right_index", "suffixes", "indicator"):
-        arguments[keyword] = _resolve_argument(context, kwargs=kwargs, keyword=keyword)
-    if arguments["suffixes"] is None:
-        arguments["suffixes"] = (None, None)
+    suffixes = _resolve_argument(context, kwargs=kwargs, keyword="suffixes")
+    arguments = _MergeArguments(
+        how=_resolve_argument(context, kwargs=kwargs, keyword="how"),
+        on=_resolve_argument(context, kwargs=kwargs, keyword="on"),
+        left_on=_resolve_argument(context, kwargs=kwargs, keyword="left_on"),
+        right_on=_resolve_argument(context, kwargs=kwargs, keyword="right_on"),
+        left_index=_resolve_argument(context, kwargs=kwargs, keyword="left_index"),
+        right_index=_resolve_argument(context, kwargs=kwargs, keyword="right_index"),
+        # `suffixes=None` adds no suffixes, which pandas only accepts as a pair.
+        suffixes=(None, None) if suffixes is None else tuple(suffixes),
+        indicator=_resolve_argument(context, kwargs=kwargs, keyword="indicator"),
+    )
     return arguments
 
 
@@ -306,13 +327,13 @@ def _resolve_argument(context: GuaranteeCalculationContext, *, kwargs: EnrichedK
 
 
 def _get_shared_keys(
-    context: GuaranteeCalculationContext, *, arguments: dict[str, Any], left_columns: list[Any], right_columns: list[Any]
+    context: GuaranteeCalculationContext, *, arguments: _MergeArguments, left_columns: list[Any], right_columns: list[Any]
 ) -> list[Hashable]:
     """
     The keys that both sides share appear once in the result: every key of `on` (by default, the columns that both
     sides have), and the keys of `left_on` and `right_on` that have the same label.
     """
-    if arguments["how"] == "cross" or arguments["left_index"] or arguments["right_index"]:
+    if arguments.how == "cross" or arguments.left_index is True or arguments.right_index is True:
         # Only key columns on both sides are shared.
         return list()
     left_keys, right_keys = _get_key_columns(arguments, left_columns=left_columns, right_columns=right_columns)
@@ -321,15 +342,15 @@ def _get_shared_keys(
 
 
 def _get_key_columns(
-    arguments: dict[str, Any], *, left_columns: list[Any], right_columns: list[Any]
+    arguments: _MergeArguments, *, left_columns: list[Any], right_columns: list[Any]
 ) -> tuple[list[Hashable], list[Hashable]]:
-    on = arguments["on"]
+    on = arguments.on
     if on is not None:
         keys = on if isinstance(on, list | tuple) else [on]
         key_columns = (list(keys), list(keys))
         return key_columns
-    left_on = arguments["left_on"]
-    right_on = arguments["right_on"]
+    left_on = arguments.left_on
+    right_on = arguments.right_on
     if left_on is None and right_on is None:
         # pandas merges on the columns that both sides have.
         common_columns = [column for column in left_columns if column in right_columns]

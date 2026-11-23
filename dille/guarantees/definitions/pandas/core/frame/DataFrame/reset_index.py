@@ -46,6 +46,8 @@ _FALLBACK_NAME = "level_0"
 _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
 
 
+# TODO: Split this guarantee by property group (e.g., the structure, the inserted column, and the kept columns), which share
+# little logic. This needs new DF IDs, which have run out (#75).
 @multi_guarantee(
     guarantee_id="DF-0026",
     api_endpoints=_RESET_INDEX_ENDPOINTS,

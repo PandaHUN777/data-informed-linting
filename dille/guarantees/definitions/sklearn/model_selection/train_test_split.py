@@ -63,8 +63,9 @@ def train_test_split_index(context: GuaranteeCalculationContext) -> Any:
     """
     if context.output_idx is None or context.output_idx < 0:
         raise ValueError("A non-negative output_idx is required for a train_test_split result")
+    input_idx = context.output_idx // 2
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get(keyword="arrays")[context.output_idx // 2]
+    data = kwargs.get(keyword="arrays")[input_idx]
     index_property = subset_index_property(context, data=data)
     return index_property
 
