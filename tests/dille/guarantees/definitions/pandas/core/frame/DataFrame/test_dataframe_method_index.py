@@ -6,7 +6,8 @@ default index, or make it unknown. Every expectation is checked against the inde
 import pandas
 
 from dille.guarantees.calculators.index_lineage import Range, SameAs, Unknown
-from tests.dille.guarantees.guarantee_test_util import assert_not_derivable, load
+from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from tests.dille.guarantees.guarantee_test_util import assert_caused_by, assert_not_derivable, load
 from tests.dille.guarantees.index_lineage_test_util import MIXED, RECORDS, ROWS, IndexLineageTestCase
 
 
@@ -112,9 +113,14 @@ class TestSetIndex(IndexLineageTestCase):
             assert self.lineage() == Unknown(), key
             assert self.fit_property("X", "index_name") == key, key
 
-    def test_sets_several_keys_as_an_unknown_index(self):
-        self.walk_body('X = records.set_index(["id", "group"])\ny = X["weight"]', records=RECORDS)
-        assert self.lineage() == Unknown()
+    def test_does_not_support_a_multi_index(self):
+        for statements in [
+            'X = records.set_index(["id", "group"])',
+            'X = records.set_index("id")\nX = X.set_index("group", append=True)',
+        ]:
+            self.walk_body(f'{statements}\ny = X["weight"]', records=RECORDS)
+            for property_name in ["index_lineage", "index_name"]:
+                assert_caused_by(lambda: self.fit_property("X", property_name), GuaranteeNotImplementedError)
 
 
 class TestInPlaceMutations(IndexLineageTestCase):

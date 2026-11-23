@@ -4,7 +4,6 @@ of their results, and the statistics of columns whose rows are aligned by index.
 on are in `dille.guarantees.calculators.index_lineage`.
 """
 
-from collections.abc import Hashable
 from typing import Any
 
 import astroid.nodes as nodes
@@ -22,7 +21,6 @@ from dille.guarantees.calculators.index_lineage import (
     subset_of,
 )
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.util import get_value_counts_dict
 from dille.util.check_type import check_type
 
 # The statistics of a column that `calculate_aligned_column_property` calculates.
@@ -97,28 +95,6 @@ def _get_result_name(node: nodes.NodeNG, *, output_idx: int | None) -> nodes.Ass
         target = target.elts[output_idx]
     result_name = check_type(target, nodes.AssignName)
     return result_name
-
-
-def is_unique_column(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG, column: Hashable) -> bool:
-    """
-    Tests whether the values of a column of `frame` are provably unique and never missing, so that they can serve as a
-    tracked index (e.g., as the key of `set_index`). Resolving the properties of the column raises if they are not
-    derivable.
-
-    Besides `nunique == row_count`, the value counts must sum to `row_count`. Under the sampling design decision, the
-    statistics of a sample describe the sampled population, so `nunique` alone can coincide with the size of a sample of
-    a column with duplicates. The value counts rule this out, except for a sample of the population's size drawn with
-    replacement after a new index was set (e.g., `resample(df).reset_index(drop=True)`), whose statistics are those of
-    the population.
-    """
-    resolver = context.state.property_resolver
-    row_count = resolver.get_property(node=frame, property="row_count", prop_type=int)
-    # Some calculations return NumPy booleans, so the value is converted rather than compared by identity.
-    has_missing_values = bool(resolver.get_property(node=frame, property="hasna", column_name=column))
-    nunique = resolver.get_property(node=frame, property="nunique", column_name=column)
-    value_counts = get_value_counts_dict(context, node=frame, column=column)
-    is_unique = not has_missing_values and nunique == row_count and sum(value_counts.values()) == row_count
-    return is_unique
 
 
 def calculate_aligned_column_property(

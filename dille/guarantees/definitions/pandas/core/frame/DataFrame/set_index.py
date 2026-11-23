@@ -9,10 +9,10 @@ from dille.astroid_tools.kwargs.util import argument_equals
 from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import INDEX_NAME, INDEX_PROPERTIES, SameAs, Unknown, get_origin
-from dille.guarantees.calculators.index_lineage_helpers import is_unique_column
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self, inherit_column_subset
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.util import get_value_counts_dict
 
 _SET_INDEX_ENDPOINTS = get_method_endpoints(method="set_index")
 
@@ -58,29 +58,25 @@ def dataframe_set_index(context: GuaranteeCalculationContext) -> Any:
 def dataframe_set_index_index(context: GuaranteeCalculationContext) -> Any:
     """
     A single key column becomes the index, which is named after it. It is a tracked index of its own if its values are
-    provably unique and never missing (see `is_unique_column`). Several keys (or `append=True`) give a MultiIndex, whose
-    joint uniqueness is not known, and keys that are arrays are not resolved; such an index is unknown.
+    provably unique and never missing (see `_is_unique_column`). Several keys (or `append=True`) give a MultiIndex, and
+    keys that are arrays are not columns of the frame; neither is supported.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     key = get_set_index_key(context, node=context.node)
-    is_single_key = key is not None and argument_equals(kwargs, keyword="append", expected=False)
-    if not is_single_key and context.property_name == INDEX_NAME:
-        raise GuaranteeNotImplementedError("The names of a MultiIndex, or of an index set from an array, are not resolved")
-    if not is_single_key:
-        lineage = Unknown()
-        return lineage
+    if not argument_equals(kwargs, keyword="append", expected=False):
+        raise GuaranteeNotImplementedError("Appending a key to the index gives a MultiIndex, which is not supported")
     if context.property_name == INDEX_NAME:
         name = key
         return name
-    is_unique = is_unique_column(context, frame=get_self(context), column=key)
+    is_unique = _is_unique_column(context, frame=get_self(context), column=key)
     lineage = SameAs(origin=get_origin(context)) if is_unique else Unknown()
     return lineage
 
 
-def get_set_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call) -> Hashable | None:
+def get_set_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call) -> Hashable:
     """
-    Resolves the column label of the only key of a `set_index` call `node`, or `None` for several keys or a key that is
-    an array (or Series) rather than a column of the frame.
+    Resolves the column label of the only key of a `set_index` call `node`. Several keys (a MultiIndex) and a key that
+    is an array (or Series) rather than a column of the frame are not supported.
     """
     kwargs = context.state.node_kwarg_resolver.get(node)
     keys_node = kwargs.get_node(keyword="keys")
@@ -88,14 +84,12 @@ def get_set_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call)
         keys_node = context.state.data_tracer.resolve_to_assigned_value_node(keys_node)
     key_nodes = keys_node.elts if isinstance(keys_node, nodes.List | nodes.Tuple) else [keys_node]
     if len(key_nodes) != 1:
-        # Several keys make a MultiIndex.
-        return None
+        raise GuaranteeNotImplementedError("Several keys give a MultiIndex, which is not supported")
     key_node = key_nodes[0]
     if isinstance(key_node, AstroidName):
         key_node = context.state.data_tracer.resolve_to_assigned_value_node(key_node)
     if not isinstance(key_node, nodes.Const):
-        # An array or Series sets the index without being a column of the frame.
-        return None
+        raise GuaranteeNotImplementedError("A key that is an array or a Series, not a column of the frame, is not supported")
     key = key_node.value
     return key
 
@@ -118,3 +112,25 @@ def _get_key_columns(context: GuaranteeCalculationContext, *, columns: list[Any]
             raise KeyError(f"None of [{key_node.value!r}] are in the columns")
         key_columns.append(key_node.value)
     return key_columns
+
+
+def _is_unique_column(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG, column: Hashable) -> bool:
+    """
+    Tests whether the values of a column of `frame` are provably unique and never missing, so that they can serve as a
+    tracked index (e.g., as the key of `set_index`). Resolving the properties of the column raises if they are not
+    derivable.
+
+    Besides `nunique == row_count`, the value counts must sum to `row_count`. Under the sampling design decision, the
+    statistics of a sample describe the sampled population, so `nunique` alone can coincide with the size of a sample of
+    a column with duplicates. The value counts rule this out, except for a sample of the population's size drawn with
+    replacement after a new index was set (e.g., `resample(df).reset_index(drop=True)`), whose statistics are those of
+    the population.
+    """
+    resolver = context.state.property_resolver
+    row_count = resolver.get_property(node=frame, property="row_count", prop_type=int)
+    # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
+    has_missing_values = bool(resolver.get_property(node=frame, property="hasna", column_name=column))
+    nunique = resolver.get_property(node=frame, property="nunique", column_name=column)
+    value_counts = get_value_counts_dict(context, node=frame, column=column)
+    is_unique = not has_missing_values and nunique == row_count and sum(value_counts.values()) == row_count
+    return is_unique
