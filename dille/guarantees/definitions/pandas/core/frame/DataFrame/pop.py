@@ -1,6 +1,7 @@
 """
-Guarantees of `DataFrame.pop`, which removes a column from the frame and returns it. The removal from the frame is a
-mutation that is not traced; these guarantees describe the returned column.
+Guarantees of `DataFrame.pop`, which removes a column from the frame and returns it. The removal from the frame is an
+in-place mutation that is not traced, so the frame keeps the column in the analysis (#74); these guarantees describe the
+returned column.
 """
 
 from typing import Any

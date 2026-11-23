@@ -15,6 +15,8 @@ class InplaceToExplicitAssignment(ast.NodeTransformer):
         # the former to the latter for uniform processing. Only expression
         # statements are transformed, as an assignment cannot replace a call
         # that is part of an expression (e.g., `x = df.drop(X, inplace=False)`).
+        # Mutations without an `inplace` argument (e.g., `df.pop("a")`, `df.index = ...`, or `df.loc[i] = ...`) are
+        # not rewritten, so the analysis keeps the frame as it was before them (#74).
         if not isinstance(node.value, ast.Call) or not _is_inplace_call(node.value):
             return node
         new_assign = _to_explicit_assignment(node.value)
