@@ -76,12 +76,12 @@ def get_fresh_range(context: GuaranteeCalculationContext) -> IndexLineage:
 
 def _get_output_row_count(context: GuaranteeCalculationContext) -> int:
     """Resolves the `row_count` of the result of the current call, which raises if it is not derivable."""
-    output = get_result_name(context.node, output_idx=context.output_idx)
+    output = _get_result_name(context.node, output_idx=context.output_idx)
     row_count = context.state.property_resolver.get_property(node=output, property="row_count", prop_type=int)
     return row_count
 
 
-def get_result_name(node: nodes.NodeNG, *, output_idx: int | None) -> nodes.AssignName:
+def _get_result_name(node: nodes.NodeNG, *, output_idx: int | None) -> nodes.AssignName:
     """
     Returns the name that the result of a call is assigned to (for calls with several results, the name of the result at
     `output_idx`). The preprocessing assigns the result of every call to a name, through which the property resolver

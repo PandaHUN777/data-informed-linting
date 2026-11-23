@@ -27,20 +27,18 @@ from dille.guarantees.calculators.index_lineage import (
     resolve_index_lineage,
     resolve_index_name,
 )
-from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property, get_result_name
+from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.set_index import get_set_index_key
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, get_method_endpoints, get_self
 from dille.guarantees.definitions.pandas.core.index_util import get_literal_index_entries
 from dille.guarantees.definitions.pandas.core.series.Series.util import SERIES_ENDPOINTS
-from dille.guarantees.definitions.pandas.read_csv import get_file_index_key
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
 
 _RESET_INDEX_ENDPOINTS = get_method_endpoints(method="reset_index")
 # The calls that create a tracked index whose entries `_get_index_value_counts` traces back.
-_FILE_READER_ENDPOINTS = ("pandas.read_csv", "pandas.read_excel")
 _SET_INDEX_ENDPOINTS = get_method_endpoints(method="set_index")
 _CONSTRUCTOR_ENDPOINTS = (*DATAFRAME_ENDPOINTS, *SERIES_ENDPOINTS)
 _DEFAULT_NAME = "index"
@@ -194,18 +192,13 @@ def _calculate_index_statistic(context: GuaranteeCalculationContext, *, frame: n
 def _get_index_value_counts(context: GuaranteeCalculationContext, *, origin: IndexOrigin) -> dict[Hashable, int]:
     """
     Resolves the `value_counts` of the entries of the index that the call at `origin` created: the values of the key
-    column that a file reader or `set_index` made the index, or the literal index of a constructor. `SameAs` does not
+    column that `set_index` made the index, or the literal index of a constructor. `SameAs` does not
     record the entries, so they are traced back to that call. Every entry occurs once.
     """
     node = origin.node
     if not isinstance(node, nodes.Call):
         raise GuaranteeNotImplementedError("The index of a subscript is not traced back")
     endpoint = context.state.call_name_resolver.resolve(node)
-    if endpoint in _FILE_READER_ENDPOINTS:
-        key = get_file_index_key(context, node=node, output_idx=origin.output_idx)
-        output = get_result_name(node, output_idx=origin.output_idx)
-        entry_counts = get_value_counts_dict(context, node=output, column=key)
-        return entry_counts
     if endpoint in _SET_INDEX_ENDPOINTS:
         key = get_set_index_key(context, node=node)
         kwargs = context.state.node_kwarg_resolver.get(node)
