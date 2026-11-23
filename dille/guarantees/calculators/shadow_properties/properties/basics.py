@@ -6,7 +6,7 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, shadow_property
 
 # TODO: we should verify that these objects return basic python
-# objects instead of, e.g., pandas objects.
+# objects instead of, e.g., pandas objects (#76).
 
 
 @shadow_property(input_type="either")

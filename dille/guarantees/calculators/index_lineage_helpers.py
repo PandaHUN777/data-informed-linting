@@ -136,7 +136,7 @@ def calculate_aligned_column_property(
     if property_name not in _ALIGNED_COLUMN_PROPERTIES:
         raise ValueError(f"The statistic {property_name!r} of an aligned column is not supported")
     if property_name == "hasna":
-        # Some calculations return NumPy booleans, so the value is converted rather than compared by identity.
+        # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
         input_hasna = bool(context.state.property_resolver.get_property(node=data, property="hasna", column_name=column))
         hasna = _calculate_aligned_hasna(context, input_hasna=input_hasna, mapping=mapping)
         return hasna

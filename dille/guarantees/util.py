@@ -25,7 +25,7 @@ def get_value_counts_dict(context: GuaranteeCalculationContext, *, node: nodes.N
     Returns a copy of the `value_counts` property, a dictionary from each non-missing value to its count, which the
     caller may modify without changing the cached property.
     """
-    # TODO: Apparently the underlying data structure is not a dict. Please refactor that so it becomes one.
+    # TODO: Apparently the underlying data structure is not a dict. Please refactor that so it becomes one (#76).
     value_counts = context.state.property_resolver.get_property(node=node, property="value_counts", column_name=column)
     value_counts_dict = dict(value_counts)
     return value_counts_dict

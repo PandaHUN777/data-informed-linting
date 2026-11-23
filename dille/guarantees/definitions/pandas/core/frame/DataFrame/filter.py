@@ -104,7 +104,7 @@ def dataframe_filter_index(context: GuaranteeCalculationContext) -> Any:
 
 
 def _has_missing_values(context: GuaranteeCalculationContext, *, column: Any) -> bool:
-    # Some calculations return NumPy booleans, so the value is converted rather than compared by identity.
+    # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
     hasna = bool(context.state.property_resolver.get_property(node=get_self(context), property="hasna", column_name=column))
     return hasna
 
