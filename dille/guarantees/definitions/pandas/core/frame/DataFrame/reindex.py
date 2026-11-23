@@ -33,12 +33,7 @@ from dille.guarantees.calculators.index_lineage import (
 from dille.guarantees.calculators.index_lineage_helpers import calculate_aligned_column_property, inherit_index_property
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
-    get_dataframe_axis,
-    get_method_endpoints,
-    get_self,
-    inherit_column_subset,
-)
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_dataframe_axis, get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import fill_undefined_correlations, select_target_columns
@@ -59,48 +54,94 @@ class ReindexedRows:
 @multi_guarantee(
     guarantee_id="DF-0056",
     api_endpoints=_REINDEX_ENDPOINTS,
-    applies_to=("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "hasna", "spearman"),
+    applies_to=("columns", "column_count"),
 )
-def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
-    """
-    The result has exactly the given columns and rows. Kept columns keep their values in the kept rows: their statistics
-    are unchanged if the rows are, and if rows are only added, the added rows hold `fill_value` (NaN by default, which
-    statistics disregard). New columns hold `fill_value` in every row: without it, they are all-NaN (`nunique` 0, `hasna`
-    True), and their correlations are NaN, as a constant column has no variance.
-    """
-    df_self = get_self(context)
-    self_columns = context.state.property_resolver.get_property(node=df_self, property="columns")
-    existing_columns = list(self_columns)
-    columns = _get_new_columns(context, existing_columns=existing_columns)
-    if context.property_name == "columns":
-        target_columns = select_target_columns(context, columns)
-        return target_columns
+def dataframe_reindex_columns(context: GuaranteeCalculationContext) -> Any:
+    """The result has exactly the given column labels; reindexing only the rows keeps every column."""
+    columns = _get_result_columns(context)
     if context.property_name == "column_count":
         column_count = len(columns)
         return column_count
-    reindexed_rows = _get_reindexed_rows(context)
-    row_count = _get_row_count(context, reindexed_rows=reindexed_rows)
-    if context.property_name == "shape" and context.target_column is None:
-        shape = (row_count, len(columns))
-        return shape
+    target_columns = select_target_columns(context, columns)
+    return target_columns
+
+
+@multi_guarantee(
+    guarantee_id="DF-0106",
+    api_endpoints=_REINDEX_ENDPOINTS,
+    applies_to=("row_count", "shape"),
+)
+def dataframe_reindex_rows(context: GuaranteeCalculationContext) -> Any:
+    """The result has one row per entry of the given index; reindexing only the columns keeps every row."""
+    row_count = _get_row_count(context, reindexed_rows=_get_reindexed_rows(context))
     if context.property_name == "row_count":
         return row_count
-    kept_columns = [column for column in columns if column in existing_columns]
-    is_new_column = context.target_column is not None and context.target_column not in existing_columns
-    if is_new_column:
-        if context.target_column not in columns:
-            raise KeyError(f"Column {context.target_column!r} is not part of the result")
-        prop = _calculate_new_column_property(context, columns=columns, row_count=row_count)
+    columns = _get_result_columns(context)
+    if context.target_column is None:
+        shape = (row_count, len(columns))
+        return shape
+    if context.target_column not in columns:
+        raise KeyError(f"Column {context.target_column!r} is not part of the result")
+    column_shape = (row_count,)
+    return column_shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0107",
+    api_endpoints=_REINDEX_ENDPOINTS,
+    applies_to=("nunique", "value_counts", "hasna"),
+)
+def dataframe_reindex_column_statistics(context: GuaranteeCalculationContext) -> Any:
+    """
+    A kept column keeps its values in the kept rows: its statistics are unchanged if the rows are, and if rows are only
+    added, the added rows hold `fill_value` (NaN by default, which statistics disregard). A new column holds `fill_value`
+    in every row: without it, it is all-NaN (`nunique` 0, `hasna` True).
+    """
+    df_self = get_self(context)
+    reindexed_rows = _get_reindexed_rows(context)
+    if _is_new_column(context):
+        row_count = _get_row_count(context, reindexed_rows=reindexed_rows)
+        prop = _calculate_new_column_statistic(context, row_count=row_count)
         return prop
     if reindexed_rows is None:
-        prop = inherit_column_subset(context, data=df_self, columns=kept_columns)
-        if context.property_name == "spearman":
-            prop = fill_undefined_correlations(prop, columns=columns)
+        # Reindexing only the columns keeps every row of a kept column.
+        prop = context.state.property_resolver.get_property(
+            node=df_self, property=context.property_name, column_name=context.target_column
+        )
         return prop
-    if context.target_column not in kept_columns:
-        raise KeyError(f"Column {context.target_column!r} is not part of the result")
-    prop = _calculate_reindexed_column_property(context, data=df_self, columns=columns, mapping=reindexed_rows.mapping)
+    _check_fill_value(context, mapping=reindexed_rows.mapping)
+    prop = calculate_aligned_column_property(
+        context, data=df_self, column=context.target_column, mapping=reindexed_rows.mapping
+    )
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0108",
+    api_endpoints=_REINDEX_ENDPOINTS,
+    applies_to=("spearman",),
+)
+def dataframe_reindex_spearman(context: GuaranteeCalculationContext) -> Any:
+    """
+    A kept column keeps its correlations with the kept columns as long as every row of the frame remains: added rows are
+    missing values, which correlations disregard. A new column holds a single value (or none), so it has no variance and
+    its correlations are undefined (see `fill_undefined_correlations`).
+    """
+    columns = _get_result_columns(context)
+    if _is_new_column(context):
+        # A constant column has no variance, so its correlations are undefined.
+        new_correlations = fill_undefined_correlations(dict(), columns=columns)
+        return new_correlations
+    reindexed_rows = _get_reindexed_rows(context)
+    if reindexed_rows is not None:
+        _check_fill_value(context, mapping=reindexed_rows.mapping)
+    if reindexed_rows is not None and reindexed_rows.mapping.is_injective is not True:
+        raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
+    correlations = context.state.property_resolver.get_property(
+        node=get_self(context), property="spearman", column_name=context.target_column
+    )
+    reindexed_correlations = fill_undefined_correlations(correlations, columns=columns)
+    return reindexed_correlations
 
 
 @multi_guarantee(
@@ -220,30 +261,37 @@ def _get_row_count(context: GuaranteeCalculationContext, *, reindexed_rows: Rein
     return row_count
 
 
-def _calculate_reindexed_column_property(
-    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any], mapping: RowMapping
-) -> Any:
-    """A kept column holds its values in the kept rows, and `fill_value` (NaN by default) in the added rows."""
+def _check_fill_value(context: GuaranteeCalculationContext, *, mapping: RowMapping) -> None:
+    """A kept column holds `fill_value` in the added rows, which is only supported if it is NaN (the default)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     if is_given(kwargs, keyword="fill_value") and mapping.is_surjective is not True:
         raise GuaranteeNotImplementedError("Rows that are added with a `fill_value` are not supported")
-    if context.property_name != "spearman":
-        prop = calculate_aligned_column_property(context, data=data, column=context.target_column, mapping=mapping)
-        return prop
-    if mapping.is_injective is not True:
-        raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
-    # Added rows are missing values, which correlations disregard.
-    correlations = context.state.property_resolver.get_property(
-        node=data, property="spearman", column_name=context.target_column
-    )
-    reindexed_correlations = fill_undefined_correlations(correlations, columns=columns)
-    return reindexed_correlations
 
 
 def _check_options(kwargs: EnrichedKwargs) -> None:
     for option in _UNSUPPORTED_OPTIONS:
         if is_given(kwargs, keyword=option):
             raise GuaranteeNotImplementedError(f"reindex guarantees do not support `{option}`")
+
+
+def _get_result_columns(context: GuaranteeCalculationContext) -> list[Any]:
+    """Returns the columns of the result: the given column labels, or the columns of the frame."""
+    existing_columns = list(context.state.property_resolver.get_property(node=get_self(context), property="columns"))
+    columns = _get_new_columns(context, existing_columns=existing_columns)
+    return columns
+
+
+def _is_new_column(context: GuaranteeCalculationContext) -> bool:
+    """
+    Tests whether the target column is new, as the frame lacks it. A column that is not part of the result (e.g., because
+    reindexing the columns drops it) raises a `KeyError`.
+    """
+    existing_columns = list(context.state.property_resolver.get_property(node=get_self(context), property="columns"))
+    columns = _get_new_columns(context, existing_columns=existing_columns)
+    if context.target_column not in columns:
+        raise KeyError(f"Column {context.target_column!r} is not part of the result")
+    is_new = context.target_column not in existing_columns
+    return is_new
 
 
 def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: list[Any]) -> list[Any]:
@@ -264,26 +312,20 @@ def _get_new_columns(context: GuaranteeCalculationContext, *, existing_columns: 
     return columns
 
 
-def _calculate_new_column_property(context: GuaranteeCalculationContext, *, columns: list[Any], row_count: int) -> Any:
+def _calculate_new_column_statistic(context: GuaranteeCalculationContext, *, row_count: int) -> Any:
+    """A new column holds `fill_value` (NaN by default) in every row."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     fill_value = math.nan
     if not kwargs.is_default_kwarg(keyword="fill_value"):
         fill_value = resolve_static_value(context.state.data_tracer, node=kwargs.get_node(keyword="fill_value"))
     is_missing = is_missing_value(fill_value)
     match context.property_name:
-        case "row_count":
-            prop = row_count
-        case "shape":
-            prop = (row_count,)
         case "nunique":
             prop = 0 if is_missing or row_count == 0 else 1
         case "value_counts":
             prop = dict() if is_missing or row_count == 0 else dict([(fill_value, row_count)])
         case "hasna":
             prop = is_missing and row_count > 0
-        case "spearman":
-            # A constant column has no variance, so its correlations are undefined.
-            prop = fill_undefined_correlations(dict(), columns=columns)
         case _:
-            raise ValueError(f"The reindex guarantee does not apply to property {context.property_name!r}")
+            raise ValueError(f"The statistic {context.property_name!r} of a new column is not supported")
     return prop

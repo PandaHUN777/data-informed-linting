@@ -273,7 +273,7 @@ class TestFilterGuarantees(_PandasTestCase):
     def test_filtering_the_index_is_not_derivable(self) -> None:
         self._walk_method("filter(items=[1, 2], axis=0)", columns=["x1", "x2"])
         assert self.fit_property("X", "columns") == ["x1", "x2"]
-        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x1"), guarantee_prefix="DF-0055")
+        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x1"), guarantee_prefix="DF-0109")
 
 
 def _filter_kwargs(call: str) -> dict:

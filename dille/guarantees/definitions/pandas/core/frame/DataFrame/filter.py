@@ -24,7 +24,9 @@ from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 
 _FILTER_ENDPOINTS = get_method_endpoints(method="filter")
 _COLUMN_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
-_ROW_DEPENDENT_PROPERTIES = ("row_count", "shape", "nunique", "value_counts", "hasna", "spearman")
+_ROW_STRUCTURE_PROPERTIES = ("row_count", "shape")
+_ROW_DEPENDENT_STATISTICS = ("nunique", "value_counts", "hasna", "spearman")
+_ROW_DEPENDENT_PROPERTIES = (*_ROW_STRUCTURE_PROPERTIES, *_ROW_DEPENDENT_STATISTICS)
 _SELECTORS = ("items", "like", "regex")
 
 
@@ -57,26 +59,40 @@ def dataframe_filter_columns(context: GuaranteeCalculationContext) -> Any:
 @multi_guarantee(
     guarantee_id="DF-0055",
     api_endpoints=_FILTER_ENDPOINTS,
-    applies_to=_ROW_DEPENDENT_PROPERTIES,
+    applies_to=_ROW_STRUCTURE_PROPERTIES,
     precondition=lambda context: not _filters_columns(context),
 )
 def dataframe_filter_rows(context: GuaranteeCalculationContext) -> Any:
     """
     Filtering along the index keeps the rows whose index entries match, which are only known for a default index: then,
-    the number of kept rows is known, and if every row is kept, every property is unchanged. Keeping a subset of the rows
+    the number of kept rows is known.
+    """
+    kept_rows = _count_kept_rows(context)
+    if kept_rows is None:
+        raise GuaranteeNotDerivableError(
+            context, reason="How many rows filtering along the index keeps depends on index entries that are not known"
+        )
+    if context.property_name == "row_count":
+        return kept_rows
+    column_count = context.state.property_resolver.get_property(node=get_self(context), property="column_count")
+    shape = (kept_rows, column_count)
+    return shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0109",
+    api_endpoints=_FILTER_ENDPOINTS,
+    applies_to=_ROW_DEPENDENT_STATISTICS,
+    precondition=lambda context: not _filters_columns(context),
+)
+def dataframe_filter_rows_statistics(context: GuaranteeCalculationContext) -> Any:
+    """
+    If filtering along the index keeps every row (see DF-0055), every column is unchanged. Keeping a subset of the rows
     cannot introduce missing values, so a column without them has none. Other properties are not derivable.
     """
-    df_self = get_self(context)
     kept_rows = _count_kept_rows(context)
-    if kept_rows is not None and context.property_name == "row_count":
-        return kept_rows
-    if kept_rows is not None and context.property_name == "shape":
-        column_count = context.state.property_resolver.get_property(node=df_self, property="column_count")
-        shape = (kept_rows, column_count)
-        return shape
-    keeps_every_row = kept_rows is not None and kept_rows == context.state.property_resolver.get_property(
-        node=df_self, property="row_count"
-    )
+    row_count = context.state.property_resolver.get_property(node=get_self(context), property="row_count")
+    keeps_every_row = kept_rows is not None and kept_rows == row_count
     if keeps_every_row:
         prop = _inherit_kept_columns(context)
         return prop

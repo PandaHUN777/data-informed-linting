@@ -37,7 +37,7 @@ class TestReindexRows(_IndexSelectionTestCase):
                 # Every row is kept; added rows are missing values.
                 assert self.fit_property("X", "value_counts", "color") == expected["color"].value_counts().to_dict()
             else:
-                assert_not_derivable(lambda: self.fit_property("X", "value_counts", "color"), guarantee_prefix="DF-0056")
+                assert_not_derivable(lambda: self.fit_property("X", "value_counts", "color"), guarantee_prefix="DF-0107")
         self._walk("X = X.reindex([0, 1, 2])")
         assert self.fit_property("X", "index_lineage") == Range(length=3)
 
@@ -48,7 +48,7 @@ class TestReindexRows(_IndexSelectionTestCase):
         self._walk('S = X.dropna(subset=["x1"])\nX = X.reindex(index=S.index)')
         assert self.fit_property("X", "row_count") == len(expected)
         assert self.fit_property("X", "hasna", "x3") is expected["x3"].hasnans is False
-        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0056")
+        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0107")
         lineage = self.fit_property("X", "index_lineage")
         assert isinstance(lineage, SubsetOf) and "dropna" in lineage.origin.node.as_string()
 
@@ -118,8 +118,8 @@ class TestFilterRows(_IndexSelectionTestCase):
             assert self.fit_property("X", "row_count") == len(expected), statements
             assert self.fit_property("X", "shape") == expected.shape, statements
             assert self.fit_property("X", "hasna", "x3") is expected["x3"].hasnans is False
-            assert_not_derivable(lambda: self.fit_property("X", "hasna", "x1"), guarantee_prefix="DF-0055")
-            assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0055")
+            assert_not_derivable(lambda: self.fit_property("X", "hasna", "x1"), guarantee_prefix="DF-0109")
+            assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="DF-0109")
 
     def test_keeps_every_property_if_every_index_entry_matches(self):
         data = self._data()

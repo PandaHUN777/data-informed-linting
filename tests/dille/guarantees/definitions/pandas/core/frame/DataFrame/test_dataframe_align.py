@@ -40,7 +40,7 @@ class TestAlignGuarantees(FitArgumentTestCase):
             assert_correlations_equal(self.fit_property("X", "spearman", "x3"), spearman_dict(left, "x3"))
             if join in ("inner", "left"):
                 # The longer frame keeps an unknown subset of its rows.
-                assert_not_derivable(lambda: self.fit_property("y", "value_counts", "y"), guarantee_prefix="DF-0076")
+                assert_not_derivable(lambda: self.fit_property("y", "value_counts", "y"), guarantee_prefix="DF-0103")
 
     def test_aligns_the_columns_with_all_nan_columns(self):
         data = load(_MIXED)
@@ -75,5 +75,5 @@ class TestAlignGuarantees(FitArgumentTestCase):
     def test_rejects_rows_of_unrelated_labels(self):
         self._walk('O = data[["x2"]]\nO = O.sample(n=20000, replace=True)\nX, y = X.align(O, axis=0)')
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0076")
-        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x1"), guarantee_prefix="DF-0076")
+        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x1"), guarantee_prefix="DF-0103")
         assert self.fit_property("X", "index_lineage") == Unknown()

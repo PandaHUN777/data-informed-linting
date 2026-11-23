@@ -62,38 +62,64 @@ def dataframe_align_columns(context: GuaranteeCalculationContext) -> Any:
 @multi_guarantee(
     guarantee_id="DF-0076",
     api_endpoints=_ALIGN_ENDPOINTS,
-    applies_to=("row_count", "shape", "nunique", "value_counts", "hasna", "spearman"),
+    applies_to=("row_count", "shape"),
 )
 def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
+    """The rows follow from how the indexes of both frames relate when they are aligned, and are kept otherwise."""
+    _, row_count = _get_aligned_rows(context)
+    if row_count is None:
+        raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
+    if context.property_name == "row_count":
+        return row_count
+    shape = (row_count, len(_get_aligned_columns(context)))
+    return shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0103",
+    api_endpoints=_ALIGN_ENDPOINTS,
+    applies_to=("nunique", "value_counts", "hasna"),
+)
+def dataframe_align_column_statistics(context: GuaranteeCalculationContext) -> Any:
     """
-    The rows follow from how the indexes of both frames relate when they are aligned, and are kept otherwise. Kept
-    columns keep their statistics if their rows are unchanged; if rows are only added, their values and correlations are
-    kept, and the added rows are missing values. Added columns are all-NaN.
+    A kept column keeps its statistics if its rows are unchanged; if rows are only added, its values are kept, and the
+    added rows are missing values (see `calculate_aligned_column_property`). An added column is all-NaN.
     """
-    mapping, row_count = _get_aligned_rows(context)
     columns = _get_aligned_columns(context)
-    if context.property_name in ("row_count", "shape"):
-        if row_count is None:
-            raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
-        shape_or_row_count = row_count if context.property_name == "row_count" else (row_count, len(columns))
-        return shape_or_row_count
-    if context.target_column not in columns:
-        raise KeyError(f"Column {context.target_column!r} is not part of the aligned result")
     _check_fill_value(context)
+    mapping, row_count = _get_aligned_rows(context)
+    if _is_added_column(context, columns=columns):
+        prop = _calculate_added_column_statistic(context, row_count=row_count)
+        return prop
     source, _ = _get_output_frames(context)
-    source_columns = list(context.state.property_resolver.get_property(node=source, property="columns"))
-    if context.target_column not in source_columns:
-        prop = _calculate_added_column_property(context, columns=columns, row_count=row_count)
-        return prop
-    if context.property_name != "spearman":
-        prop = calculate_aligned_column_property(context, data=source, column=context.target_column, mapping=mapping)
-        return prop
+    prop = calculate_aligned_column_property(context, data=source, column=context.target_column, mapping=mapping)
+    return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0104",
+    api_endpoints=_ALIGN_ENDPOINTS,
+    applies_to=("spearman",),
+)
+def dataframe_align_spearman(context: GuaranteeCalculationContext) -> Any:
+    """
+    A kept column keeps its correlations as long as every row of its frame remains: added rows are missing values, which
+    correlations disregard. Added columns are all-NaN, so their correlations are undefined (see
+    `fill_undefined_correlations`).
+    """
+    columns = _get_aligned_columns(context)
+    _check_fill_value(context)
+    if _is_added_column(context, columns=columns):
+        # A column without values has no variance, so its correlations are undefined.
+        added_correlations = fill_undefined_correlations(dict(), columns=columns)
+        return added_correlations
+    mapping, _ = _get_aligned_rows(context)
     if mapping.is_injective is not True:
         raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
+    source, _ = _get_output_frames(context)
     correlations = context.state.property_resolver.get_property(
         node=source, property="spearman", column_name=context.target_column
     )
-    # Added columns are all-NaN, so their correlations are undefined.
     aligned_correlations = fill_undefined_correlations(correlations, columns=columns)
     return aligned_correlations
 
@@ -216,18 +242,23 @@ def _check_fill_value(context: GuaranteeCalculationContext) -> None:
         raise GuaranteeNotImplementedError("DataFrame.align guarantees do not support `fill_value`")
 
 
-def _calculate_added_column_property(
-    context: GuaranteeCalculationContext, *, columns: list[Hashable], row_count: int | None
-) -> Any:
+def _is_added_column(context: GuaranteeCalculationContext, *, columns: list[Hashable]) -> bool:
+    """Tests whether aligning the columns adds the target column to the requested result, as only the other frame has it."""
+    if context.target_column not in columns:
+        raise KeyError(f"Column {context.target_column!r} is not part of the aligned result")
+    source, _ = _get_output_frames(context)
+    source_columns = list(context.state.property_resolver.get_property(node=source, property="columns"))
+    is_added = context.target_column not in source_columns
+    return is_added
+
+
+def _calculate_added_column_statistic(context: GuaranteeCalculationContext, *, row_count: int | None) -> Any:
     """A column that only the other frame has is added as an all-NaN column."""
     match context.property_name:
         case "nunique":
             prop = 0
         case "value_counts":
             prop = dict()
-        case "spearman":
-            # A column without values has no variance, so its correlations are undefined.
-            prop = fill_undefined_correlations(dict(), columns=columns)
         case _:
             if row_count is None:
                 raise GuaranteeNotDerivableError(context, reason="Whether the added column has rows is not known")

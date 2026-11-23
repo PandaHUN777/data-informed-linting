@@ -66,24 +66,32 @@ def dataframe_join_columns(context: GuaranteeCalculationContext) -> Any:
 @multi_guarantee(
     guarantee_id="DF-0073",
     api_endpoints=_JOIN_ENDPOINTS,
-    applies_to=("row_count", "shape", "nunique", "value_counts", "hasna"),
+    applies_to=("row_count", "shape"),
 )
 def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
+    """The rows follow from how the indexes of both frames relate (see `index_lineage`)."""
+    alignment = _get_join_alignment(context)
+    if alignment.row_count is None:
+        raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
+    row_count = alignment.row_count
+    if context.property_name == "row_count":
+        return row_count
+    shape = (row_count, len(_get_result_columns(context)))
+    return shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0105",
+    api_endpoints=_JOIN_ENDPOINTS,
+    applies_to=("nunique", "value_counts", "hasna"),
+)
+def dataframe_join_column_statistics(context: GuaranteeCalculationContext) -> Any:
     """
-    The rows follow from how the indexes of both frames relate (see `index_lineage`). A column keeps its statistics if
-    the result has exactly the rows of its frame; if the result only adds rows, its values are kept, and the added rows
-    are missing values. Otherwise, the statistics are not derivable, except that removing rows from a column without
-    missing values cannot introduce any.
+    A column keeps its statistics if the result has exactly the rows of its frame; if the result only adds rows, its
+    values are kept, and the added rows are missing values. Otherwise, the statistics are not derivable, except that
+    removing rows from a column without missing values cannot introduce any (see `calculate_aligned_column_property`).
     """
     alignment = _get_join_alignment(context)
-    if context.property_name in ("row_count", "shape"):
-        if alignment.row_count is None:
-            raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
-        if context.property_name == "row_count":
-            row_count = alignment.row_count
-            return row_count
-        shape = (alignment.row_count, len(_get_result_columns(context)))
-        return shape
     columns = _get_result_columns(context)
     if context.target_column not in columns:
         raise KeyError(f"Column {context.target_column!r} is not part of the joined result")
