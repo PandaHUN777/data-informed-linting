@@ -29,8 +29,10 @@ class NonDerivableGuarantee(Guarantee):
 class GuaranteeNotDerivableError(DilleAstroidNodeException):
     """
     Raised when a requested property cannot be derived through an API operation, because no well-defined
-    transformation rule exists for it. Unlike a request without an applicable guarantee, implementing a new
-    guarantee cannot resolve this, so analyses can exclude it from guarantee extension recommendations.
+    transformation rule exists for it, or because deriving it would require an overhaul of the framework (e.g.,
+    tracking individual rows, whereas properties summarize columns). Unlike a request without an applicable
+    guarantee, implementing a new guarantee cannot resolve this, so analyses can exclude it from guarantee extension
+    recommendations.
     Like any other calculation failure, it reaches callers as the cause of a `GuaranteeCalculationError`.
     """
 
