@@ -24,7 +24,7 @@ def subscript_columns(context: GuaranteeCalculationContext) -> list[str]:
     guarantee_id="SUB-0002",
     api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("shape",),
-    precondition=lambda context: not filters_rows(context),
+    precondition=lambda context: not _filters_rows(context),
 )
 def subscript_shape(context: GuaranteeCalculationContext) -> tuple[int, int]:
     return shape_after_subscript(context)
@@ -55,7 +55,7 @@ def subscript_inherited_property(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="SUB-0005",
     api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("row_count",),
-    precondition=lambda context: not filters_rows(context),
+    precondition=lambda context: not _filters_rows(context),
 )
 def subscript_row_count(context: GuaranteeCalculationContext) -> int:
     """A subscript that is not a boolean mask or a slice (e.g., a column selection) keeps every row."""
@@ -66,26 +66,21 @@ def subscript_row_count(context: GuaranteeCalculationContext) -> int:
     guarantee_id="SUB-0006",
     api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("row_count", "shape"),
-    precondition=lambda context: filters_rows(context),
+    precondition=lambda context: _filters_rows(context),
     reason="A boolean mask or a slice keeps the rows that it selects, whose number depends on the data",
 )
 def subscript_filtered_rows() -> None:
     """The rows that a mask selects depend on the data, and a slice may exceed the number of rows."""
 
 
-def filters_rows(context: GuaranteeCalculationContext) -> bool:
+def _filters_rows(context: GuaranteeCalculationContext) -> bool:
     """
     Tests whether a subscript (`df[key]`) is syntactically a boolean mask or a slice, which keeps only some of the rows.
-    Other keys (e.g., column labels) keep every row; keys that are not recognized are treated as such, as before. This
-    never raises, so the preconditions that depend on it are complementary.
+    Other keys (e.g., column labels) keep every row; keys that are not recognized are treated as such.
     """
-    try:
-        kwargs = context.state.node_kwarg_resolver.get(context.node)
-        key = kwargs.get_node(keyword="slice")
-        is_row_filter = is_mask_or_slice(context, node=key) or _is_boolean_list(context, node=key)
-    except Exception:
-        # Keys that cannot be inspected are not recognized as row filters.
-        return False
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    key = kwargs.get_node(keyword="slice")
+    is_row_filter = is_mask_or_slice(context, node=key) or _is_boolean_list(context, node=key)
     return is_row_filter
 
 
