@@ -10,9 +10,15 @@ from dille.guarantees.calculators.index_lineage_helpers import inherit_index_pro
 from dille.guarantees.calculators.subscript import column_count_after_subscript, columns_after_subscript, shape_after_subscript
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 
+# A subscript (`df[key]`, `df.loc[key]`, ...) is not a call, so it has no API endpoint of its own. The guarantee calculator
+# resolves every subscript node to this pseudo-endpoint instead, regardless of the type of the subscripted value.
 _SUBSCRIPT_ENDPOINT = "dille.guarantees.subscript"
 _LOC_INDEXER = "loc"
+# The properties of the columns that do not depend on which rows a subscript keeps.
+_ROW_INDEPENDENT_PROPERTIES = ("dtype", "is_nd_array")
+_EXCLUDED_PROPERTIES = ("columns", "shape", "column_count", "row_count", *INDEX_PROPERTIES)
 _ILOC_INDEXER = "iloc"
 
 
@@ -59,11 +65,11 @@ def subscript_column_count(context: GuaranteeCalculationContext) -> int:
     guarantee_id="SUB-0004",
     api_endpoint=_SUBSCRIPT_ENDPOINT,
     applies_to=("*",),
-    applies_not_to=("columns", "shape", "column_count", "row_count", *INDEX_PROPERTIES),
+    applies_not_to=_EXCLUDED_PROPERTIES,
+    precondition=lambda context: not _filters_rows(context),
 )
 def subscript_inherited_property(context: GuaranteeCalculationContext) -> Any:
-    # TODO: Statistics are also inherited after a boolean mask or a slice, which keeps only some of the rows. They should
-    # be calculated like those of `DataFrame.query`.
+    """A subscript that keeps every row (e.g., a column selection) keeps the values of the selected columns."""
     return inherit_property(context, data_parameter="self")
 
 
@@ -119,6 +125,48 @@ def subscript_index(context: GuaranteeCalculationContext) -> Any:
         case _:
             index_property = Unknown()
     return index_property
+
+
+@guarantee(
+    guarantee_id="SUB-0008",
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
+    applies_to=("*",),
+    applies_not_to=_EXCLUDED_PROPERTIES,
+    precondition=lambda context: _filters_rows(context),
+)
+def subscript_filtered_property(context: GuaranteeCalculationContext) -> Any:
+    """
+    A boolean mask or a slice keeps some of the rows, which keeps the dtypes, and cannot introduce missing values into a
+    column without them. Which values remain depends on the data, so the other properties are not derivable.
+    """
+    # TODO: Calculate the counts after a mask on the target column alone, like `DataFrame.query` does (DF-0062).
+    frame = _get_subscripted_frame(context)
+    if context.property_name in _ROW_INDEPENDENT_PROPERTIES:
+        prop = context.state.property_resolver.get_property(
+            node=frame, property=context.property_name, column_name=context.target_column
+        )
+        return prop
+    if context.property_name == "hasna":
+        # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
+        has_missing_values = bool(
+            context.state.property_resolver.get_property(node=frame, property="hasna", column_name=context.target_column)
+        )
+        if has_missing_values is False:
+            # Removing rows cannot introduce missing values.
+            return False
+    raise GuaranteeNotDerivableError(
+        context, reason="A boolean mask or a slice keeps the rows that it selects, whose values depend on the data"
+    )
+
+
+def _get_subscripted_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
+    """Returns the frame that a subscript selects from: `df` for `df[key]`, `df.loc[key]`, and `df.iloc[key]`."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    frame = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
+    is_indexer = isinstance(frame, nodes.Attribute) and frame.attrname in (_LOC_INDEXER, _ILOC_INDEXER)
+    if is_indexer:
+        return frame.expr
+    return frame
 
 
 def _filters_rows(context: GuaranteeCalculationContext) -> bool:
