@@ -82,7 +82,7 @@ class TestSubscriptRows(FitArgumentTestCase):
         assert self.fit_property("X", "dtype", "x3") == str(data["x3"].dtype)
         # Removing rows cannot introduce missing values, but which values remain depends on the data.
         assert self.fit_property("X", "hasna", "x3") is False
-        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="SUB-0008")
+        assert_not_derivable(lambda: self.fit_property("X", "nunique", "x3"), guarantee_prefix="SUB-0010")
 
     def test_keeps_the_statistics_when_selecting_columns(self):
         data = load(_MIXED)[["x1", "x3"]]

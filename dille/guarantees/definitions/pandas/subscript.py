@@ -130,33 +130,52 @@ def subscript_index(context: GuaranteeCalculationContext) -> Any:
 @guarantee(
     guarantee_id="SUB-0008",
     api_endpoint=_SUBSCRIPT_ENDPOINT,
-    applies_to=("*",),
-    applies_not_to=_EXCLUDED_PROPERTIES,
+    applies_to=_ROW_INDEPENDENT_PROPERTIES,
     precondition=lambda context: _filters_rows(context),
 )
-def subscript_filtered_property(context: GuaranteeCalculationContext) -> Any:
-    """
-    A boolean mask or a slice keeps some of the rows, which keeps the dtypes, and cannot introduce missing values into a
-    column without them. Which values remain depends on the data, so the other properties are not derivable.
-    """
-    # TODO: Calculate the counts after a mask on the target column alone, like `DataFrame.query` does (DF-0062).
-    frame = _get_subscripted_frame(context)
-    if context.property_name in _ROW_INDEPENDENT_PROPERTIES:
-        prop = context.state.property_resolver.get_property(
-            node=frame, property=context.property_name, column_name=context.target_column
-        )
-        return prop
-    if context.property_name == "hasna":
-        # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
-        has_missing_values = bool(
-            context.state.property_resolver.get_property(node=frame, property="hasna", column_name=context.target_column)
-        )
-        if has_missing_values is False:
-            # Removing rows cannot introduce missing values.
-            return False
-    raise GuaranteeNotDerivableError(
-        context, reason="A boolean mask or a slice keeps the rows that it selects, whose values depend on the data"
+def subscript_filtered_row_independent_property(context: GuaranteeCalculationContext) -> Any:
+    """A boolean mask or a slice keeps some of the rows, which keeps the dtypes and the type of the frame."""
+    prop = context.state.property_resolver.get_property(
+        node=_get_subscripted_frame(context), property=context.property_name, column_name=context.target_column
     )
+    return prop
+
+
+@guarantee(
+    guarantee_id="SUB-0009",
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
+    applies_to=("hasna",),
+    precondition=lambda context: _filters_rows(context),
+)
+def subscript_filtered_hasna(context: GuaranteeCalculationContext) -> bool:
+    """
+    A boolean mask or a slice keeps some of the rows, which cannot introduce missing values into a column without them.
+    Whether the rows with missing values remain depends on the data.
+    """
+    frame = _get_subscripted_frame(context)
+    # TODO: Some calculations return NumPy booleans, so the value is converted before comparing it by identity (#76).
+    has_missing_values = bool(
+        context.state.property_resolver.get_property(node=frame, property="hasna", column_name=context.target_column)
+    )
+    if has_missing_values is False:
+        # Removing rows cannot introduce missing values.
+        return False
+    raise GuaranteeNotDerivableError(
+        context, reason="A boolean mask or a slice keeps the rows that it selects, which depend on the data"
+    )
+
+
+# TODO: Calculate the counts after a mask on the target column alone, like `DataFrame.query` does (DF-0062).
+@non_derivable_guarantee(
+    guarantee_id="SUB-0010",
+    api_endpoint=_SUBSCRIPT_ENDPOINT,
+    applies_to=("*",),
+    applies_not_to=(*_EXCLUDED_PROPERTIES, *_ROW_INDEPENDENT_PROPERTIES, "hasna"),
+    precondition=lambda context: _filters_rows(context),
+    reason="A boolean mask or a slice keeps the rows that it selects, whose values depend on the data",
+)
+def subscript_filtered_statistics() -> None:
+    """Which values remain depends on the data, so the statistics and correlations of the columns are not derivable."""
 
 
 def _get_subscripted_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
