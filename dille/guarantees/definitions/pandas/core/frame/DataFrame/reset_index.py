@@ -28,7 +28,7 @@ from dille.guarantees.calculators.index_lineage import (
     resolve_index_name,
 )
 from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property
-from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.set_index import get_set_index_key
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, get_method_endpoints, get_self
 from dille.guarantees.definitions.pandas.core.index_util import get_literal_index_entries
@@ -44,62 +44,80 @@ _CONSTRUCTOR_ENDPOINTS = (*DATAFRAME_ENDPOINTS, *SERIES_ENDPOINTS)
 _DEFAULT_NAME = "index"
 _FALLBACK_NAME = "level_0"
 _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
+_STRUCTURE_PROPERTIES = ("columns", "column_count", "row_count", "shape")
+_COLUMN_STATISTICS = ("nunique", "value_counts", "hasna", "dtype")
 
 
-# TODO: Split this guarantee by property group (e.g., the structure, the inserted column, and the kept columns), which share
-# little logic. This needs new DF IDs, which have run out (#75).
 @multi_guarantee(
     guarantee_id="DF-0026",
     api_endpoints=_RESET_INDEX_ENDPOINTS,
-    applies_to=(
-        "columns",
-        "column_count",
-        "row_count",
-        "shape",
-        "nunique",
-        "value_counts",
-        "hasna",
-        "dtype",
-        "spearman",
-    ),
+    applies_to=(*_STRUCTURE_PROPERTIES, *_COLUMN_STATISTICS, "spearman"),
+    precondition=lambda context: _drops_index(context),
 )
-def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
+def dataframe_reset_index_drop(context: GuaranteeCalculationContext) -> Any:
+    """With `drop=True`, the old index is discarded, so every column, row, value, and correlation is unchanged."""
+    prop = inherit_property(context, data_parameter="self")
+    return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0100",
+    api_endpoints=_RESET_INDEX_ENDPOINTS,
+    applies_to=_STRUCTURE_PROPERTIES,
+    precondition=lambda context: not _drops_index(context),
+)
+def dataframe_reset_index_structure(context: GuaranteeCalculationContext) -> Any:
+    """Inserting the old index as the first column adds one column and keeps every row."""
+    _check_options(context)
+    df_self = get_self(context)
+    columns = _get_result_columns(context)
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if context.property_name == "column_count":
+        column_count = len(columns)
+        return column_count
+    row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
+    if context.property_name == "row_count":
+        return row_count
+    shape = (row_count, len(columns)) if context.target_column is None else (row_count,)
+    return shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0101",
+    api_endpoints=_RESET_INDEX_ENDPOINTS,
+    applies_to=_COLUMN_STATISTICS,
+    precondition=lambda context: not _drops_index(context),
+)
+def dataframe_reset_index_column_statistics(context: GuaranteeCalculationContext) -> Any:
     """
-    With `drop=True`, every column, row, value, and correlation is unchanged. Otherwise, the old index is inserted as the
-    first column, whose statistics follow from the old index; the other columns are unchanged, but the correlations with
-    the inserted column depend on the order of the rows.
+    The inserted column holds the entries of the old index, whose statistics follow from its `index_lineage` (see
+    `_calculate_index_statistic`). The other columns are unchanged.
     """
     _check_options(context)
-    if _drops_index(context):
-        prop = inherit_property(context, data_parameter="self")
-        return prop
-    if context.property_name == "spearman":
-        raise GuaranteeNotDerivableError(
-            context, reason="The correlations with the inserted index column depend on the order of the rows"
-        )
     df_self = get_self(context)
-    self_columns = list(context.state.property_resolver.get_property(node=df_self, property="columns"))
-    inserted_column = _get_inserted_column(context, columns=self_columns)
-    columns = [inserted_column, *self_columns]
-    match context.property_name:
-        case "columns":
-            prop = select_target_columns(context, columns)
-        case "column_count":
-            prop = len(columns)
-        case "row_count":
-            prop = context.state.property_resolver.get_property(node=df_self, property="row_count")
-        case "shape":
-            row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
-            prop = (row_count, len(columns)) if context.target_column is None else (row_count,)
-        case _ if context.target_column == inserted_column:
-            prop = _calculate_index_statistic(context, frame=df_self)
-        case _ if context.target_column in self_columns:
-            prop = context.state.property_resolver.get_property(
-                node=df_self, property=context.property_name, column_name=context.target_column
-            )
-        case _:
-            raise KeyError(f"Column {context.target_column!r} is not part of the result")
+    inserted_column, *self_columns = _get_result_columns(context)
+    if context.target_column == inserted_column:
+        prop = _calculate_index_statistic(context, frame=df_self)
+        return prop
+    if context.target_column not in self_columns:
+        raise KeyError(f"Column {context.target_column!r} is not part of the result")
+    prop = context.state.property_resolver.get_property(
+        node=df_self, property=context.property_name, column_name=context.target_column
+    )
     return prop
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="DF-0102",
+    api_endpoints=_RESET_INDEX_ENDPOINTS,
+    applies_to=("spearman",),
+    precondition=lambda context: not _drops_index(context),
+    reason="The correlations with the inserted index column depend on the order of the rows",
+)
+def dataframe_reset_index_spearman() -> None:
+    """The inserted column numbers the rows (or holds the entries of another index), which pairs with their order."""
 
 
 @multi_guarantee(
@@ -130,6 +148,14 @@ def _check_options(context: GuaranteeCalculationContext) -> None:
     for option in _UNSUPPORTED_OPTIONS:
         if kwargs.has(keyword=option) and not kwargs.is_default_kwarg(keyword=option):
             raise GuaranteeNotImplementedError(f"reset_index guarantees do not support `{option}`")
+
+
+def _get_result_columns(context: GuaranteeCalculationContext) -> list[Hashable]:
+    """Returns the columns of the result: the inserted column of the old index, then the columns of the frame."""
+    self_columns = list(context.state.property_resolver.get_property(node=get_self(context), property="columns"))
+    inserted_column = _get_inserted_column(context, columns=self_columns)
+    columns = [inserted_column, *self_columns]
+    return columns
 
 
 def _get_inserted_column(context: GuaranteeCalculationContext, *, columns: list[Any]) -> Hashable:

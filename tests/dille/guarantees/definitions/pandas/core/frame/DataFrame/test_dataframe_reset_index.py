@@ -39,7 +39,7 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
         assert self.fit_property("X", "index_lineage") == Range(length=len(expected))
         # The correlations with the inserted column depend on the order of the rows.
-        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0026")
+        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0102")
 
     def test_inserts_a_unique_key_after_setting_it_as_the_index(self):
         records = load(_RECORDS)
@@ -72,13 +72,13 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "row_count") == len(expected)
         assert self.fit_property("X", "nunique", "index") == expected["index"].nunique()
         assert self.fit_property("X", "hasna", "index") is False
-        assert_not_derivable(lambda: self.fit_property("X", "value_counts", "index"), guarantee_prefix="DF-0026")
+        assert_not_derivable(lambda: self.fit_property("X", "value_counts", "index"), guarantee_prefix="DF-0101")
 
     def test_rejects_statistics_of_unknown_indexes(self):
         self._walk("X = X.sample(n=100, replace=True)\nX = X.reset_index()")
         assert self.fit_property("X", "columns") == ["index", "x1", "x2"]
         for property_name in ["nunique", "value_counts", "hasna"]:
-            assert_not_derivable(lambda: self.fit_property("X", property_name, "index"), guarantee_prefix="DF-0026")
+            assert_not_derivable(lambda: self.fit_property("X", property_name, "index"), guarantee_prefix="DF-0101")
 
     def test_rejects_unresolved_names_of_the_index(self):
         # The names of a MultiIndex are not resolved.
