@@ -6,6 +6,7 @@ the other features of each row, so the statistics of imputed columns are not der
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import transformer_output_is_nd_array
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.sklearn.impute.util import (
@@ -15,6 +16,7 @@ from dille.guarantees.definitions.sklearn.impute.util import (
     input_has_missing_values,
     target_column_has_missing_values,
 )
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.impute.KNNImputer"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.fit_transform", f"{_ENDPOINT}.transform")
@@ -92,3 +94,14 @@ def knn_imputer_imputed_correlation() -> None:
 )
 def knn_imputer_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="KNN-0008",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def knn_imputer_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property

@@ -7,6 +7,8 @@ returned column.
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.util import select_target_columns
@@ -41,3 +43,14 @@ def dataframe_pop(context: GuaranteeCalculationContext) -> Any:
         return prop
     restricted_correlation = {column: value for column, value in prop.items() if column == item}
     return restricted_correlation
+
+
+@multi_guarantee(
+    guarantee_id="DF-0092",
+    api_endpoints=_POP_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_pop_index(context: GuaranteeCalculationContext) -> Any:
+    """The popped column keeps the index of the frame."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property

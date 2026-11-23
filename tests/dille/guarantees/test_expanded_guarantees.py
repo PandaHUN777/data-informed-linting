@@ -860,7 +860,7 @@ class TestDropGuarantees(_FitArgumentTestCase):
         # how many rows a mask selects is not.
         if "rows" in body:
             cause = _assert_caused_by(lambda: self.fit_property("X", "row_count"), GuaranteeNotDerivableError)
-            assert cause.guarantee_id.startswith("DF-0015-")
+            assert cause.guarantee_id.startswith("SUB-0006"), cause.guarantee_id
             return
         expected = self._expected().drop(index=[0, 1] if "[0, 1]" in body else [0])
         assert self.fit_property("X", "row_count") == len(expected)

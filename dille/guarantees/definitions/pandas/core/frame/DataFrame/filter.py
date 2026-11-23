@@ -10,15 +10,17 @@ from typing import Any
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.index_lineage import Range, resolve_index_lineage
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES, Range, resolve_index_lineage
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property, subset_index_property
 from dille.guarantees.calculators.subscript import is_series_subscript
-from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
     get_dataframe_axis,
     get_method_endpoints,
     get_self,
     inherit_column_subset,
 )
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 
 _FILTER_ENDPOINTS = get_method_endpoints(method="filter")
 _COLUMN_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
@@ -44,7 +46,7 @@ def dataframe_filter_column_structure(context: GuaranteeCalculationContext) -> A
     guarantee_id="DF-0046",
     api_endpoints=_FILTER_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: filters_columns(context),
+    precondition=lambda context: _filters_columns(context),
 )
 def dataframe_filter_columns(context: GuaranteeCalculationContext) -> Any:
     """Every row is kept, and the kept columns are unchanged; their correlations only include the kept columns."""
@@ -52,66 +54,59 @@ def dataframe_filter_columns(context: GuaranteeCalculationContext) -> Any:
     return prop
 
 
-@multi_non_derivable_guarantee(
+@multi_guarantee(
     guarantee_id="DF-0055",
     api_endpoints=_FILTER_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: not filters_columns(context) and not _is_derivable_index_filter(context),
-    reason="Filtering along the index keeps the rows whose index entries match, which depends on the index entries",
+    precondition=lambda context: not _filters_columns(context),
 )
-def dataframe_filter_index() -> None:
-    """The index entries are not known, so which rows remain is unknown."""
-
-
-@multi_guarantee(
-    guarantee_id="DF-0080",
-    api_endpoints=_FILTER_ENDPOINTS,
-    applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: not filters_columns(context) and _is_derivable_index_filter(context),
-)
-def dataframe_filter_known_index(context: GuaranteeCalculationContext) -> Any:
+def dataframe_filter_rows(context: GuaranteeCalculationContext) -> Any:
     """
-    Filtering the entries of a default index keeps a known number of rows; if it keeps every row, every property is
-    unchanged. Keeping a subset of the rows cannot introduce missing values.
+    Filtering along the index keeps the rows whose index entries match, which are only known for a default index: then,
+    the number of kept rows is known, and if every row is kept, every property is unchanged. Keeping a subset of the rows
+    cannot introduce missing values, so a column without them has none. Other properties are not derivable.
     """
     df_self = get_self(context)
     kept_rows = _count_kept_rows(context)
-    row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
-    if context.property_name == "row_count" and kept_rows is not None:
+    if kept_rows is not None and context.property_name == "row_count":
         return kept_rows
-    if context.property_name == "shape" and kept_rows is not None:
+    if kept_rows is not None and context.property_name == "shape":
         column_count = context.state.property_resolver.get_property(node=df_self, property="column_count")
         shape = (kept_rows, column_count)
         return shape
-    if kept_rows == row_count:
+    keeps_every_row = kept_rows is not None and kept_rows == context.state.property_resolver.get_property(
+        node=df_self, property="row_count"
+    )
+    if keeps_every_row:
         prop = _inherit_kept_columns(context)
         return prop
-    # Only `hasna` of a column without missing values is derivable for a subset of the rows.
-    return False
-
-
-def _is_derivable_index_filter(context: GuaranteeCalculationContext) -> bool:
-    """
-    Tests whether a property is derivable after filtering the index: the row structure for a default index, every
-    property if every row is kept, and `hasna` if the column has no missing values. This never raises, so the
-    preconditions that depend on it are complementary.
-    """
-    try:
-        kept_rows = _count_kept_rows(context)
-        row_count = context.state.property_resolver.get_property(node=get_self(context), property="row_count")
-        if kept_rows is not None and (context.property_name in ("row_count", "shape") or kept_rows == row_count):
-            return True
-        if context.property_name != "hasna":
-            # Other properties of a subset of the rows are not derivable.
-            return False
-        hasna = context.state.property_resolver.get_property(
-            node=get_self(context), property="hasna", column_name=context.target_column
-        )
-    except Exception:
-        # A property that cannot be resolved is not derivable.
+    if context.property_name == "hasna" and not _has_missing_values(context, column=context.target_column):
+        # Keeping a subset of the rows cannot introduce missing values.
         return False
-    is_derivable = hasna is False
-    return is_derivable
+    raise GuaranteeNotDerivableError(
+        context, reason="Filtering along the index keeps the rows whose index entries match, which depends on the index entries"
+    )
+
+
+@multi_guarantee(
+    guarantee_id="DF-0088",
+    api_endpoints=_FILTER_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_filter_index(context: GuaranteeCalculationContext) -> Any:
+    """Filtering the columns keeps every row; filtering the index keeps the rows whose index entries match."""
+    df_self = get_self(context)
+    if _filters_columns(context):
+        index_property = inherit_index_property(context, data=df_self)
+        return index_property
+    index_property = subset_index_property(context, data=df_self)
+    return index_property
+
+
+def _has_missing_values(context: GuaranteeCalculationContext, *, column: Any) -> bool:
+    # Some calculations return NumPy booleans, so the value is converted rather than compared by identity.
+    hasna = bool(context.state.property_resolver.get_property(node=get_self(context), property="hasna", column_name=column))
+    return hasna
 
 
 def _count_kept_rows(context: GuaranteeCalculationContext) -> int | None:
@@ -142,13 +137,13 @@ def _inherit_kept_columns(context: GuaranteeCalculationContext) -> Any:
     df_self = get_self(context)
     self_columns = context.state.property_resolver.get_property(node=df_self, property="columns")
     columns = list(self_columns)
-    if filters_columns(context):
+    if _filters_columns(context):
         columns = _get_kept_columns(context, columns=columns)
     prop = inherit_column_subset(context, data=df_self, columns=columns)
     return prop
 
 
-def filters_columns(context: GuaranteeCalculationContext) -> bool:
+def _filters_columns(context: GuaranteeCalculationContext) -> bool:
     """A DataFrame is filtered along its columns by default; a Series has only an index."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     df_self = get_self(context)

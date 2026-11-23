@@ -17,17 +17,20 @@ from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
-    AlignedRows,
+    INDEX_NAME,
+    INDEX_PROPERTIES,
     IndexLineage,
     Range,
+    RowMapping,
     SizedIndex,
     Unknown,
     align_indexes,
-    calculate_aligned_column_property,
     get_origin,
     is_index_attribute,
+    resolve_index_name,
     resolve_sized_index,
 )
+from dille.guarantees.calculators.index_lineage_helpers import calculate_aligned_column_property, inherit_index_property
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
@@ -40,22 +43,22 @@ from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImpleme
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 
-REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
+_REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
 _UNSUPPORTED_OPTIONS = ("method", "level", "limit", "tolerance")
 
 
 @dataclass(frozen=True)
 class ReindexedRows:
-    """The index that `reindex` conforms the frame to, its number of entries, and how the rows of the frame relate to it."""
+    """The index that `reindex` conforms the frame to, its number of entries, and how the rows of the frame map to it."""
 
     lineage: IndexLineage
     row_count: int | None
-    rows: AlignedRows
+    mapping: RowMapping
 
 
 @multi_guarantee(
     guarantee_id="DF-0056",
-    api_endpoints=REINDEX_ENDPOINTS,
+    api_endpoints=_REINDEX_ENDPOINTS,
     applies_to=("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "hasna", "spearman"),
 )
 def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
@@ -75,7 +78,7 @@ def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
     if context.property_name == "column_count":
         column_count = len(columns)
         return column_count
-    reindexed_rows = get_reindexed_rows(context)
+    reindexed_rows = _get_reindexed_rows(context)
     row_count = _get_row_count(context, reindexed_rows=reindexed_rows)
     if context.property_name == "shape" and context.target_column is None:
         shape = (row_count, len(columns))
@@ -96,11 +99,37 @@ def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
         return prop
     if context.target_column not in kept_columns:
         raise KeyError(f"Column {context.target_column!r} is not part of the result")
-    prop = _calculate_reindexed_column_property(context, data=df_self, columns=columns, rows=reindexed_rows.rows)
+    prop = _calculate_reindexed_column_property(context, data=df_self, columns=columns, mapping=reindexed_rows.mapping)
     return prop
 
 
-def get_reindexed_rows(context: GuaranteeCalculationContext) -> ReindexedRows | None:
+@multi_guarantee(
+    guarantee_id="DF-0094",
+    api_endpoints=_REINDEX_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_reindex_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Reindexing the columns keeps the index. Reindexing the rows gives exactly the given index: that of a traced frame
+    (`X.index`, including its name), or a literal list, which pandas names after the index of the frame.
+    """
+    df_self = get_self(context)
+    target_index = _get_target_index_value(context)
+    if target_index is None:
+        index_property = inherit_index_property(context, data=df_self)
+        return index_property
+    if context.property_name == INDEX_NAME and is_index_attribute(target_index):
+        name = resolve_index_name(context, node=target_index.expr)
+        return name
+    if context.property_name == INDEX_NAME:
+        name = resolve_index_name(context, node=df_self)
+        return name
+    reindexed_rows = _get_reindexed_rows(context)
+    lineage = reindexed_rows.lineage
+    return lineage
+
+
+def _get_reindexed_rows(context: GuaranteeCalculationContext) -> ReindexedRows | None:
     """
     Relates the rows of the frame to the given index, or returns `None` if only the columns are reindexed. The result has
     the given index, like a left join of the given index with the frame; pandas raises if the index of the frame has
@@ -116,15 +145,15 @@ def get_reindexed_rows(context: GuaranteeCalculationContext) -> ReindexedRows | 
     target = _resolve_target_index(context, target_value=target_value)
     frame = resolve_sized_index(context, node=get_self(context))
     if isinstance(frame.lineage, Range) and isinstance(target_value, nodes.List | nodes.Tuple):
-        rows = _relate_range_to_literal_index(context, frame=frame.lineage, entries=target_value)
-        reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=rows)
+        mapping = _map_range_to_literal_index(context, frame=frame.lineage, entries=target_value)
+        reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, mapping=mapping)
         return reindexed_rows
     alignment = align_indexes([target, frame], how="left", origin=get_origin(context))
-    reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, rows=alignment.inputs[1])
+    reindexed_rows = ReindexedRows(lineage=target.lineage, row_count=target.row_count, mapping=alignment.inputs[1])
     return reindexed_rows
 
 
-def get_target_index_value(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
+def _get_target_index_value(context: GuaranteeCalculationContext) -> nodes.NodeNG | None:
     """Returns the index that the frame is reindexed to, or `None` if only the columns are reindexed."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     keyword = _get_target_index_keyword(kwargs)
@@ -161,17 +190,24 @@ def _resolve_target_index(context: GuaranteeCalculationContext, *, target_value:
     return target
 
 
-def _relate_range_to_literal_index(
+def _map_range_to_literal_index(
     context: GuaranteeCalculationContext, *, frame: Range, entries: nodes.List | nodes.Tuple
-) -> AlignedRows:
-    """Literal entries select the rows of a default index that they contain, and add a row for every other entry."""
+) -> RowMapping:
+    """
+    Literal entries select the rows of a default index that they contain (once per occurrence), and add a row for every
+    other entry. Every row of the frame remains exactly once if every entry of its index occurs exactly once, and no row
+    is added if every literal entry exists.
+    """
     values = list(resolve_static_value(context.state.data_tracer, node=entries))
+    has_comparable_entries = all(type(value) is int or isinstance(value, str) for value in values)
+    if not has_comparable_entries:
+        # pandas may match other entries (e.g., `1.0`) to the integers of a default index.
+        raise GuaranteeNotImplementedError("Reindexing a default index to entries other than integers or strings")
     existing = [value for value in values if type(value) is int and 0 <= value < frame.length]
-    adds_rows = len(existing) < len(values)
-    keeps_every_row = len(set(existing)) == frame.length and len(existing) == frame.length
-    keeps_only_rows = not adds_rows and len(set(existing)) == len(existing)
-    rows = AlignedRows(keeps_every_row=keeps_every_row, keeps_only_rows=keeps_only_rows, adds_rows=adds_rows)
-    return rows
+    is_injective = len(existing) == frame.length and len(set(existing)) == frame.length
+    is_surjective = len(existing) == len(values)
+    mapping = RowMapping(is_injective=is_injective, is_surjective=is_surjective)
+    return mapping
 
 
 def _get_row_count(context: GuaranteeCalculationContext, *, reindexed_rows: ReindexedRows | None) -> int:
@@ -185,16 +221,16 @@ def _get_row_count(context: GuaranteeCalculationContext, *, reindexed_rows: Rein
 
 
 def _calculate_reindexed_column_property(
-    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any], rows: AlignedRows
+    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any], mapping: RowMapping
 ) -> Any:
     """A kept column holds its values in the kept rows, and `fill_value` (NaN by default) in the added rows."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    if is_given(kwargs, keyword="fill_value") and rows.adds_rows is not False:
+    if is_given(kwargs, keyword="fill_value") and mapping.is_surjective is not True:
         raise GuaranteeNotImplementedError("Rows that are added with a `fill_value` are not supported")
     if context.property_name != "spearman":
-        prop = calculate_aligned_column_property(context, data=data, column=context.target_column, rows=rows)
+        prop = calculate_aligned_column_property(context, data=data, column=context.target_column, mapping=mapping)
         return prop
-    if not rows.keeps_every_row:
+    if mapping.is_injective is not True:
         raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
     # Added rows are missing values, which correlations disregard.
     correlations = context.state.property_resolver.get_property(

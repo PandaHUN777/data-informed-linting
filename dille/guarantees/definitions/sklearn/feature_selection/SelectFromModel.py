@@ -9,8 +9,9 @@ from typing import Any
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
 from dille.guarantees.definitions.sklearn.feature_selection.util import (
     PROPAGATED_PROPERTIES,
     SELECTED_STRUCTURE_PROPERTIES,
@@ -19,6 +20,7 @@ from dille.guarantees.definitions.sklearn.feature_selection.util import (
     inherit_selector_input,
     is_integer,
 )
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.feature_selection.SelectFromModel.transform"
 
@@ -66,6 +68,17 @@ def select_from_model_structure(context: GuaranteeCalculationContext) -> Any:
 )
 def select_from_model_structure_by_threshold() -> None:
     """Without `max_features` and `threshold=-numpy.inf`, the threshold decides how many features remain."""
+
+
+@multi_guarantee(
+    guarantee_id="SFM-0004",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=INDEX_PROPERTIES,
+)
+def select_from_model_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _selects_max_features(context: GuaranteeCalculationContext) -> bool:

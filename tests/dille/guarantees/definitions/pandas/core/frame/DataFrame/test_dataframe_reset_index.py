@@ -39,7 +39,7 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
         assert self.fit_property("X", "index_lineage") == Range(length=len(expected))
         # The correlations with the inserted column depend on the order of the rows.
-        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0078")
+        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0026")
 
     def test_inserts_a_unique_key_after_setting_it_as_the_index(self):
         records = load(_RECORDS)

@@ -6,9 +6,13 @@ its value (`value_name`, by default `value`). Every input row appears once per v
 
 from typing import Any
 
-from dille.astroid_tools.kwargs.util import is_given
+import astroid.nodes as nodes
+
+from dille.astroid_tools.kwargs.util import argument_equals, is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_NAME, INDEX_PROPERTIES, Unknown, resolve_index_name
+from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
@@ -66,6 +70,29 @@ def melt_properties(context: GuaranteeCalculationContext) -> Any:
 )
 def melt_correlation() -> None:
     """The value column pools several columns, whose pairing with the id columns depends on the joint distribution."""
+
+
+@guarantee(
+    guarantee_id="PD-0035",
+    api_endpoint=_ENDPOINT,
+    applies_to=INDEX_PROPERTIES,
+)
+def melt_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Melting stacks the value columns, which gives a new default index (`ignore_index=True`, the default). Otherwise, the
+    index entries of the input repeat once per value column, so the index is unknown, but its name is kept.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    ignores_index = not argument_equals(kwargs, keyword="ignore_index", expected=False)
+    if ignores_index:
+        index_property = fresh_index_property(context)
+        return index_property
+    if context.property_name == INDEX_NAME:
+        frame = kwargs.get(keyword="frame", obj_type=nodes.NodeNG)
+        name = resolve_index_name(context, node=frame)
+        return name
+    lineage = Unknown()
+    return lineage
 
 
 def _get_frame(context: GuaranteeCalculationContext) -> Any:

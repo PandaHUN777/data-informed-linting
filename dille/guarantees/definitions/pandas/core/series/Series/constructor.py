@@ -1,12 +1,15 @@
 """Guarantees of the `pandas.Series` constructor."""
 
+from typing import Any
+
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.index_lineage import is_index_attribute
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES, is_index_attribute
 from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.pandas.core.index_util import calculate_constructor_index_property
 from dille.guarantees.definitions.pandas.core.series.Series.util import SERIES_ENDPOINTS
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 
@@ -28,6 +31,21 @@ def series_constructor_shape(context: GuaranteeCalculationContext) -> int | tupl
         return length
     shape = (length,)
     return shape
+
+
+@multi_guarantee(
+    guarantee_id="SER-0004",
+    api_endpoints=SERIES_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def series_constructor_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Like a DataFrame, a Series takes its index from `index`, keeps the index of a Series, and gets a new default index
+    for data without an index (an array, a list, or a scalar, which gives a single row). A dict gives its keys as index
+    entries, which are not resolved.
+    """
+    index_property = calculate_constructor_index_property(context, is_series=True)
+    return index_property
 
 
 def _get_length(context: GuaranteeCalculationContext) -> int:

@@ -3,11 +3,14 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property, subset_index_property
 from dille.guarantees.decorators import guarantee
 from dille.guarantees.definitions.sklearn.utils.util import (
     PROPAGATED_PROPERTIES,
     ROW_STRUCTURE_PROPERTIES,
     calculate_sampled_row_structure,
+    get_sampled_input,
     inherit_sampled_input,
 )
 
@@ -40,3 +43,19 @@ def shuffle_row_structure(context: GuaranteeCalculationContext) -> Any:
     """
     structure = calculate_sampled_row_structure(context, allows_more_rows=False)
     return structure
+
+
+@guarantee(
+    guarantee_id="SHF-0003",
+    api_endpoint=_ENDPOINT,
+    applies_to=INDEX_PROPERTIES,
+)
+def shuffle_index(context: GuaranteeCalculationContext) -> Any:
+    """Shuffling permutes the rows of every input, which keeps their index; `n_samples` keeps a subset of them."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = get_sampled_input(context)
+    if kwargs.get_const(keyword="n_samples") is not None:
+        index_property = subset_index_property(context, data=data)
+        return index_property
+    index_property = inherit_index_property(context, data=data)
+    return index_property

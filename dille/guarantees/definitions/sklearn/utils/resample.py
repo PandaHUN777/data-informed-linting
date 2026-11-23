@@ -2,12 +2,16 @@
 
 from typing import Any
 
+from dille.astroid_tools.kwargs.util import argument_equals
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, INDEX_PROPERTIES, Unknown
+from dille.guarantees.calculators.index_lineage_helpers import subset_index_property
 from dille.guarantees.decorators import guarantee
 from dille.guarantees.definitions.sklearn.utils.util import (
     PROPAGATED_PROPERTIES,
     ROW_STRUCTURE_PROPERTIES,
     calculate_sampled_row_structure,
+    get_sampled_input,
     inherit_sampled_input,
 )
 
@@ -42,3 +46,24 @@ def resample_row_structure(context: GuaranteeCalculationContext) -> Any:
     replaces = kwargs.get_const(keyword="replace") is not False
     structure = calculate_sampled_row_structure(context, allows_more_rows=replaces)
     return structure
+
+
+@guarantee(
+    guarantee_id="RES-0003",
+    api_endpoint=_ENDPOINT,
+    applies_to=INDEX_PROPERTIES,
+)
+def resample_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Sampling without replacement keeps a subset of the rows with their index entries; sampling with replacement (the
+    default) can repeat them, which makes the index unknown, but keeps its name. `index_lineage` is structural, so the
+    sampling design decision does not apply to it.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = get_sampled_input(context)
+    replaces = not argument_equals(kwargs, keyword="replace", expected=False)
+    if replaces and context.property_name == INDEX_LINEAGE:
+        lineage = Unknown()
+        return lineage
+    index_property = subset_index_property(context, data=data)
+    return index_property

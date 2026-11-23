@@ -15,6 +15,7 @@ from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_dtype, resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.indicators import (
     IndicatorColumn,
     calculate_indicator_correlations,
@@ -25,6 +26,7 @@ from dille.guarantees.calculators.indicators import (
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs, get_fitted_input
 from dille.guarantees.calculators.value_mapping import is_missing_value
 from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
@@ -109,6 +111,17 @@ def one_hot_encoder_correlation(context: GuaranteeCalculationContext) -> dict[An
     }
     correlation = calculate_indicator_correlations(indicator_counts, target=target.name, row_count=row_count)
     return correlation
+
+
+@multi_guarantee(
+    guarantee_id="OHE-0004",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def one_hot_encoder_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:

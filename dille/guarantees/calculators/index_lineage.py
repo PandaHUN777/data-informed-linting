@@ -31,20 +31,20 @@ only one of them (e.g., `rename_axis` renames the index without changing its ent
 Resolve both properties of an input through `resolve_index_lineage` and `resolve_index_name`, as they account for
 in-place mutations of the index (e.g., `df.index = ...`), which are not traced. `resolve_index_lineage` never raises:
 anything that cannot be resolved is `Unknown`, so the guarantees that compare indexes fall back to their non-derivable
-behaviour.
+behaviour. Helpers that guarantees share to calculate the index properties and the statistics of aligned results are
+in `dille.guarantees.calculators.index_lineage_helpers`.
 """
 
 import logging
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Literal, TypeAlias
 
 import astroid.nodes as nodes
 
 from dille.astroid_tools.node_timestamp import get_root_timestamp
 from dille.astroid_tools.node_to_string import node_to_string
-from dille.guarantees.calculator import GuaranteeCalculationContext, GuaranteeRequest
-from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.util.check_type import check_type
 
@@ -55,6 +55,8 @@ INDEX_NAME = "index_name"
 # The frame-level properties that describe the index. Guarantees that apply to every property (`"*"`) must exclude them,
 # as inheriting the index from an arbitrary input is rarely correct.
 INDEX_PROPERTIES = (INDEX_LINEAGE, INDEX_NAME)
+# How an operation aligns the rows of its inputs by index, as `how` of joins and `join` of `DataFrame.align` name it.
+JoinHow: TypeAlias = Literal["left", "right", "inner", "outer"]
 
 _INDEX_ATTRIBUTE = "index"
 # Setters that add a row when they assign to an index entry that does not exist yet (enlargement).
@@ -150,39 +152,45 @@ class NoIndex(IndexLineage):
 
 @dataclass(frozen=True)
 class SizedIndex:
-    """The index of an input of an operation that aligns rows by index, with its number of rows if it is known."""
+    """
+    The index of an input of an operation that aligns rows by index, with its number of rows. The number of rows is only
+    needed (and resolved) for a tracked index; it is `None` for other indexes and for results whose size is unknown.
+    """
 
     lineage: IndexLineage
     row_count: int | None
 
 
 @dataclass(frozen=True)
-class AlignedRows:
+class RowMapping:
     """
-    How the rows of an input relate to the rows of a result that aligns rows by index (e.g., a join):
+    How the rows of an input of an operation that aligns rows by index (e.g., a join) map to the rows of its result,
+    which pairs every row of the input with the rows of the result that have the same index entry:
 
-    - `keeps_every_row`: every row of the input appears exactly once in the result.
-    - `keeps_only_rows`: every row of the result is a row of the input.
-    - `adds_rows`: whether the result has rows that the input lacks, which are missing in the input's columns (`None` if
-      this is unknown).
+    - `is_injective`: whether every row of the input maps to exactly one row of the result, so that no row of the input
+      is dropped or repeated.
+    - `is_surjective`: whether every row of the result comes from a row of the input, so that no row is added. Added
+      rows are missing values in the columns of the input.
+
+    Each is `None` if it is not known. A mapping that is both is a bijection: the result holds exactly the rows of the
+    input (in any order).
     """
 
-    keeps_every_row: bool
-    keeps_only_rows: bool
-    adds_rows: bool | None
+    is_injective: bool | None
+    is_surjective: bool | None
 
 
 @dataclass(frozen=True)
 class Alignment:
-    """The index of a result that aligns rows by index, and how the rows of each input relate to it."""
+    """The index of a result that aligns rows by index, its number of rows if known, and how each input maps to it."""
 
     lineage: IndexLineage
     row_count: int | None
-    inputs: tuple[AlignedRows, ...]
+    inputs: tuple[RowMapping, ...]
 
 
-_UNRELATED_ROWS = AlignedRows(keeps_every_row=False, keeps_only_rows=False, adds_rows=None)
-_IDENTICAL_ROWS = AlignedRows(keeps_every_row=True, keeps_only_rows=True, adds_rows=False)
+_BIJECTION = RowMapping(is_injective=True, is_surjective=True)
+_UNKNOWN_MAPPING = RowMapping(is_injective=None, is_surjective=None)
 
 
 def get_origin(context: GuaranteeCalculationContext) -> IndexOrigin:
@@ -234,17 +242,17 @@ def resolve_index_lineage(context: GuaranteeCalculationContext, *, node: nodes.N
     """
     Resolves the `index_lineage` of an input of the current call. This never raises: when the lineage cannot be
     resolved (e.g., because an operation has no guarantee for it), or when the index of the input was mutated in place
-    before the call (e.g., `df.index = ...`), the index is `Unknown`.
+    before the call (e.g., `df.index = ...`), the index is `Unknown`. This is the only failure that guarantees of the
+    index silence; every other failure propagates.
     """
     try:
         is_mutated = _is_index_mutated_in_place(context, node=node, include_name_changes=False)
         if is_mutated:
             lineage = Unknown()
             return lineage
-        value = context.state.property_resolver.get_property(node=node, property=INDEX_LINEAGE)
-        lineage = check_type(value, IndexLineage)
+        lineage = context.state.property_resolver.get_property(node=node, property=INDEX_LINEAGE, prop_type=IndexLineage)
     except Exception as ex:
-        logger.debug(f"The index lineage of {node_to_string(node)} is unknown: {ex!r}")
+        logger.error(f"Assuming that the index of {node_to_string(node)} is Unknown, as resolving it raised: {ex!r}")
         lineage = Unknown()
     return lineage
 
@@ -256,161 +264,32 @@ def resolve_index_name(context: GuaranteeCalculationContext, *, node: nodes.Node
     """
     is_mutated = _is_index_mutated_in_place(context, node=node, include_name_changes=True)
     if is_mutated:
-        raise GuaranteeNotImplementedError("The index (or its name) is mutated in place, which is not traced")
+        # Tracking such mutations requires the preprocessing to rewrite them (#74), rather than a guarantee.
+        raise GuaranteeNotDerivableError(context, reason="The index (or its name) is mutated in place, which is not traced")
     name = context.state.property_resolver.get_property(node=node, property=INDEX_NAME)
     return name
 
 
-def inherit_index_property(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> Any:
-    """Calculates the `index_lineage` or `index_name` of a result that keeps the index of `data`."""
-    if context.property_name == INDEX_NAME:
-        name = resolve_index_name(context, node=data)
-        return name
-    lineage = resolve_index_lineage(context, node=data)
-    return lineage
-
-
-def subset_index_property(context: GuaranteeCalculationContext, *, data: nodes.NodeNG) -> Any:
-    """Calculates the `index_lineage` or `index_name` of a result that keeps a subset of the rows of `data`."""
-    if context.property_name == INDEX_NAME:
-        # Selecting rows keeps the name of the index.
-        name = resolve_index_name(context, node=data)
-        return name
-    parent = resolve_index_lineage(context, node=data)
-    origin = get_origin(context)
-    lineage = subset_of(parent, origin=origin)
-    return lineage
-
-
-def fresh_index_property(context: GuaranteeCalculationContext) -> Any:
-    """
-    Calculates the `index_lineage` or `index_name` of a result with a new default index: `Range(row_count)`, which is
-    `Unknown` if the `row_count` of the result is not derivable, and no name.
-    """
-    if context.property_name == INDEX_NAME:
-        # A default `RangeIndex` has no name.
-        return None
-    lineage = get_fresh_range(context)
-    return lineage
-
-
-def get_fresh_range(context: GuaranteeCalculationContext) -> IndexLineage:
-    """Describes a new default index of the result of the current call, which has one entry per row."""
-    row_count = get_output_row_count(context)
-    if row_count is None:
-        lineage = Unknown()
-        return lineage
-    lineage = Range(length=row_count)
-    return lineage
-
-
-def get_output_row_count(context: GuaranteeCalculationContext) -> int | None:
-    """
-    Calculates the number of rows of the result of the current call through its own guarantees, falling back on its
-    `shape` (e.g., for a Series). Returns `None` if neither is derivable.
-    """
-    for property_name in ("row_count", "shape"):
-        try:
-            prop = calculate_output_property(context, property_name=property_name)
-        except Exception as ex:
-            logger.debug(f"The {property_name} of {node_to_string(context.node)} is unknown: {ex!r}")
-            continue
-        row_count = prop if property_name == "row_count" else prop[0]
-        if isinstance(row_count, int) and not isinstance(row_count, bool):
-            return row_count
-    # The number of rows is not derivable.
-    return None
-
-
-def calculate_output_property(context: GuaranteeCalculationContext, *, property_name: str, target_column: Any = None) -> Any:
-    """
-    Calculates another property of the result of the current call through the guarantees of that call. This is needed
-    when a guarantee depends on the result itself, which the property resolver can only reach through an assigned name.
-    """
-    prop = calculate_node_property(
-        context,
-        node=context.node,
-        output_idx=context.output_idx,
-        property_name=property_name,
-        target_column=target_column,
-    )
-    return prop
-
-
-def calculate_node_property(
-    context: GuaranteeCalculationContext,
-    *,
-    node: nodes.Call | nodes.Subscript,
-    output_idx: int | None,
-    property_name: str,
-    target_column: Any = None,
-) -> Any:
-    """Calculates a property of the result of a call (e.g., the origin of a tracked index) through its guarantees."""
-    request = GuaranteeRequest(
-        state=context.state,
-        node=node,
-        property_name=property_name,
-        output_idx=output_idx,
-        target_column=target_column,
-    )
-    prop = context.state.guarantee_calculator.calculate(request)
-    return prop
-
-
-def is_unique_column(get_property: Callable[[str, Any], Any], *, column: Any) -> bool:
-    """
-    Tests whether the values of a column are provably unique and never missing, so that they can serve as a tracked
-    index (e.g., as the key of `set_index`). `get_property(name, column)` resolves a property of the frame that holds
-    the column. This never raises: a column whose properties cannot be resolved is not known to be unique.
-
-    Besides `nunique == row_count`, the value counts must sum to `row_count`. Under the sampling design decision, the
-    statistics of a sample describe the sampled population, so `nunique` alone can coincide with the size of a sample of
-    a column with duplicates. The value counts rule this out, except for a sample of the population's size drawn with
-    replacement after a new index was set (e.g., `resample(df).reset_index(drop=True)`), whose statistics are those of
-    the population.
-    """
-    try:
-        row_count = get_property("row_count", None)
-        hasna = get_property("hasna", column)
-        nunique = get_property("nunique", column)
-        value_counts = dict(get_property("value_counts", column))
-    except Exception as ex:
-        logger.debug(f"The uniqueness of column {column!r} is unknown: {ex!r}")
-        # A column whose properties are unknown is not known to be unique.
-        return False
-    is_unique = hasna is False and nunique == row_count and sum(value_counts.values()) == row_count
-    return is_unique
-
-
 def resolve_sized_index(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> SizedIndex:
-    """Resolves the index of an input of an operation that aligns rows by index, and its number of rows if known."""
+    """
+    Resolves the index of an input of an operation that aligns rows by index. The number of rows of a tracked index is
+    resolved as well, as it can complete how the input maps to the result (see `align_indexes`); resolving it raises if
+    it is not derivable.
+    """
     lineage = resolve_index_lineage(context, node=node)
-    row_count = resolve_row_count(context, node=node)
-    if isinstance(lineage, Range) and row_count is not None and row_count != lineage.length:
-        # The properties contradict each other, so neither is trusted.
-        sized_index = SizedIndex(lineage=Unknown(), row_count=None)
-        return sized_index
     if isinstance(lineage, Range):
-        row_count = lineage.length
+        sized_index = SizedIndex(lineage=lineage, row_count=lineage.length)
+        return sized_index
+    if not isinstance(lineage, TrackedIndex):
+        # The size of an untracked index does not relate it to other indexes.
+        sized_index = SizedIndex(lineage=lineage, row_count=None)
+        return sized_index
+    row_count = context.state.property_resolver.get_property(node=node, property="row_count", prop_type=int)
     sized_index = SizedIndex(lineage=lineage, row_count=row_count)
     return sized_index
 
 
-def resolve_row_count(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> int | None:
-    """Resolves the `row_count` of an input of the current call, or `None` if it is not derivable."""
-    try:
-        row_count = context.state.property_resolver.get_property(node=node, property="row_count")
-    except Exception as ex:
-        logger.debug(f"The row count of {node_to_string(node)} is unknown: {ex!r}")
-        # The number of rows is not derivable.
-        return None
-    if not isinstance(row_count, int) or isinstance(row_count, bool):
-        # Anything but a number of rows is not trusted.
-        return None
-    return row_count
-
-
-def align_indexes(indexes: Sequence[SizedIndex], *, how: str, origin: IndexOrigin) -> Alignment:
+def align_indexes(indexes: Sequence[SizedIndex], *, how: JoinHow, origin: IndexOrigin) -> Alignment:
     """
     Calculates the index of a result that aligns the rows of its inputs by index, as joins do: `left` and `right` keep
     the index of the first and last input, `inner` keeps the entries that all inputs share, and `outer` keeps the entries
@@ -431,46 +310,26 @@ def align_indexes(indexes: Sequence[SizedIndex], *, how: str, origin: IndexOrigi
     return alignment
 
 
-def calculate_aligned_column_property(
-    context: GuaranteeCalculationContext, *, data: nodes.NodeNG, column: Any, rows: AlignedRows
-) -> Any:
+def is_mask_or_slice(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> bool:
     """
-    Calculates a statistic of a column of the aligned result, which holds the values of `column` of the input `data`
-    whose rows relate to those of the result as `rows` describes. If the rows are the same, every statistic is kept.
-    Otherwise, `value_counts` and `nunique` are kept if every row is kept (added rows are missing values, which are not
-    counted), and `hasna` follows from the missing values of the input and the rows that are added.
+    Tests whether a row key is syntactically a slice or a boolean mask, which selects existing rows: a comparison (e.g.,
+    `df["a"] > 0`), a logical combination of masks (e.g., `(df["a"] > 0) & (df["b"] < 0)`), or a call of a method that
+    returns a mask (e.g., `df["a"].isin([1, 2])`). Names are resolved to their assigned values; other keys are not
+    recognized.
     """
-    property_name = context.property_name
-    if rows.keeps_every_row and rows.keeps_only_rows:
-        prop = context.state.property_resolver.get_property(node=data, property=property_name, column_name=column)
-        return prop
-    if property_name in ("value_counts", "nunique"):
-        if not rows.keeps_every_row:
-            raise GuaranteeNotDerivableError(
-                context, reason="Which rows of this column remain depends on indexes that are not known to be related"
-            )
-        prop = context.state.property_resolver.get_property(node=data, property=property_name, column_name=column)
-        return prop
-    if property_name != "hasna":
-        raise GuaranteeNotImplementedError(f"{property_name!r} is only calculated when the rows of an input are unchanged")
-    input_hasna = context.state.property_resolver.get_property(node=data, property="hasna", column_name=column)
-    hasna = _calculate_aligned_hasna(context, input_hasna=input_hasna, rows=rows)
-    return hasna
-
-
-def _calculate_aligned_hasna(context: GuaranteeCalculationContext, *, input_hasna: bool, rows: AlignedRows) -> bool:
-    if rows.adds_rows is True:
-        # The rows that the input lacks are missing values.
+    value = node
+    if isinstance(value, nodes.Name):
+        value = context.state.data_tracer.resolve_to_assigned_value_node(value)
+    if isinstance(value, nodes.Slice | nodes.Compare | nodes.BoolOp):
+        # A slice or a comparison selects existing rows.
         return True
-    if rows.keeps_every_row and input_hasna:
-        # Every missing value of the input remains.
-        return True
-    if not input_hasna and (rows.keeps_only_rows or rows.adds_rows is False):
-        # Removing (or repeating) rows cannot introduce missing values.
-        return False
-    raise GuaranteeNotDerivableError(
-        context, reason="Whether missing values remain or are added depends on indexes that are not known to be related"
+    if isinstance(value, nodes.BinOp | nodes.UnaryOp):
+        is_mask_operation = value.op in _MASK_OPERATORS
+        return is_mask_operation
+    is_mask_method = (
+        isinstance(value, nodes.Call) and isinstance(value.func, nodes.Attribute) and value.func.attrname in _MASK_METHODS
     )
+    return is_mask_method
 
 
 def _align_on_anchor(indexes: Sequence[SizedIndex], *, anchor_idx: int) -> Alignment:
@@ -483,8 +342,17 @@ def _align_on_anchor(indexes: Sequence[SizedIndex], *, anchor_idx: int) -> Align
         return alignment
     inputs = list()
     for idx, item in enumerate(indexes):
-        rows = _IDENTICAL_ROWS if idx == anchor_idx else _relate(item, result=anchor)
-        inputs.append(rows)
+        if idx == anchor_idx:
+            # The result keeps the rows of the anchor, even if its index is not tracked.
+            inputs.append(_BIJECTION)
+            continue
+        mapping = map_rows_by_size(
+            is_input_contained=contains(anchor.lineage, item.lineage),
+            is_result_contained=contains(item.lineage, anchor.lineage),
+            input_rows=item.row_count,
+            result_rows=anchor.row_count,
+        )
+        inputs.append(mapping)
     alignment = Alignment(lineage=anchor.lineage, row_count=anchor.row_count, inputs=tuple(inputs))
     return alignment
 
@@ -496,17 +364,23 @@ def _align_on_intersection(indexes: Sequence[SizedIndex], *, origin: IndexOrigin
         return alignment
     smallest = [item for item in indexes if all(contains(other.lineage, item.lineage) for other in indexes)]
     if len(smallest) > 0:
+        # Inputs that contain each other have the same index, so it does not matter which of the smallest is picked.
         result = smallest[0]
     else:
-        # The shared entries are a subset of the entries of any input.
+        # Design decision: no input is known to be the intersection, so the shared entries are an unknown subset of the
+        # entries of every input. Only one parent can be recorded, so the result is a subset of the first input's index,
+        # with an unknown size; how it relates to the other inputs is not recorded.
         result = SizedIndex(lineage=subset_of(indexes[0].lineage, origin=origin), row_count=None)
     inputs = list()
     for item in indexes:
-        is_smallest = all(contains(other.lineage, item.lineage) for other in indexes)
-        rows = _refine_by_size(
-            keeps_every_row=is_smallest, keeps_only_rows=True, input_rows=item.row_count, result_rows=result.row_count
+        mapping = map_rows_by_size(
+            is_input_contained=contains(result.lineage, item.lineage),
+            # Every input contains the shared entries, even if they are not known.
+            is_result_contained=True,
+            input_rows=item.row_count,
+            result_rows=result.row_count,
         )
-        inputs.append(rows)
+        inputs.append(mapping)
     alignment = Alignment(lineage=result.lineage, row_count=result.row_count, inputs=tuple(inputs))
     return alignment
 
@@ -517,66 +391,71 @@ def _align_on_union(indexes: Sequence[SizedIndex]) -> Alignment:
         alignment = _unknown_alignment(len(indexes))
         return alignment
     largest = [item for item in indexes if all(contains(item.lineage, other.lineage) for other in indexes)]
-    result = largest[0] if len(largest) > 0 else SizedIndex(lineage=Unknown(), row_count=None)
+    if len(largest) > 0:
+        # Inputs that contain each other have the same index, so it does not matter which of the largest is picked.
+        result = largest[0]
+    else:
+        # The union of unrelated tracked indexes is not a tracked index.
+        result = SizedIndex(lineage=Unknown(), row_count=None)
     inputs = list()
     for item in indexes:
-        is_largest = all(contains(item.lineage, other.lineage) for other in indexes)
-        rows = _refine_by_size(
-            keeps_every_row=True, keeps_only_rows=is_largest, input_rows=item.row_count, result_rows=result.row_count
+        mapping = map_rows_by_size(
+            # Every entry of an input is part of the union, even if the union itself is not known.
+            is_input_contained=True,
+            is_result_contained=contains(item.lineage, result.lineage),
+            input_rows=item.row_count,
+            result_rows=result.row_count,
         )
-        inputs.append(rows)
+        inputs.append(mapping)
     alignment = Alignment(lineage=result.lineage, row_count=result.row_count, inputs=tuple(inputs))
     return alignment
 
 
-def _relate(item: SizedIndex, *, result: SizedIndex) -> AlignedRows:
-    keeps_every_row = contains(result.lineage, item.lineage)
-    keeps_only_rows = contains(item.lineage, result.lineage)
-    rows = _refine_by_size(
-        keeps_every_row=keeps_every_row,
-        keeps_only_rows=keeps_only_rows,
-        input_rows=item.row_count,
-        result_rows=result.row_count,
-    )
-    return rows
-
-
-def _refine_by_size(
-    *, keeps_every_row: bool, keeps_only_rows: bool, input_rows: int | None, result_rows: int | None
-) -> AlignedRows:
+def map_rows_by_size(
+    *, is_input_contained: bool, is_result_contained: bool, input_rows: int | None, result_rows: int | None
+) -> RowMapping:
     """
-    Completes the relation between the rows of an input and of the result with their sizes: a tracked index that
-    contains another one of the same size is equal to it (their entries are unique), and a result that contains an input
-    has rows that the input lacks if it is larger.
+    Maps the rows of an input with a tracked index to the rows of a result with a tracked index, where the result
+    contains every entry of the input (`is_input_contained`) and/or the input contains every entry of the result
+    (`is_result_contained`). Their entries are unique, so a contained input maps injectively, and a contained result
+    is mapped surjectively. The sizes complete the mapping: an index that contains another one of the same size is equal
+    to it, and if the sizes differ, the larger side has rows that the other lacks.
     """
     sizes_are_known = input_rows is not None and result_rows is not None
-    if sizes_are_known and input_rows == result_rows and (keeps_every_row or keeps_only_rows):
-        keeps_every_row = True
-        keeps_only_rows = True
-    adds_rows = None
-    if keeps_only_rows:
-        adds_rows = False
-    elif keeps_every_row and sizes_are_known:
-        adds_rows = result_rows > input_rows
-    rows = AlignedRows(keeps_every_row=keeps_every_row, keeps_only_rows=keeps_only_rows, adds_rows=adds_rows)
-    return rows
+    if sizes_are_known and input_rows == result_rows and (is_input_contained or is_result_contained):
+        # A tracked index that contains another one of the same size is equal to it.
+        return _BIJECTION
+    is_injective = None
+    is_surjective = None
+    if is_input_contained:
+        is_injective = True
+    if is_result_contained:
+        is_surjective = True
+    if is_input_contained and sizes_are_known:
+        # The result contains the input and has more rows, which the input lacks.
+        is_surjective = False
+    if is_result_contained and sizes_are_known:
+        # The input contains the result and has more rows, which the result drops.
+        is_injective = False
+    mapping = RowMapping(is_injective=is_injective, is_surjective=is_surjective)
+    return mapping
 
 
 def _unknown_alignment(input_count: int) -> Alignment:
-    alignment = Alignment(lineage=Unknown(), row_count=None, inputs=tuple(_UNRELATED_ROWS for _ in range(input_count)))
+    alignment = Alignment(lineage=Unknown(), row_count=None, inputs=tuple(_UNKNOWN_MAPPING for _ in range(input_count)))
     return alignment
 
 
 def _is_index_mutated_in_place(context: GuaranteeCalculationContext, *, node: nodes.NodeNG, include_name_changes: bool) -> bool:
     """
     Tests whether the index of the frame that `node` refers to may be mutated in place between its last assignment and
-    the current call. Such mutations are not traced, so the frame's properties would describe the index before them:
+    the current call (see `_mutates_index`). Such mutations are not traced, so the frame's properties would describe the
+    index before them.
 
-    - Assigning a new index (`df.index = ...`, also as which `df.index.rename(..., inplace=True)` is preprocessed).
-    - Enlarging the frame by assigning to a new index entry (`df.loc[entry] = ...` or `df.at[...] = ...`).
-    - For the name: assigning to an attribute of any index (`df.index.name = ...`), as frames can share index objects.
-
-    The analysis rewrites other in-place operations (e.g., `df.set_index(..., inplace=True)`) into assignments.
+    HACK: This scans the statements between the assignment and the call, which works around mutations that the
+    preprocessing does not rewrite into assignments (#74). It rewrites calls with an `inplace` argument (e.g.,
+    `df.set_index(..., inplace=True)`), but not assignments to attributes or indexers (e.g., `df.index = ...`).
+    TODO: Remove this scan once the preprocessing (or the data tracer) handles these mutations (#74).
     """
     frame_assignment = _get_frame_assignment(context, node=node)
     if frame_assignment is None:
@@ -593,35 +472,81 @@ def _is_index_mutated_in_place(context: GuaranteeCalculationContext, *, node: no
         if not start <= position < end:
             continue
         targets = statement.targets if isinstance(statement, nodes.Assign) else [statement.target]
-        for target in _flatten_targets(targets):
-            if include_name_changes and _changes_any_index(target):
-                # Index objects are shared between frames, so changing an attribute of one changes the others.
-                return True
-            changes_index = _changes_index(context, target=target)
-            if changes_index and _refers_to(context, target=target, frame_assignment=frame_assignment):
-                # The index of the frame is replaced or extended.
-                return True
+        mutates_index = any(
+            _mutates_index(context, target=target, frame_assignment=frame_assignment, include_name_changes=include_name_changes)
+            for target in _flatten_targets(targets)
+        )
+        if mutates_index:
+            return True
     # No statement mutates the index in place.
     return False
 
 
+def _mutates_index(
+    context: GuaranteeCalculationContext,
+    *,
+    target: nodes.NodeNG,
+    frame_assignment: nodes.AssignName,
+    include_name_changes: bool,
+) -> bool:
+    """
+    Tests whether an assignment target mutates the index of the frame (also through another name, e.g., after `b = a`):
+
+    - `df.index = ...` replaces the index.
+    - `df.loc[entry] = ...` (or `df.at[entry, column] = ...`) adds a row if the entry does not exist yet (enlargement),
+      unless the row key is a mask or a slice, which only selects existing rows.
+    - For the name (`include_name_changes`), assigning to an attribute of any index (e.g., `other.index.name = ...`)
+      counts as well, as frames can share index objects.
+
+    The preprocessing splits chains, so targets are no deeper than these.
+    """
+    changes_any_index_attribute = (
+        isinstance(target, nodes.AssignAttr)
+        and isinstance(target.expr, nodes.Attribute)
+        and target.expr.attrname == _INDEX_ATTRIBUTE
+    )
+    if include_name_changes and changes_any_index_attribute:
+        # Changing an attribute of a shared index object (e.g., its name) changes it for every frame that shares it.
+        return True
+    replaces_index = isinstance(target, nodes.AssignAttr) and target.attrname == _INDEX_ATTRIBUTE
+    is_enlarging_indexer = (
+        isinstance(target, nodes.Subscript)
+        and isinstance(target.value, nodes.Attribute)
+        and target.value.attrname in _ENLARGING_INDEXERS
+    )
+    if replaces_index:
+        frame = target.expr
+    elif is_enlarging_indexer:
+        row_key = target.slice.elts[0] if isinstance(target.slice, nodes.Tuple) else target.slice
+        selects_existing_rows = is_mask_or_slice(context, node=row_key)
+        if selects_existing_rows:
+            # A mask or a slice only assigns to existing rows.
+            return False
+        frame = target.value.expr
+    else:
+        # Other targets (e.g., a column, or `df.columns`) do not change the index.
+        return False
+    if not isinstance(frame, nodes.Name):
+        # Only names refer to traced frames.
+        return False
+    assignment = context.state.data_tracer.resolve_to_canonical_name_node(frame)
+    mutates_frame = assignment is frame_assignment
+    return mutates_frame
+
+
 def _get_frame_assignment(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> nodes.AssignName | None:
-    root = _get_root(node)
+    root = node
+    while isinstance(root, nodes.Subscript | nodes.Attribute):
+        # The object of an attribute or a subscript (e.g., `df` in `df.loc[mask]`) is the frame.
+        root = root.value if isinstance(root, nodes.Subscript) else root.expr
     if isinstance(root, nodes.AssignName):
         return root
     if not isinstance(root, nodes.Name):
         # Only names refer to frames that can be mutated.
         return None
     assignment = context.state.data_tracer.resolve_to_canonical_name_node(root)
+    assignment = check_type(assignment, nodes.AssignName)
     return assignment
-
-
-def _get_root(node: nodes.NodeNG) -> nodes.NodeNG:
-    """Returns the object of an attribute or subscript chain, such as `df` in `df.loc[mask]`."""
-    root = node
-    while isinstance(root, nodes.Subscript | nodes.Attribute | nodes.AssignAttr):
-        root = root.value if isinstance(root, nodes.Subscript) else root.expr
-    return root
 
 
 def _get_statement_position(node: nodes.NodeNG) -> tuple[int, int]:
@@ -640,77 +565,3 @@ def _flatten_targets(targets: Sequence[nodes.NodeNG]) -> list[nodes.NodeNG]:
         else:
             flat_targets.append(target)
     return flat_targets
-
-
-def _changes_any_index(target: nodes.NodeNG) -> bool:
-    """Tests whether an assignment target is (an attribute of) the index of any object, such as `df.index.name`."""
-    current = target
-    while isinstance(current, nodes.Subscript | nodes.Attribute | nodes.AssignAttr):
-        is_index = isinstance(current, nodes.Attribute | nodes.AssignAttr) and current.attrname == _INDEX_ATTRIBUTE
-        if is_index:
-            # The target is (an attribute of) an index.
-            return True
-        current = current.value if isinstance(current, nodes.Subscript) else current.expr
-    # The target does not involve an index.
-    return False
-
-
-def _changes_index(context: GuaranteeCalculationContext, *, target: nodes.NodeNG) -> bool:
-    """Tests whether an assignment target replaces the index of a frame, or can add a row to it."""
-    replaces_index = isinstance(target, nodes.AssignAttr) and target.attrname == _INDEX_ATTRIBUTE
-    if replaces_index:
-        # `df.index = ...` replaces the index.
-        return True
-    if not isinstance(target, nodes.Subscript):
-        # Other attributes (e.g., `df.columns`) do not change the index.
-        return False
-    indexer = target.value
-    is_enlarging_indexer = isinstance(indexer, nodes.Attribute) and indexer.attrname in _ENLARGING_INDEXERS
-    if not is_enlarging_indexer:
-        # Assigning to a column (e.g., `df["a"] = ...`) does not add rows.
-        return False
-    row_key = target.slice.elts[0] if isinstance(target.slice, nodes.Tuple) else target.slice
-    selects_existing_rows = is_mask_or_slice(context, node=row_key)
-    can_add_row = not selects_existing_rows
-    return can_add_row
-
-
-def _refers_to(context: GuaranteeCalculationContext, *, target: nodes.NodeNG, frame_assignment: nodes.AssignName) -> bool:
-    """Tests whether the object of an assignment target is the frame, also through another name (e.g., `b = a`)."""
-    root = _get_root(target)
-    if not isinstance(root, nodes.Name):
-        # Only names can refer to the frame.
-        return False
-    try:
-        assignment = context.state.data_tracer.resolve_to_canonical_name_node(root)
-    except Exception:
-        # Without a traced assignment, the name may still refer to the frame.
-        refers_to_frame = root.name == frame_assignment.name
-        return refers_to_frame
-    refers_to_frame = assignment is frame_assignment
-    return refers_to_frame
-
-
-def is_mask_or_slice(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> bool:
-    """
-    Tests whether a row key is syntactically a slice or a boolean mask (a comparison, a logical combination thereof, or a
-    call of a method that returns a mask, such as `isin`), which selects existing rows. Names are resolved to their
-    assigned values; other keys are not recognized.
-    """
-    value = node
-    if isinstance(value, nodes.Name):
-        try:
-            value = context.state.data_tracer.resolve_to_assigned_value_node(value)
-        except Exception:
-            # An unresolved name is not recognized.
-            return False
-    if isinstance(value, nodes.Slice | nodes.Compare | nodes.BoolOp):
-        # A slice or a comparison selects existing rows.
-        return True
-    if isinstance(value, nodes.BinOp | nodes.UnaryOp):
-        is_mask_operation = value.op in _MASK_OPERATORS
-        return is_mask_operation
-    is_mask_method = (
-        isinstance(value, nodes.Call) and isinstance(value.func, nodes.Attribute) and value.func.attrname in _MASK_METHODS
-    )
-    return is_mask_method

@@ -7,6 +7,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.value_mapping import apply_series_operation
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
@@ -59,3 +61,14 @@ def dataframe_convert_dtypes_retyped_values(context: GuaranteeCalculationContext
         return dtype_name
     prop = result.mapped.get_property(context.property_name)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0082",
+    api_endpoints=_CONVERT_DTYPES_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_convert_dtypes_index(context: GuaranteeCalculationContext) -> Any:
+    """Converting columns to other dtypes keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property

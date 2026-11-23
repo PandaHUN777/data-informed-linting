@@ -9,6 +9,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, map_elementwise
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
@@ -58,3 +60,14 @@ def dataframe_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
 )
 def dataframe_map_correlation() -> None:
     """Whether a function is monotone on the values is not analyzed."""
+
+
+@multi_guarantee(
+    guarantee_id="DF-0091",
+    api_endpoints=_MAP_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_map_index(context: GuaranteeCalculationContext) -> Any:
+    """Mapping the values element-wise keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property

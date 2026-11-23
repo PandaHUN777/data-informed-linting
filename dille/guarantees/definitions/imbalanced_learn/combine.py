@@ -9,10 +9,11 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import guarantee, multi_guarantee, multi_non_derivable_guarantee, non_derivable_guarantee
-from dille.guarantees.definitions.imbalanced_learn.util import inherit_from_sampler_input
+from dille.guarantees.definitions.imbalanced_learn.util import calculate_resampled_index_property, inherit_from_sampler_input
 
 _SMOTEENN = "imblearn.combine.SMOTEENN.fit_resample"
 _INPUT_PARAMETERS = ("X", "y")
@@ -97,3 +98,25 @@ def smote_tomek_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def smote_tomek_resampled_values() -> None:
     """The values of `X` are synthetic, and the class counts of `y` depend on how many samples form Tomek links."""
+
+
+@guarantee(
+    guarantee_id="SMEN-0004",
+    api_endpoint=_SMOTEENN,
+    applies_to=INDEX_PROPERTIES,
+)
+def smoteenn_index(context: GuaranteeCalculationContext) -> Any:
+    """`SMOTEENN` returns pandas outputs with a new default index (see `calculate_resampled_index_property`)."""
+    index_property = calculate_resampled_index_property(context)
+    return index_property
+
+
+@multi_guarantee(
+    guarantee_id="SMT-0004",
+    api_endpoints=_SMOTE_TOMEK_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def smote_tomek_index(context: GuaranteeCalculationContext) -> Any:
+    """`SMOTETomek` returns pandas outputs with a new default index (see `calculate_resampled_index_property`)."""
+    index_property = calculate_resampled_index_property(context)
+    return index_property

@@ -98,11 +98,11 @@ class TestDropRows(_IndexSelectionTestCase):
     def test_rejects_rows_that_a_mask_removes(self):
         # `df.drop(df[mask].index)`: how many rows the mask selects depends on the data.
         self._walk('S = X[X["x3"] > 0]\nX = X.drop(S.index)')
-        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0015")
+        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="SUB-0006")
         # An entry of an index with duplicate entries removes every row with that entry.
         self._walk('X = X.set_index("color")\nX = X.drop(index=["red"])')
         assert self.fit_property("X", "index_lineage") == Unknown()
-        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0015")
+        assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="DF-0079")
 
 
 class TestFilterRows(_IndexSelectionTestCase):

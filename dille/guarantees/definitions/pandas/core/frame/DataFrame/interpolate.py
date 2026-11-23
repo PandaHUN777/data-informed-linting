@@ -8,6 +8,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 
@@ -68,6 +70,17 @@ def dataframe_interpolate_complete_correlation(context: GuaranteeCalculationCont
 )
 def dataframe_interpolate_correlation() -> None:
     """Correlations are calculated against every column, so interpolating any column affects all of them."""
+
+
+@multi_guarantee(
+    guarantee_id="DF-0089",
+    api_endpoints=_INTERPOLATE_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_interpolate_index(context: GuaranteeCalculationContext) -> Any:
+    """Interpolating missing values keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _target_column_has_missing_values(context: GuaranteeCalculationContext) -> bool:

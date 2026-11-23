@@ -7,7 +7,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
 
 _ENDPOINT = "sklearn.feature_extraction.text.TfidfTransformer.fit_transform"
 
@@ -41,3 +42,14 @@ def tfidf_transformer_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def tfidf_transformer_statistics() -> None:
     """The weight of a term in a document depends on the other terms of that document."""
+
+
+@multi_guarantee(
+    guarantee_id="TFT-0004",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=(INDEX_LINEAGE,),
+)
+def tfidf_transformer_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """The transformer returns a sparse matrix, which has no index (`set_output` cannot wrap it)."""
+    lineage = NoIndex()
+    return lineage

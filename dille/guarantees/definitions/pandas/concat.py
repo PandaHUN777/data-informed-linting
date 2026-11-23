@@ -3,20 +3,30 @@ from typing import Any
 
 import astroid.nodes as nodes
 
+from dille.astroid_tools.kwargs.util import argument_equals, is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
-    AlignedRows,
+    INDEX_NAME,
+    INDEX_PROPERTIES,
     Alignment,
+    RowMapping,
+    Unknown,
     align_indexes,
-    calculate_aligned_column_property,
     get_origin,
     resolve_sized_index,
+)
+from dille.guarantees.calculators.index_lineage_helpers import (
+    calculate_aligned_column_property,
+    fresh_index_property,
+    inherit_index_property,
 )
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.definitions.pandas.core.index_util import get_joined_index_name, get_stacked_index_name
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 from dille.util.check_type import check_type
 
@@ -33,7 +43,7 @@ _ALIGNED_STATISTICS = tuple(name for name in _COLUMN_STATISTICS if name != "hasn
     guarantee_id="PD-0016",
     api_endpoint=_ENDPOINT,
     applies_to=("row_count", "shape"),
-    precondition=lambda context: not is_columnwise(context),
+    precondition=lambda context: not _is_columnwise(context),
 )
 def concat_rows_shape(context: GuaranteeCalculationContext) -> Any:
     """Row-wise concatenation stacks all rows; the result's columns are the joined input columns."""
@@ -56,7 +66,7 @@ def concat_rows_shape(context: GuaranteeCalculationContext) -> Any:
 )
 def concat_columns(context: GuaranteeCalculationContext) -> Any:
     inputs = _inputs(context)
-    concatenates_columns = is_columnwise(context)
+    concatenates_columns = _is_columnwise(context)
     if concatenates_columns:
         columns = _appended_columns(context, inputs)
     else:
@@ -81,7 +91,7 @@ def concat_value_counts(context: GuaranteeCalculationContext) -> Any:
     of every input exactly once (pandas raises otherwise), so a column keeps the values of the input it comes from.
     """
     inputs = _inputs(context)
-    concatenates_columns = is_columnwise(context)
+    concatenates_columns = _is_columnwise(context)
     if concatenates_columns:
         owner, source_column = _get_column_source(context, inputs)
         prop = context.state.property_resolver.get_property(
@@ -95,61 +105,50 @@ def concat_value_counts(context: GuaranteeCalculationContext) -> Any:
     return value_counts
 
 
-@non_derivable_guarantee(
+@guarantee(
     guarantee_id="PD-0020",
     api_endpoint=_ENDPOINT,
     applies_to=_ALIGNED_STATISTICS,
-    precondition=lambda context: _is_columnwise_inner_join(context) and not _keeps_rows_of_target_input(context),
-    reason="An inner join along the columns removes the rows whose index entries are missing from any input",
+    precondition=lambda context: _is_columnwise_inner_join(context),
 )
-def concat_columnwise_inner_join_statistics() -> None:
-    """The indexes of the inputs are not known to be related, so which rows remain is unknown."""
-
-
-@guarantee(
-    guarantee_id="PD-0026",
-    api_endpoint=_ENDPOINT,
-    applies_to=_ALIGNED_STATISTICS,
-    precondition=lambda context: _is_columnwise_inner_join(context) and _keeps_rows_of_target_input(context),
-)
-def concat_columnwise_inner_join_kept_statistics(context: GuaranteeCalculationContext) -> Any:
+def concat_columnwise_inner_join_statistics(context: GuaranteeCalculationContext) -> Any:
     """
     An inner join along the columns keeps the index entries that all inputs share. If these are all entries of the input
     that holds the column (e.g., because the other inputs have the same index, see `index_lineage`), the column is
-    unchanged.
+    unchanged. Otherwise, which rows remain is not known.
     """
-    item, source_column, _ = _get_target_source(context)
+    item, source_column, mapping = _get_target_source(context)
+    # Every row of an inner join comes from every input, so the column is unchanged if every row of its input remains.
+    if mapping.is_injective is not True:
+        raise GuaranteeNotDerivableError(
+            context, reason="An inner join along the columns removes the rows whose index entries are missing from any input"
+        )
     prop = context.state.property_resolver.get_property(node=item, property=context.property_name, column_name=source_column)
     return prop
 
 
-@non_derivable_guarantee(
+@guarantee(
     guarantee_id="PD-0021",
     api_endpoint=_ENDPOINT,
     applies_to=("row_count", "shape"),
-    precondition=lambda context: is_columnwise(context) and _get_columnwise_row_count(context) is None,
-    reason="Column-wise concatenation aligns the rows of the inputs on their indexes",
+    precondition=lambda context: _is_columnwise(context),
 )
-def concat_columnwise_rows() -> None:
-    """The indexes of the inputs are not known to be related, so how many rows they have in common is unknown."""
-
-
-@guarantee(
-    guarantee_id="PD-0027",
-    api_endpoint=_ENDPOINT,
-    applies_to=("row_count", "shape"),
-    precondition=lambda context: is_columnwise(context) and _get_columnwise_row_count(context) is not None,
-)
-def concat_columnwise_aligned_rows(context: GuaranteeCalculationContext) -> Any:
+def concat_columnwise_rows(context: GuaranteeCalculationContext) -> Any:
     """
     Column-wise concatenation aligns the rows of the inputs on their indexes. An outer join keeps the index of an input
     that contains the indexes of every other input, and an inner join keeps that of an input that every other input
-    contains (see `index_lineage`).
+    contains (see `index_lineage`). Otherwise, how many rows the inputs have in common is not known.
     """
-    row_count = _get_columnwise_row_count(context)
+    inputs = _inputs(context)
+    alignment = _get_columnwise_alignment(context, objects=inputs)
+    if alignment.row_count is None:
+        raise GuaranteeNotDerivableError(
+            context,
+            reason="Column-wise concatenation aligns the rows of the inputs on indexes that are not known to be related",
+        )
+    row_count = alignment.row_count
     if context.property_name == "row_count":
         return row_count
-    inputs = _inputs(context)
     columns = _appended_columns(context, inputs)
     shape = (row_count, len(columns))
     return shape
@@ -167,12 +166,12 @@ def concat_hasna(context: GuaranteeCalculationContext) -> bool:
     indexes: an outer join keeps every row of every input and adds missing values for the entries that an input lacks, and
     an inner join removes rows (see `index_lineage`).
     """
-    concatenates_columns = is_columnwise(context)
+    concatenates_columns = _is_columnwise(context)
     if not concatenates_columns:
         hasna = _stacked_hasna(context)
         return hasna
-    item, source_column, rows = _get_target_source(context)
-    hasna = calculate_aligned_column_property(context, data=item, column=source_column, rows=rows)
+    item, source_column, mapping = _get_target_source(context)
+    hasna = calculate_aligned_column_property(context, data=item, column=source_column, mapping=mapping)
     return hasna
 
 
@@ -199,7 +198,45 @@ def concat_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return False
 
 
-def get_concatenated_objects(context: GuaranteeCalculationContext) -> list[nodes.NodeNG]:
+@guarantee(
+    guarantee_id="PD-0026",
+    api_endpoint=_ENDPOINT,
+    applies_to=INDEX_PROPERTIES,
+)
+def concat_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Row-wise concatenation stacks the indexes of the inputs, whose entries may repeat, unless `ignore_index` replaces
+    them by a default index; a single input keeps its index. Column-wise concatenation aligns the rows of the inputs on
+    their indexes (`ignore_index` only relabels the columns). The index keeps a name that all inputs share; names that
+    differ are dropped (row-wise), or depend on the order of the index entries (column-wise).
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    objects = _get_concatenated_objects(context)
+    concatenates_columns = _is_columnwise(context)
+    if is_given(kwargs, keyword="keys") and not concatenates_columns:
+        raise GuaranteeNotImplementedError("Row-wise concatenation with keys creates a MultiIndex")
+    if not concatenates_columns and argument_equals(kwargs, keyword="ignore_index", expected=True):
+        index_property = fresh_index_property(context)
+        return index_property
+    if len(objects) == 1:
+        index_property = inherit_index_property(context, data=objects[0])
+        return index_property
+    if context.property_name == INDEX_NAME and concatenates_columns:
+        name = get_joined_index_name(context, frames=objects, description="column-wise concatenation")
+        return name
+    if context.property_name == INDEX_NAME:
+        name = get_stacked_index_name(context, frames=objects)
+        return name
+    if not concatenates_columns:
+        # Stacked index entries may repeat.
+        lineage = Unknown()
+        return lineage
+    alignment = _get_columnwise_alignment(context, objects=objects)
+    lineage = alignment.lineage
+    return lineage
+
+
+def _get_concatenated_objects(context: GuaranteeCalculationContext) -> list[nodes.NodeNG]:
     """Returns the frames (or Series) that `pandas.concat` concatenates, which must be given as a literal list."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     objects = kwargs.get_value(keyword="objs")
@@ -208,63 +245,39 @@ def get_concatenated_objects(context: GuaranteeCalculationContext) -> list[nodes
     return object_nodes
 
 
-def get_columnwise_alignment(context: GuaranteeCalculationContext, *, objects: Sequence[nodes.NodeNG]) -> Alignment:
+def _get_columnwise_alignment(context: GuaranteeCalculationContext, *, objects: Sequence[nodes.NodeNG]) -> Alignment:
     """
     Aligns the rows of column-wise concatenation, an outer or inner join of the indexes of the inputs. pandas raises if
-    an input with duplicate index entries must be aligned, so an outer join keeps every row of every input, and an inner
-    join keeps only rows of every input, even if their indexes are not known to be related.
+    an input with duplicate index entries must be aligned, so an outer join keeps every row of every input exactly once,
+    and every row of an inner join comes from every input, even if their indexes are not known to be related.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     join = kwargs.get_const(keyword="join")
     indexes = [resolve_sized_index(context, node=item) for item in objects]
     alignment = align_indexes(indexes, how=join, origin=get_origin(context))
     concatenated_inputs = list()
-    for rows in alignment.inputs:
-        keeps_every_row = rows.keeps_every_row or join == "outer"
-        keeps_only_rows = rows.keeps_only_rows or join == "inner"
-        adds_rows = False if keeps_only_rows else rows.adds_rows
-        concatenated_rows = AlignedRows(keeps_every_row=keeps_every_row, keeps_only_rows=keeps_only_rows, adds_rows=adds_rows)
-        concatenated_inputs.append(concatenated_rows)
+    for mapping in alignment.inputs:
+        is_injective = True if join == "outer" else mapping.is_injective
+        is_surjective = True if join == "inner" else mapping.is_surjective
+        concatenated_mapping = RowMapping(is_injective=is_injective, is_surjective=is_surjective)
+        concatenated_inputs.append(concatenated_mapping)
     concatenated_alignment = Alignment(
         lineage=alignment.lineage, row_count=alignment.row_count, inputs=tuple(concatenated_inputs)
     )
     return concatenated_alignment
 
 
-def _keeps_rows_of_target_input(context: GuaranteeCalculationContext) -> bool:
+def _get_target_source(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG, Any, RowMapping]:
     """
-    Tests whether column-wise concatenation keeps exactly the rows of the input that holds the target column. This never
-    raises, so the preconditions that depend on it are complementary.
+    Finds the input of column-wise concatenation that holds the target column, its label there, and how its rows map to
+    the rows of the result.
     """
-    try:
-        _, _, rows = _get_target_source(context)
-    except Exception:
-        # Rows that cannot be related are not known to be kept.
-        return False
-    keeps_rows = rows.keeps_every_row and rows.keeps_only_rows
-    return keeps_rows
-
-
-def _get_columnwise_row_count(context: GuaranteeCalculationContext) -> int | None:
-    """Calculates the number of rows of column-wise concatenation, or `None` if it is unknown. This never raises."""
-    try:
-        inputs = _inputs(context)
-        alignment = get_columnwise_alignment(context, objects=inputs)
-    except Exception:
-        # Rows that cannot be related have an unknown number.
-        return None
-    row_count = alignment.row_count
-    return row_count
-
-
-def _get_target_source(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG, Any, AlignedRows]:
-    """Finds the input of column-wise concatenation that holds the target column, its label there, and its rows."""
     inputs = _inputs(context)
     item, source_column = _get_column_source(context, inputs)
-    alignment = get_columnwise_alignment(context, objects=inputs)
+    alignment = _get_columnwise_alignment(context, objects=inputs)
     position = next(idx for idx, other in enumerate(inputs) if other is item)
-    rows = alignment.inputs[position]
-    source = (item, source_column, rows)
+    mapping = alignment.inputs[position]
+    source = (item, source_column, mapping)
     return source
 
 
@@ -295,7 +308,7 @@ def _stacked_hasna(context: GuaranteeCalculationContext) -> bool:
 
 
 def _is_columnwise_inner_join(context: GuaranteeCalculationContext) -> bool:
-    concatenates_columns = is_columnwise(context)
+    concatenates_columns = _is_columnwise(context)
     if not concatenates_columns:
         # Row-wise concatenation keeps every row, whatever the join.
         return False
@@ -305,7 +318,7 @@ def _is_columnwise_inner_join(context: GuaranteeCalculationContext) -> bool:
     return is_inner_join
 
 
-def is_columnwise(context: GuaranteeCalculationContext) -> bool:
+def _is_columnwise(context: GuaranteeCalculationContext) -> bool:
     axis = _concatenation_axis(context)
     concatenates_columns = axis == 1
     return concatenates_columns

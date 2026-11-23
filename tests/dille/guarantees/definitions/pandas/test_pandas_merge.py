@@ -122,7 +122,8 @@ class TestMergeGuarantees(FitArgumentTestCase):
         # The statistics of a sample describe its population, so its key counts do not add up to its rows.
         self._walk('S = records.sample(n=10)\nX = pandas.merge(S, lookup, on="key")')
         assert_not_derivable(lambda: self.fit_property("X", "row_count"), guarantee_prefix="PD-0031")
-        assert self.fit_property("X", "index_lineage") == Unknown()
+        # The new default index has one entry per row, so it is not derivable either.
+        assert_not_derivable(lambda: self.fit_property("X", "index_lineage"), guarantee_prefix="PD-0031")
 
     def test_rejects_merging_a_key_column_with_row_labels(self):
         records, lookup = load(_RECORDS), load(_UNIQUE_LOOKUP).set_index("key")

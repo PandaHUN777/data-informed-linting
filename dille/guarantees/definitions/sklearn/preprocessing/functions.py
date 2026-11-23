@@ -8,6 +8,7 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 
 _MODULE = "sklearn.preprocessing"
@@ -92,6 +93,17 @@ def normalize_feature_order_invariants(context: GuaranteeCalculationContext) -> 
 )
 def normalize_row_statistics() -> None:
     """`normalize` divides the rows by their norms by default (`axis=1`)."""
+
+
+@multi_guarantee(
+    guarantee_id="SCL-0008",
+    api_endpoints=(*_SCALE_ENDPOINTS, *_NORMALIZE_ENDPOINTS),
+    applies_to=(INDEX_LINEAGE,),
+)
+def preprocessing_function_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """These functions return arrays, which have no index."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _scales_features(context: GuaranteeCalculationContext) -> bool:

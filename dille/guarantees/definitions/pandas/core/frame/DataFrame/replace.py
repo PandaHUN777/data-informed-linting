@@ -12,6 +12,8 @@ from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, is_missing_value, map_value_counts
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
@@ -62,6 +64,17 @@ def dataframe_replace_value_statistics(context: GuaranteeCalculationContext) -> 
 )
 def dataframe_replace_correlation() -> None:
     """The correlations of a column include every other column, of which any may be affected."""
+
+
+@multi_guarantee(
+    guarantee_id="DF-0097",
+    api_endpoints=_REPLACE_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_replace_index(context: GuaranteeCalculationContext) -> Any:
+    """Replacing values keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _get_column_replacements(context: GuaranteeCalculationContext) -> dict[Any, Any]:

@@ -3,6 +3,7 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs, get_fitted_input
 from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.definitions.sklearn.feature_selection.util import (
@@ -13,6 +14,7 @@ from dille.guarantees.definitions.sklearn.feature_selection.util import (
     inherit_selector_input,
     is_integer,
 )
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.util import select_target_columns
 
 _ENDPOINT = "sklearn.feature_selection.SelectKBest"
@@ -72,3 +74,14 @@ def select_k_best_feature_names(context: GuaranteeCalculationContext) -> list[An
     fit_columns = context.state.property_resolver.get_property(node=fit_data, property="columns")
     columns = select_target_columns(context, list(fit_columns))
     return columns
+
+
+@multi_guarantee(
+    guarantee_id="SKB-0005",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def select_k_best_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property

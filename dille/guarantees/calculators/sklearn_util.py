@@ -16,8 +16,6 @@ from dille.util.check_type import check_type
 PRESERVED_FLOAT_DTYPES = ("float64", "float32", "float16")
 DEFAULT_FLOAT_DTYPE = "float64"
 _SET_OUTPUT_METHOD = ".set_output"
-DEFAULT_OUTPUT_CONTAINER = "default"
-_GLOBAL_CONFIGURATION_FUNCTIONS = ("set_config", "config_context")
 
 
 # TODO: This is a utility, not a calculator: it tests a precondition rather than calculating the requested property.
@@ -106,52 +104,6 @@ def transformer_output_is_nd_array(context: GuaranteeCalculationContext) -> bool
             raise GuaranteeNotImplementedError("The output container configured with `set_output` is not resolved")
     # Without `set_output`, scikit-learn transformers return NumPy arrays.
     return True
-
-
-def get_transformer_output_container(context: GuaranteeCalculationContext) -> str | None:
-    """
-    Resolves the container that a transformer returns, as the last `set_output(transform=...)` on the estimator before
-    the call configures it: `"default"` (NumPy arrays or sparse matrices) or another container, such as `"pandas"`.
-    Returns `None` if it is not resolved: when `transform` is not a literal, or when the output is not set on the
-    estimator while a global configuration (`sklearn.set_config` or `sklearn.config_context`) precedes the call.
-    """
-    call_node = check_type(context.node, nodes.Call)
-    call_time = get_timestamp_from(call_node)
-    container = DEFAULT_OUTPUT_CONTAINER
-    is_configured = False
-    for traced_call in context.state.call_tracer.get_trace(call_node):
-        if not isinstance(traced_call, nodes.Call) or get_timestamp_from(traced_call) >= call_time:
-            continue
-        endpoint = context.state.call_name_resolver.resolve(traced_call)
-        if not isinstance(endpoint, str) or not endpoint.endswith(_SET_OUTPUT_METHOD):
-            continue
-        kwargs = context.state.node_kwarg_resolver.get(traced_call)
-        try:
-            transform = kwargs.get_const(keyword="transform")
-        except NotImplementedError:
-            # A computed container is not resolved.
-            return None
-        if transform is None:
-            # `transform=None` leaves the configuration unchanged.
-            continue
-        container = transform
-        is_configured = True
-    if not is_configured and _precedes_global_output_configuration(context, call_time=call_time):
-        # The global configuration is not resolved.
-        return None
-    return container
-
-
-def _precedes_global_output_configuration(context: GuaranteeCalculationContext, *, call_time: int) -> bool:
-    """Tests whether a call that may configure the output globally precedes the call, recognized by its name only."""
-    module = context.node.root()
-    for call in module.nodes_of_class(nodes.Call):
-        func = call.func
-        name = func.attrname if isinstance(func, nodes.Attribute) else getattr(func, "name", None)
-        if name in _GLOBAL_CONFIGURATION_FUNCTIONS and get_timestamp_from(call) < call_time:
-            return True
-    # No global configuration precedes the call.
-    return False
 
 
 # TODO: This is a utility, not a calculator: it inspects the fitted data rather than calculating the requested property.

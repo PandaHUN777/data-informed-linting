@@ -11,6 +11,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.decorators import guarantee, non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import select_target_columns
@@ -57,6 +58,17 @@ def where_columns(context: GuaranteeCalculationContext) -> list[Any]:
 )
 def where_statistics() -> None:
     """The condition is evaluated on the data, element by element."""
+
+
+@guarantee(
+    guarantee_id="NA-0015",
+    api_endpoint=_ENDPOINT,
+    applies_to=(INDEX_LINEAGE,),
+)
+def numpy_where_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """`numpy.where` returns an array, which identifies its rows by position only, whatever the index of its input."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _get_argument_columns(context: GuaranteeCalculationContext, *, node: nodes.NodeNG) -> list[Any] | None:

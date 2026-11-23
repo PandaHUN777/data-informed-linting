@@ -22,30 +22,35 @@ from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
-    AlignedRows,
+    INDEX_NAME,
+    INDEX_PROPERTIES,
     Alignment,
+    JoinHow,
+    RowMapping,
     TrackedIndex,
     Unknown,
     align_indexes,
-    calculate_aligned_column_property,
     get_origin,
+    resolve_index_name,
     resolve_sized_index,
 )
+from dille.guarantees.calculators.index_lineage_helpers import calculate_aligned_column_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
+from dille.guarantees.definitions.pandas.core.index_util import get_joined_index_name
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 
-JOIN_ENDPOINTS = get_method_endpoints(method="join")
+_JOIN_ENDPOINTS = get_method_endpoints(method="join")
 _HOWS = ("left", "right", "inner", "outer")
-_SAME_ROWS = AlignedRows(keeps_every_row=True, keeps_only_rows=True, adds_rows=False)
-_UNRELATED_ROWS = AlignedRows(keeps_every_row=False, keeps_only_rows=False, adds_rows=None)
+_BIJECTION = RowMapping(is_injective=True, is_surjective=True)
+_UNKNOWN_MAPPING = RowMapping(is_injective=None, is_surjective=None)
 
 
 @multi_guarantee(
     guarantee_id="DF-0072",
-    api_endpoints=JOIN_ENDPOINTS,
+    api_endpoints=_JOIN_ENDPOINTS,
     applies_to=("columns", "column_count"),
 )
 def dataframe_join_columns(context: GuaranteeCalculationContext) -> Any:
@@ -60,7 +65,7 @@ def dataframe_join_columns(context: GuaranteeCalculationContext) -> Any:
 
 @multi_guarantee(
     guarantee_id="DF-0073",
-    api_endpoints=JOIN_ENDPOINTS,
+    api_endpoints=_JOIN_ENDPOINTS,
     applies_to=("row_count", "shape", "nunique", "value_counts", "hasna"),
 )
 def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
@@ -70,7 +75,7 @@ def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
     are missing values. Otherwise, the statistics are not derivable, except that removing rows from a column without
     missing values cannot introduce any.
     """
-    alignment = get_join_alignment(context)
+    alignment = _get_join_alignment(context)
     if context.property_name in ("row_count", "shape"):
         if alignment.row_count is None:
             raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
@@ -83,14 +88,14 @@ def dataframe_join_rows(context: GuaranteeCalculationContext) -> Any:
     if context.target_column not in columns:
         raise KeyError(f"Column {context.target_column!r} is not part of the joined result")
     side_idx, source = columns[context.target_column]
-    frames = get_join_frames(context)
-    prop = calculate_aligned_column_property(context, data=frames[side_idx], column=source, rows=alignment.inputs[side_idx])
+    frames = _get_join_frames(context)
+    prop = calculate_aligned_column_property(context, data=frames[side_idx], column=source, mapping=alignment.inputs[side_idx])
     return prop
 
 
 @multi_non_derivable_guarantee(
     guarantee_id="DF-0074",
-    api_endpoints=JOIN_ENDPOINTS,
+    api_endpoints=_JOIN_ENDPOINTS,
     applies_to=("spearman",),
     reason="Joining pairs the rows of different frames by index, so correlations depend on how their rows are distributed",
 )
@@ -98,7 +103,31 @@ def dataframe_join_spearman() -> None:
     """Even frames with the same index can hold unrelated rows under the same entry (cf. NA-0006)."""
 
 
-def get_join_frames(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG, nodes.NodeNG]:
+@multi_guarantee(
+    guarantee_id="DF-0090",
+    api_endpoints=_JOIN_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_join_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    A join on the indexes aligns the rows of both frames (see `align_indexes`), and keeps a name that both indexes share
+    (see `get_joined_index_name`). A join on a key column (`on`) keeps the index of the frame it is called on, as long as
+    the index of the other frame is tracked (see `_get_join_alignment`).
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    frames = _get_join_frames(context)
+    if context.property_name == INDEX_NAME and is_given(kwargs, keyword="on"):
+        name = resolve_index_name(context, node=frames[0])
+        return name
+    if context.property_name == INDEX_NAME:
+        name = get_joined_index_name(context, frames=frames, description=f"{_get_how(kwargs)} join")
+        return name
+    alignment = _get_join_alignment(context)
+    lineage = alignment.lineage
+    return lineage
+
+
+def _get_join_frames(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG, nodes.NodeNG]:
     """Returns the frame that `join` is called on and the frame (or Series) that it joins."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     other_value = kwargs.get_value(keyword="other")
@@ -109,7 +138,7 @@ def get_join_frames(context: GuaranteeCalculationContext) -> tuple[nodes.NodeNG,
     return frames
 
 
-def get_join_alignment(context: GuaranteeCalculationContext) -> Alignment:
+def _get_join_alignment(context: GuaranteeCalculationContext) -> Alignment:
     """
     Aligns the rows of a join on the indexes of both frames (see `align_indexes`). A join on a key column (`on`) keeps
     every row of the frame exactly once if the index of the other frame is tracked (and thus unique), as each key matches
@@ -117,7 +146,7 @@ def get_join_alignment(context: GuaranteeCalculationContext) -> Alignment:
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     how = _get_how(kwargs)
-    frames = get_join_frames(context)
+    frames = _get_join_frames(context)
     indexes = [resolve_sized_index(context, node=frame) for frame in frames]
     if not is_given(kwargs, keyword="on"):
         alignment = align_indexes(indexes, how=how, origin=get_origin(context))
@@ -126,14 +155,15 @@ def get_join_alignment(context: GuaranteeCalculationContext) -> Alignment:
         raise GuaranteeNotImplementedError(f"Joining on a key column with how={how!r} is not supported")
     if not isinstance(indexes[1].lineage, TrackedIndex):
         # Duplicate entries in the index of the other frame repeat the rows of the frame.
-        alignment = Alignment(lineage=Unknown(), row_count=None, inputs=(_UNRELATED_ROWS, _UNRELATED_ROWS))
+        alignment = Alignment(lineage=Unknown(), row_count=None, inputs=(_UNKNOWN_MAPPING, _UNKNOWN_MAPPING))
         return alignment
     frame = indexes[0]
-    alignment = Alignment(lineage=frame.lineage, row_count=frame.row_count, inputs=(_SAME_ROWS, _UNRELATED_ROWS))
+    # Which rows of the other frame match, and how often, depends on the key values.
+    alignment = Alignment(lineage=frame.lineage, row_count=frame.row_count, inputs=(_BIJECTION, _UNKNOWN_MAPPING))
     return alignment
 
 
-def _get_how(kwargs: EnrichedKwargs) -> str:
+def _get_how(kwargs: EnrichedKwargs) -> JoinHow:
     how = kwargs.get_const(keyword="how")
     if how not in _HOWS:
         raise GuaranteeNotImplementedError(f"DataFrame.join guarantees do not support how={how!r}")
@@ -147,7 +177,7 @@ def _get_result_columns(context: GuaranteeCalculationContext) -> dict[Hashable, 
     overlapping columns without suffixes).
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    frames = get_join_frames(context)
+    frames = _get_join_frames(context)
     left_columns, right_columns = [
         list(context.state.property_resolver.get_property(node=frame, property="columns")) for frame in frames
     ]

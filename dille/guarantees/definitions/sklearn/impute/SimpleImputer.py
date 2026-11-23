@@ -19,6 +19,7 @@ from pandas.api.types import is_numeric_dtype, pandas_dtype
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
@@ -29,6 +30,7 @@ from dille.guarantees.calculators.sklearn_util import (
 )
 from dille.guarantees.calculators.value_mapping import is_missing_value, map_value_counts
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import get_value_counts_dict
 
@@ -187,6 +189,17 @@ def simple_imputer_value_counts(context: GuaranteeCalculationContext) -> Any:
     )
     prop = mapped.get_property(context.property_name)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="SI-0008",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def simple_imputer_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _get_fill_value(context: GuaranteeCalculationContext) -> Any:

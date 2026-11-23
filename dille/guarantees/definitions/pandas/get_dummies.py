@@ -12,6 +12,8 @@ import numpy
 
 from dille.astroid_tools.kwargs.util import get_const_or_sequence
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.indicators import (
     INDICATOR_PROPERTIES,
     IndicatorColumn,
@@ -132,6 +134,19 @@ def get_dummies_correlation(context: GuaranteeCalculationContext) -> dict[Any, f
 def get_dummies_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     # `pandas.get_dummies` always returns a DataFrame.
     return False
+
+
+@guarantee(
+    guarantee_id="PD-0034",
+    api_endpoint=_ENDPOINT,
+    applies_to=INDEX_PROPERTIES,
+)
+def get_dummies_index(context: GuaranteeCalculationContext) -> Any:
+    """Encoding replaces columns by indicator columns, and keeps every row with its index entry."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
+    index_property = inherit_index_property(context, data=data)
+    return index_property
 
 
 def _get_data(context: GuaranteeCalculationContext) -> nodes.NodeNG:

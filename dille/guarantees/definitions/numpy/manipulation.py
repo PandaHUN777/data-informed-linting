@@ -17,6 +17,7 @@ import astroid.nodes as nodes
 from pandas.api.types import is_numeric_dtype, pandas_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.calculators.subscript import is_series_subscript
@@ -168,6 +169,17 @@ def column_stack_correlation_across_inputs() -> None:
 def concatenation_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     # NumPy concatenation always returns an array.
     return True
+
+
+@multi_guarantee(
+    guarantee_id="NA-0014",
+    api_endpoints=("numpy.concatenate", "numpy.vstack", _HSTACK_ENDPOINT, _COLUMN_STACK_ENDPOINT),
+    applies_to=(INDEX_LINEAGE,),
+)
+def numpy_manipulation_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """Stacking returns an array, which identifies its rows by position only, whatever the indexes of its inputs."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _has_several_inputs(context: GuaranteeCalculationContext, *, data_parameter: str) -> bool:

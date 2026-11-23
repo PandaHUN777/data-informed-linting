@@ -5,25 +5,44 @@ Guarantees of `DataFrame.reset_index`, which replaces the index by a default one
 - With `drop=False` (the default), the old index is inserted as the first column. It is named after `names` if given,
   after the index if that is named (the `index_name` property), and `index` otherwise (or `level_0` if a column is
   already named `index`). Its values are the old index entries, whose statistics follow from the `index_lineage` property (see
-  `calculate_index_statistic`). The other columns are unchanged, but their correlations include the inserted column,
+  `_calculate_index_statistic`). The other columns are unchanged, but their correlations include the inserted column,
   whose correlations depend on the order of the rows, so `spearman` is not derivable.
 """
 
 from collections.abc import Hashable
 from typing import Any
 
-from dille.astroid_tools.kwargs.util import is_given
+import astroid.nodes as nodes
+
+from dille.astroid_tools.kwargs.util import argument_equals, is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.index_lineage import resolve_index_lineage, resolve_index_name, resolve_row_count
-from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.index_lineage.index_values import calculate_index_statistic
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
+from dille.guarantees.calculators.index_lineage import (
+    INDEX_PROPERTIES,
+    IndexOrigin,
+    Range,
+    SameAs,
+    TrackedIndex,
+    resolve_index_lineage,
+    resolve_index_name,
+)
+from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property, get_result_name
+from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.set_index import get_set_index_key
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, get_method_endpoints, get_self
+from dille.guarantees.definitions.pandas.core.index_util import get_literal_index_entries
+from dille.guarantees.definitions.pandas.core.series.Series.util import SERIES_ENDPOINTS
+from dille.guarantees.definitions.pandas.read_csv import get_file_index_key
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from dille.guarantees.util import select_target_columns
+from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
+from dille.guarantees.util import get_value_counts_dict, select_target_columns
 
 _RESET_INDEX_ENDPOINTS = get_method_endpoints(method="reset_index")
+# The calls that create a tracked index whose entries `_get_index_value_counts` traces back.
+_FILE_READER_ENDPOINTS = ("pandas.read_csv", "pandas.read_excel")
+_SET_INDEX_ENDPOINTS = get_method_endpoints(method="set_index")
+_CONSTRUCTOR_ENDPOINTS = (*DATAFRAME_ENDPOINTS, *SERIES_ENDPOINTS)
 _DEFAULT_NAME = "index"
 _FALLBACK_NAME = "level_0"
 _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
@@ -41,17 +60,23 @@ _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
         "value_counts",
         "hasna",
         "dtype",
+        "spearman",
     ),
 )
 def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
     """
-    With `drop=True`, every column, row, and value is unchanged. Otherwise, the old index is inserted as the first
-    column, whose statistics follow from the old index; the other columns are unchanged.
+    With `drop=True`, every column, row, value, and correlation is unchanged. Otherwise, the old index is inserted as the
+    first column, whose statistics follow from the old index; the other columns are unchanged, but the correlations with
+    the inserted column depend on the order of the rows.
     """
     _check_options(context)
     if _drops_index(context):
         prop = inherit_property(context, data_parameter="self")
         return prop
+    if context.property_name == "spearman":
+        raise GuaranteeNotDerivableError(
+            context, reason="The correlations with the inserted index column depend on the order of the rows"
+        )
     df_self = get_self(context)
     self_columns = list(context.state.property_resolver.get_property(node=df_self, property="columns"))
     inserted_column = _get_inserted_column(context, columns=self_columns)
@@ -67,9 +92,7 @@ def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
             row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
             prop = (row_count, len(columns)) if context.target_column is None else (row_count,)
         case _ if context.target_column == inserted_column:
-            lineage = resolve_index_lineage(context, node=df_self)
-            row_count = resolve_row_count(context, node=df_self)
-            prop = calculate_index_statistic(context, lineage=lineage, row_count=row_count)
+            prop = _calculate_index_statistic(context, frame=df_self)
         case _ if context.target_column in self_columns:
             prop = context.state.property_resolver.get_property(
                 node=df_self, property=context.property_name, column_name=context.target_column
@@ -80,30 +103,25 @@ def dataframe_reset_index(context: GuaranteeCalculationContext) -> Any:
 
 
 @multi_guarantee(
-    guarantee_id="DF-0077",
+    guarantee_id="DF-0098",
     api_endpoints=_RESET_INDEX_ENDPOINTS,
-    applies_to=("spearman",),
-    precondition=lambda context: _drops_index(context),
+    applies_to=INDEX_PROPERTIES,
 )
-def dataframe_reset_index_dropped_spearman(context: GuaranteeCalculationContext) -> Any:
-    """With `drop=True`, every column is unchanged, so are their correlations."""
-    return inherit_property(context, data_parameter="self")
-
-
-@multi_non_derivable_guarantee(
-    guarantee_id="DF-0078",
-    api_endpoints=_RESET_INDEX_ENDPOINTS,
-    applies_to=("spearman",),
-    precondition=lambda context: not _drops_index(context),
-    reason="The correlations with the inserted index column depend on the order of the rows",
-)
-def dataframe_reset_index_inserted_spearman() -> None:
-    """The correlations of every column include the inserted column of the old index."""
+def dataframe_reset_index_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    The index is replaced by a default index, whether the old one is dropped or inserted as a column. Resetting only
+    some `level`s of a MultiIndex keeps the other levels, which is not resolved.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    if is_given(kwargs, keyword="level"):
+        raise GuaranteeNotImplementedError("Resetting some levels of a MultiIndex is not resolved")
+    index_property = fresh_index_property(context)
+    return index_property
 
 
 def _drops_index(context: GuaranteeCalculationContext) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    drops_index = kwargs.get_const(keyword="drop") is True
+    drops_index = argument_equals(kwargs, keyword="drop", expected=True)
     return drops_index
 
 
@@ -136,3 +154,68 @@ def _get_single_name(names: Any) -> Hashable:
         raise GuaranteeNotImplementedError("Several names are only valid for a MultiIndex, which is not supported")
     name = names[0]
     return name
+
+
+def _calculate_index_statistic(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG) -> Any:
+    """
+    Calculates `nunique`, `value_counts`, `hasna`, or `dtype` of the entries of the index of `frame`, which follow from
+    its `index_lineage`. The entries of a tracked index are unique and never missing, so `nunique` is its number of rows
+    and `hasna` is `False`. The values of the entries of an index that is created elsewhere are traced back to the call
+    that created it (see `_get_index_value_counts`); those of an unknown subset of an index are not derivable.
+    """
+    lineage = resolve_index_lineage(context, node=frame)
+    property_name = context.property_name
+    if property_name == "dtype" and isinstance(lineage, Range):
+        # A default index holds 64-bit integers.
+        return "int64"
+    if property_name == "dtype":
+        raise GuaranteeNotImplementedError("The dtype of an index other than a default index is not resolved")
+    if not isinstance(lineage, TrackedIndex):
+        raise GuaranteeNotDerivableError(context, reason="The index is not tracked, so its entries may repeat or be missing")
+    if property_name == "hasna":
+        # A tracked index has no missing entries.
+        return False
+    if property_name == "nunique" and isinstance(lineage, Range):
+        nunique = lineage.length
+        return nunique
+    if property_name == "nunique":
+        # The entries of a tracked index are unique.
+        nunique = context.state.property_resolver.get_property(node=frame, property="row_count", prop_type=int)
+        return nunique
+    if isinstance(lineage, Range):
+        value_counts = {entry: 1 for entry in range(lineage.length)}
+        return value_counts
+    if isinstance(lineage, SameAs):
+        value_counts = _get_index_value_counts(context, origin=lineage.origin)
+        return value_counts
+    raise GuaranteeNotDerivableError(context, reason="The index is an unknown subset of another index")
+
+
+def _get_index_value_counts(context: GuaranteeCalculationContext, *, origin: IndexOrigin) -> dict[Hashable, int]:
+    """
+    Resolves the `value_counts` of the entries of the index that the call at `origin` created: the values of the key
+    column that a file reader or `set_index` made the index, or the literal index of a constructor. `SameAs` does not
+    record the entries, so they are traced back to that call. Every entry occurs once.
+    """
+    node = origin.node
+    if not isinstance(node, nodes.Call):
+        raise GuaranteeNotImplementedError("The index of a subscript is not traced back")
+    endpoint = context.state.call_name_resolver.resolve(node)
+    if endpoint in _FILE_READER_ENDPOINTS:
+        key = get_file_index_key(context, node=node, output_idx=origin.output_idx)
+        output = get_result_name(node, output_idx=origin.output_idx)
+        entry_counts = get_value_counts_dict(context, node=output, column=key)
+        return entry_counts
+    if endpoint in _SET_INDEX_ENDPOINTS:
+        key = get_set_index_key(context, node=node)
+        kwargs = context.state.node_kwarg_resolver.get(node)
+        frame = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
+        entry_counts = get_value_counts_dict(context, node=frame, column=key)
+        return entry_counts
+    if endpoint in _CONSTRUCTOR_ENDPOINTS:
+        entries = get_literal_index_entries(context, node=node)
+        if entries is None:
+            raise GuaranteeNotImplementedError("The index of this constructor is not literal")
+        entry_counts = {entry: 1 for entry in entries}
+        return entry_counts
+    raise GuaranteeNotImplementedError(f"The index created by {endpoint} is not traced back")

@@ -18,9 +18,11 @@ import numpy
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, INDEX_PROPERTIES, NoIndex
 from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_fitted_input, transformer_output_is_nd_array
 from dille.guarantees.calculators.util import get_target_from_previous_or_self
 from dille.guarantees.decorators import guarantee, multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.preprocessing.MinMaxScaler"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -201,6 +203,28 @@ def _l2_minmax_transform(
 )
 def minmax_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="MMS-0012",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def minmax_scaler_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
+
+
+@multi_guarantee(
+    guarantee_id="MMS-0013",
+    api_endpoints=(f"{_ENDPOINT}.inverse_transform",),
+    applies_to=(INDEX_LINEAGE,),
+)
+def minmax_scaler_inverse_transform_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """`inverse_transform` returns an array, which has no index; `set_output` does not apply to it."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _clips_values(context: GuaranteeCalculationContext) -> bool:

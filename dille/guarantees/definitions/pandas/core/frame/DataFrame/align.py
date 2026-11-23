@@ -19,35 +19,39 @@ from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.index_lineage import (
-    AlignedRows,
+    INDEX_NAME,
+    INDEX_PROPERTIES,
     Alignment,
+    JoinHow,
+    RowMapping,
     align_indexes,
-    calculate_aligned_column_property,
     get_origin,
     resolve_sized_index,
 )
+from dille.guarantees.calculators.index_lineage_helpers import calculate_aligned_column_property, inherit_index_property
 from dille.guarantees.calculators.subscript import is_series_subscript
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
+from dille.guarantees.definitions.pandas.core.index_util import get_joined_index_name
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 
-ALIGN_ENDPOINTS = get_method_endpoints(method="align")
+_ALIGN_ENDPOINTS = get_method_endpoints(method="align")
 _JOINS = ("outer", "inner", "left", "right")
 _AXES = dict([(0, 0), ("index", 0), ("rows", 0), (1, 1), ("columns", 1)])
 _UNSUPPORTED_OPTIONS = ("level", "method", "limit", "fill_axis", "broadcast_axis")
-_SAME_ROWS = AlignedRows(keeps_every_row=True, keeps_only_rows=True, adds_rows=False)
+_BIJECTION = RowMapping(is_injective=True, is_surjective=True)
 
 
 @multi_guarantee(
     guarantee_id="DF-0075",
-    api_endpoints=ALIGN_ENDPOINTS,
+    api_endpoints=_ALIGN_ENDPOINTS,
     applies_to=("columns", "column_count"),
 )
 def dataframe_align_columns(context: GuaranteeCalculationContext) -> Any:
     """Aligning the columns joins the column labels of both frames; otherwise, each result keeps its own columns."""
-    columns = get_aligned_columns(context)
+    columns = _get_aligned_columns(context)
     if context.property_name == "column_count":
         column_count = len(columns)
         return column_count
@@ -57,7 +61,7 @@ def dataframe_align_columns(context: GuaranteeCalculationContext) -> Any:
 
 @multi_guarantee(
     guarantee_id="DF-0076",
-    api_endpoints=ALIGN_ENDPOINTS,
+    api_endpoints=_ALIGN_ENDPOINTS,
     applies_to=("row_count", "shape", "nunique", "value_counts", "hasna", "spearman"),
 )
 def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
@@ -66,8 +70,8 @@ def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
     columns keep their statistics if their rows are unchanged; if rows are only added, their values and correlations are
     kept, and the added rows are missing values. Added columns are all-NaN.
     """
-    rows, row_count = get_aligned_rows(context)
-    columns = get_aligned_columns(context)
+    mapping, row_count = _get_aligned_rows(context)
+    columns = _get_aligned_columns(context)
     if context.property_name in ("row_count", "shape"):
         if row_count is None:
             raise GuaranteeNotDerivableError(context, reason="The indexes of the frames are not known to be related")
@@ -82,9 +86,9 @@ def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
         prop = _calculate_added_column_property(context, columns=columns, row_count=row_count)
         return prop
     if context.property_name != "spearman":
-        prop = calculate_aligned_column_property(context, data=source, column=context.target_column, rows=rows)
+        prop = calculate_aligned_column_property(context, data=source, column=context.target_column, mapping=mapping)
         return prop
-    if not rows.keeps_every_row:
+    if mapping.is_injective is not True:
         raise GuaranteeNotDerivableError(context, reason="Which rows of the frame remain is not known")
     correlations = context.state.property_resolver.get_property(
         node=source, property="spearman", column_name=context.target_column
@@ -94,7 +98,31 @@ def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
     return aligned_correlations
 
 
-def get_aligned_columns(context: GuaranteeCalculationContext) -> list[Hashable]:
+@multi_guarantee(
+    guarantee_id="DF-0077",
+    api_endpoints=_ALIGN_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_align_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Aligning only the columns keeps the index of each frame. Aligning the rows gives both results the index of the row
+    alignment (see `align_indexes`), with a name that both indexes share (see `get_joined_index_name`).
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    source, _ = _get_output_frames(context)
+    if _get_align_axis(kwargs) == 1:
+        index_property = inherit_index_property(context, data=source)
+        return index_property
+    if context.property_name == INDEX_NAME:
+        frames = (get_self(context), _get_other(context))
+        name = get_joined_index_name(context, frames=frames, description=f"{_get_align_join(kwargs)} alignment")
+        return name
+    alignment = _get_row_alignment(context)
+    lineage = alignment.lineage
+    return lineage
+
+
+def _get_aligned_columns(context: GuaranteeCalculationContext) -> list[Hashable]:
     """
     Calculates the columns of the requested result. Aligning the columns joins the column labels like pandas joins
     them, which is resolved by aligning empty frames with the same columns.
@@ -103,7 +131,7 @@ def get_aligned_columns(context: GuaranteeCalculationContext) -> list[Hashable]:
     _check_options(kwargs)
     source, other = _get_output_frames(context)
     source_columns = list(context.state.property_resolver.get_property(node=source, property="columns"))
-    axis = get_align_axis(kwargs)
+    axis = _get_align_axis(kwargs)
     if axis == 0:
         return source_columns
     frames = (get_self(context), _get_other(context))
@@ -113,36 +141,36 @@ def get_aligned_columns(context: GuaranteeCalculationContext) -> list[Hashable]:
         list(context.state.property_resolver.get_property(node=frame, property="columns")) for frame in frames
     ]
     empty_left, empty_right = pandas.DataFrame(columns=left_columns).align(
-        pandas.DataFrame(columns=right_columns), join=get_align_join(kwargs), axis=1
+        pandas.DataFrame(columns=right_columns), join=_get_align_join(kwargs), axis=1
     )
     aligned_columns = list(empty_left.columns)
     return aligned_columns
 
 
-def get_aligned_rows(context: GuaranteeCalculationContext) -> tuple[AlignedRows, int | None]:
-    """Relates the rows of the requested result to those of its frame, and calculates their number if it is known."""
+def _get_aligned_rows(context: GuaranteeCalculationContext) -> tuple[RowMapping, int | None]:
+    """Maps the rows of the frame of the requested result to its rows, and calculates their number if it is known."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     _check_options(kwargs)
     source, _ = _get_output_frames(context)
-    if get_align_axis(kwargs) == 1:
+    if _get_align_axis(kwargs) == 1:
         row_count = context.state.property_resolver.get_property(node=source, property="row_count")
-        aligned_rows = (_SAME_ROWS, row_count)
+        aligned_rows = (_BIJECTION, row_count)
         return aligned_rows
-    alignment = get_row_alignment(context)
+    alignment = _get_row_alignment(context)
     aligned_rows = (alignment.inputs[context.output_idx], alignment.row_count)
     return aligned_rows
 
 
-def get_row_alignment(context: GuaranteeCalculationContext) -> Alignment:
+def _get_row_alignment(context: GuaranteeCalculationContext) -> Alignment:
     """Aligns the indexes of both frames, which both results share (see `align_indexes`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     frames = (get_self(context), _get_other(context))
     indexes = [resolve_sized_index(context, node=frame) for frame in frames]
-    alignment = align_indexes(indexes, how=get_align_join(kwargs), origin=get_origin(context))
+    alignment = align_indexes(indexes, how=_get_align_join(kwargs), origin=get_origin(context))
     return alignment
 
 
-def get_align_axis(kwargs: EnrichedKwargs) -> int | None:
+def _get_align_axis(kwargs: EnrichedKwargs) -> int | None:
     """Resolves the aligned axis: 0 (rows), 1 (columns), or `None` (both)."""
     axis = kwargs.get_const(keyword="axis")
     if axis is None:
@@ -154,7 +182,7 @@ def get_align_axis(kwargs: EnrichedKwargs) -> int | None:
     return normalized_axis
 
 
-def get_align_join(kwargs: EnrichedKwargs) -> str:
+def _get_align_join(kwargs: EnrichedKwargs) -> JoinHow:
     join = kwargs.get_const(keyword="join")
     if join not in _JOINS:
         raise ValueError(f"DataFrame.align does not support join={join!r}")

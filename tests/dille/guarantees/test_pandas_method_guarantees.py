@@ -48,7 +48,7 @@ class TestResetIndexGuarantees(_PandasTestCase):
         assert self.fit_property("X", "shape") == expected.shape
         assert self.fit_property("X", "nunique", "x1") == expected["x1"].nunique()
         assert self.fit_property("X", "hasna", "x1") is False
-        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0078")
+        assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0026")
 
     def test_dropping_the_index_keeps_everything(self) -> None:
         self._walk_method("reset_index(drop=True)", columns=["x1", "x2"])

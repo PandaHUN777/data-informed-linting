@@ -11,6 +11,8 @@ import astroid.nodes as nodes
 from dille.astroid_tools.static_values import evaluate_static_expression
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import subset_index_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.util import get_value_counts_dict
@@ -67,6 +69,17 @@ def dataframe_query_counts_of_filtered_column(context: GuaranteeCalculationConte
 )
 def dataframe_query_counts() -> None:
     """The predicate involves other columns than the target column."""
+
+
+@multi_guarantee(
+    guarantee_id="DF-0093",
+    api_endpoints=_QUERY_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_query_index(context: GuaranteeCalculationContext) -> Any:
+    """A query keeps the rows that match it, with their index entries."""
+    index_property = subset_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _references_other_columns(context: GuaranteeCalculationContext) -> bool:

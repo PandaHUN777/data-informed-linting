@@ -14,9 +14,10 @@ from typing import Any
 
 from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.imbalanced_learn.util import inherit_from_sampler_input
+from dille.guarantees.definitions.imbalanced_learn.util import calculate_resampled_index_property, inherit_from_sampler_input
 
 _ENDPOINTS = tuple(f"imblearn.FunctionSampler.{method}" for method in ("fit_resample", "fit_sample"))
 _PROPERTIES = ("columns", "column_count", "row_count", "shape", "nunique", "value_counts", "spearman", "hasna")
@@ -62,6 +63,20 @@ def function_sampler_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def function_sampler_function() -> None:
     """The function given as `func` is not analyzed."""
+
+
+@multi_guarantee(
+    guarantee_id="FS-0004",
+    api_endpoints=_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def function_sampler_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    `FunctionSampler` returns pandas outputs with a new default index, even if the function changes nothing (see
+    `calculate_resampled_index_property`).
+    """
+    index_property = calculate_resampled_index_property(context)
+    return index_property
 
 
 def _is_identity(context: GuaranteeCalculationContext) -> bool:

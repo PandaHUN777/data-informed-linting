@@ -10,7 +10,15 @@ from dille.astroid_tools.kwargs.util import get_const_or_sequence, is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
-from dille.guarantees.calculators.index_lineage import Range, TrackedIndex, contains, is_index_attribute, resolve_sized_index
+from dille.guarantees.calculators.index_lineage import (
+    INDEX_PROPERTIES,
+    Range,
+    TrackedIndex,
+    contains,
+    is_index_attribute,
+    resolve_sized_index,
+)
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property, subset_index_property
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
@@ -28,13 +36,9 @@ _ROW_STRUCTURE_PROPERTIES = ("row_count", "shape")
 _SHADOW_PROPERTIES = load_shadow_properties()
 _COLUMN_STATISTICS = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if COLUMN_STATISTIC_TAG in prop.tags)
 _CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
-# The properties that removing rows changes; `hasna` is guaranteed separately, as it is known when there are none.
-_ROW_DEPENDENT_PROPERTIES = (
-    "row_count",
-    "shape",
-    *(name for name in _COLUMN_STATISTICS if name != "hasna"),
-    *_CORRELATION_PROPERTIES,
-)
+# The statistics that removing rows changes; `hasna` is guaranteed separately, as it is known when there are none.
+_ROW_DEPENDENT_STATISTICS = (*(name for name in _COLUMN_STATISTICS if name != "hasna"), *_CORRELATION_PROPERTIES)
+_ROW_DEPENDENT_PROPERTIES = (*_ROW_STRUCTURE_PROPERTIES, *_ROW_DEPENDENT_STATISTICS)
 
 
 @multi_guarantee(
@@ -54,7 +58,7 @@ def dataframe_drop_columns(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0014",
     api_endpoints=_DROP_ENDPOINTS,
     applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: not removes_rows(context),
+    precondition=lambda context: not _removes_rows(context),
 )
 def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
     """
@@ -70,8 +74,8 @@ def dataframe_drop_column_property(context: GuaranteeCalculationContext) -> Any:
 @multi_non_derivable_guarantee(
     guarantee_id="DF-0015",
     api_endpoints=_DROP_ENDPOINTS,
-    applies_to=_ROW_DEPENDENT_PROPERTIES,
-    precondition=lambda context: removes_rows(context) and not _is_known_row_structure(context),
+    applies_to=_ROW_DEPENDENT_STATISTICS,
+    precondition=lambda context: _removes_rows(context),
     reason="Rows are removed by index entry, which selects rows that depend on the index (e.g., `df.drop(df[mask].index)`)",
 )
 def dataframe_drop_rows() -> None:
@@ -85,18 +89,23 @@ def dataframe_drop_rows() -> None:
     guarantee_id="DF-0079",
     api_endpoints=_DROP_ENDPOINTS,
     applies_to=_ROW_STRUCTURE_PROPERTIES,
-    precondition=lambda context: removes_rows(context) and _is_known_row_structure(context),
+    precondition=lambda context: _removes_rows(context),
 )
 def dataframe_drop_row_structure(context: GuaranteeCalculationContext) -> Any:
     """
     Removing rows by index entry from a frame with a tracked (and thus unique) index removes one row per distinct entry.
     With `errors="raise"` (the default), every entry must exist, so the distinct entries are counted. With
     `errors="ignore"`, only the entries that exist are counted, which is known for a default index or for an index that
-    the frame provably contains.
+    the frame provably contains. Otherwise, how many rows are removed is not derivable.
     """
+    removed_rows = _get_removed_row_count(context)
+    if removed_rows is None:
+        raise GuaranteeNotDerivableError(
+            context, reason="How many rows are removed by index entry depends on index entries that are not known"
+        )
     df_self = get_self(context)
     row_count = context.state.property_resolver.get_property(node=df_self, property="row_count")
-    remaining_rows = row_count - _get_removed_row_count(context)
+    remaining_rows = row_count - removed_rows
     if context.property_name == "row_count":
         return remaining_rows
     remaining_columns = _get_remaining_columns(context)
@@ -121,7 +130,7 @@ def dataframe_drop_hasna(context: GuaranteeCalculationContext) -> bool:
     if not hasna:
         # Removing columns or rows cannot introduce missing values.
         return False
-    rows_are_removed = removes_rows(context)
+    rows_are_removed = _removes_rows(context)
     if rows_are_removed:
         raise GuaranteeNotDerivableError(
             context, reason="Which missing values remain depends on the rows that are removed, which are selected by index"
@@ -140,7 +149,22 @@ def dataframe_drop_vif() -> None:
     """The VIF of a column depends on the joint distribution of all columns."""
 
 
-def removes_rows(context: GuaranteeCalculationContext) -> bool:
+@multi_guarantee(
+    guarantee_id="DF-0084",
+    api_endpoints=_DROP_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_drop_index(context: GuaranteeCalculationContext) -> Any:
+    """Removing rows by index entry keeps the other rows with their entries; removing only columns keeps every row."""
+    df_self = get_self(context)
+    if _removes_rows(context):
+        index_property = subset_index_property(context, data=df_self)
+        return index_property
+    index_property = inherit_index_property(context, data=df_self)
+    return index_property
+
+
+def _removes_rows(context: GuaranteeCalculationContext) -> bool:
     """Tests whether a `DataFrame.drop` call removes rows: through `index`, or through `labels` along the rows."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
     has_index = is_given(kwargs, keyword="index")
@@ -154,23 +178,6 @@ def removes_rows(context: GuaranteeCalculationContext) -> bool:
     axis = get_dataframe_axis(kwargs)
     rows_are_removed = axis == 0
     return rows_are_removed
-
-
-def _is_known_row_structure(context: GuaranteeCalculationContext) -> bool:
-    """
-    Tests whether the `row_count` or `shape` of a call that removes rows is requested and derivable. This never raises,
-    so the preconditions that depend on it are complementary.
-    """
-    if context.property_name not in _ROW_STRUCTURE_PROPERTIES:
-        # Only the row structure is derivable after removing rows.
-        return False
-    try:
-        removed_rows = _get_removed_row_count(context)
-    except Exception:
-        # A number of rows that cannot be resolved is not known.
-        return False
-    is_known = removed_rows is not None
-    return is_known
 
 
 def _get_removed_row_count(context: GuaranteeCalculationContext) -> int | None:

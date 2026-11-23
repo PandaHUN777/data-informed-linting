@@ -10,9 +10,11 @@ from pandas.api.types import is_numeric_dtype, is_scalar, pandas_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.value_mapping import apply_series_operation
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import get_value_counts_dict
 
@@ -165,6 +167,17 @@ def dataframe_fillna_dtype(context: GuaranteeCalculationContext) -> str:
     )
     dtype_name = result.dtype
     return dtype_name
+
+
+@multi_guarantee(
+    guarantee_id="DF-0087",
+    api_endpoints=_FILLNA_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_fillna_index(context: GuaranteeCalculationContext) -> Any:
+    """Filling missing values keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _get_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:

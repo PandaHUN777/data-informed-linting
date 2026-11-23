@@ -15,9 +15,11 @@ import sklearn.preprocessing
 
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.calculators.value_mapping import map_value_counts
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.util import select_target_columns
 
@@ -95,6 +97,17 @@ def polynomial_features_interaction_nunique() -> None:
 )
 def polynomial_features_correlation() -> None:
     """Correlations are calculated against every column, including the interaction terms."""
+
+
+@multi_guarantee(
+    guarantee_id="PF-0005",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=INDEX_PROPERTIES,
+)
+def polynomial_features_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:

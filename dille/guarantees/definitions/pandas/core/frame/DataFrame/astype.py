@@ -11,6 +11,8 @@ from pandas.api.types import is_bool_dtype, is_numeric_dtype
 from dille.astroid_tools.static_values import resolve_static_dtype
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, SeriesOperationResult, apply_series_operation
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
@@ -71,6 +73,17 @@ def dataframe_astype_correlation(context: GuaranteeCalculationContext) -> Any:
         _require_order_preserving_cast(context, column=column, dtype=dtype)
     prop = inherit_property(context, data_parameter="self")
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0078",
+    api_endpoints=_ASTYPE_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_astype_index(context: GuaranteeCalculationContext) -> Any:
+    """Casting columns to other dtypes keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _get_column_dtype(context: GuaranteeCalculationContext, *, column: Any) -> Any:

@@ -6,8 +6,10 @@ Guarantees of `sklearn.decomposition.TruncatedSVD.fit_transform` (truncated sing
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import calculate_component_structure, get_constructor_kwargs
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 
 _ESTIMATOR = "sklearn.decomposition.TruncatedSVD"
@@ -34,6 +36,17 @@ def truncatedsvd_structure(context: GuaranteeCalculationContext) -> Any:
 )
 def truncatedsvd_component_statistics() -> None:
     """The values of a component depend on the joint distribution of all features (cf. PCA-0007)."""
+
+
+@multi_guarantee(
+    guarantee_id="TSVD-0003",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=INDEX_PROPERTIES,
+)
+def truncated_svd_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _get_component_count(context: GuaranteeCalculationContext, row_count: int, column_count: int) -> int:

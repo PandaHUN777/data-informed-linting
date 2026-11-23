@@ -14,6 +14,15 @@ from dille.astroid_tools.kwargs.function_interface import get_function_interface
 from dille.astroid_tools.kwargs.kwargs import build_kwargs_from_call
 from dille.astroid_tools.kwargs.util import get_literal
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import (
+    INDEX_NAME,
+    IndexLineage,
+    NoIndex,
+    TrackedIndex,
+    Unknown,
+    resolve_index_lineage,
+)
+from dille.guarantees.calculators.index_lineage_helpers import get_fresh_range
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.util.check_type import check_type
@@ -82,6 +91,24 @@ def inherit_from_sampler_input(context: GuaranteeCalculationContext) -> Any:
     return prop
 
 
+def calculate_resampled_index_property(context: GuaranteeCalculationContext) -> Any:
+    """
+    Calculates the `index_lineage` or `index_name` of the outputs of a sampler that returns pandas outputs with a new
+    default index (one entry per resampled row), and arrays for array inputs. In imbalanced-learn 0.14, every sampler
+    but `RandomUnderSampler` does so, also when it only removes rows (e.g., `NearMiss`) or changes nothing
+    (`FunctionSampler`). The index of an input that is not known to be either is unknown.
+    """
+    data = get_sampler_input(context)
+    input_lineage = resolve_index_lineage(context, node=data)
+    if isinstance(input_lineage, NoIndex) and context.property_name == INDEX_NAME:
+        raise ValueError("An array has no index")
+    if context.property_name == INDEX_NAME:
+        # A default index has no name.
+        return None
+    lineage = _get_resampled_index_lineage(context, input_lineage=input_lineage)
+    return lineage
+
+
 def is_labels_output(context: GuaranteeCalculationContext) -> bool:
     """Tests whether the requested output is the resampled `y`."""
     is_labels = context.output_idx == _LABELS_OUTPUT_IDX
@@ -128,6 +155,18 @@ def resample_class_counts(class_counts: dict[Any, int], *, strategy: Any, sampli
     else:
         raise GuaranteeNotImplementedError(f"The sampling_strategy {strategy!r} is not supported")
     return resampled
+
+
+def _get_resampled_index_lineage(context: GuaranteeCalculationContext, *, input_lineage: IndexLineage) -> IndexLineage:
+    if isinstance(input_lineage, NoIndex):
+        # An array input gives an array output.
+        return input_lineage
+    if not isinstance(input_lineage, TrackedIndex):
+        # An input with an untracked index may also be an array.
+        lineage = Unknown()
+        return lineage
+    lineage = get_fresh_range(context)
+    return lineage
 
 
 def _sort_classes(class_counts: dict[Any, int]) -> dict[Any, int]:

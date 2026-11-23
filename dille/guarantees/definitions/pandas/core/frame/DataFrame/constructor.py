@@ -10,6 +10,7 @@ from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, inherit_relabelled_property
+from dille.guarantees.definitions.pandas.core.index_util import calculate_constructor_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
@@ -88,6 +89,21 @@ def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
         sources = {column: column for column in columns}
     prop = inherit_relabelled_property(context, data=data, columns=columns, sources=sources)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0081",
+    api_endpoints=DATAFRAME_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_constructor_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    A DataFrame takes its index from `index` when it is given: data with an index (a DataFrame or Series) is reindexed
+    to it, and data without an index is indexed by it. Otherwise, it keeps the index of data with an index, and gets a
+    new default index for data without an index (an array, or literal rows or columns).
+    """
+    index_property = calculate_constructor_index_property(context, is_series=False)
+    return index_property
 
 
 def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
