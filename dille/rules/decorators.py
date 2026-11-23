@@ -18,6 +18,9 @@ def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = Non
     registry can discover it.
 
     :param rule_id: Unique identifier of the rule (e.g., `"RFC-0101"`), also used as the reported message ID.
+        It consists of a prefix and any four-digit number from `0000` to `9999`. The number need not encode
+        the rule's fault category; tag the rule with its category (`hyperparameter`, `data`, or
+        `structural`) instead.
     :param api_endpoint: Fully qualified name of the API endpoint at which the rule is evaluated
         (e.g., `"sklearn.ensemble.RandomForestClassifier.fit"`).
     :param tags: Tags used to select or filter rules (e.g., `["data", "tosem-d7", "tosem"]`).
@@ -56,7 +59,8 @@ def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Option
     `endpoints` is unordered (e.g., a set), so refer to these rules by the `rule_id` prefix only. The
     decorated function follows the same contract as for `rule`, and is returned unchanged.
 
-    :param rule_id: Prefix of the generated rule IDs (e.g., `"RFC-0202"`).
+    :param rule_id: Prefix of the generated rule IDs (e.g., `"RFC-0202"`), in the same format as the
+        `rule_id` of `rule`.
     :param api: Fully qualified name of the module or class that the endpoints belong to
         (e.g., `"sklearn.ensemble.RandomForestClassifier"`).
     :param endpoints: Names of the endpoints within `api` (e.g., `["predict", "score"]`).
