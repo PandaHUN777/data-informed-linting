@@ -35,7 +35,7 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_me
 from dille.guarantees.definitions.pandas.core.index_util import get_joined_index_name
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.util import select_target_columns
+from dille.guarantees.util import fill_undefined_correlations, select_target_columns
 
 _ALIGN_ENDPOINTS = get_method_endpoints(method="align")
 _JOINS = ("outer", "inner", "left", "right")
@@ -94,7 +94,7 @@ def dataframe_align_rows(context: GuaranteeCalculationContext) -> Any:
         node=source, property="spearman", column_name=context.target_column
     )
     # Added columns are all-NaN, so their correlations are undefined.
-    aligned_correlations = {column: correlations.get(column, float("nan")) for column in columns}
+    aligned_correlations = fill_undefined_correlations(correlations, columns=columns)
     return aligned_correlations
 
 
@@ -227,7 +227,7 @@ def _calculate_added_column_property(
             prop = dict()
         case "spearman":
             # A column without values has no variance, so its correlations are undefined.
-            prop = {column: float("nan") for column in columns}
+            prop = fill_undefined_correlations(dict(), columns=columns)
         case _:
             if row_count is None:
                 raise GuaranteeNotDerivableError(context, reason="Whether the added column has rows is not known")

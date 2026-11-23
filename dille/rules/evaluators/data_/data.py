@@ -162,8 +162,12 @@ def no_high_pairwise_spearman_correlation(
     data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext, max_correlation_threshold: float
 ) -> bool:
     corr = context.state.property_resolver.get_property(node=data_argument, property="spearman", column_name=column)
+    # A NaN coefficient is undefined (e.g., for a constant column, or one that a guarantee adds without values), which is
+    # no evidence of a high correlation.
     low_enough_pairwise = all(
-        val < max_correlation_threshold for compared_column, val in corr.items() if compared_column != column
+        val < max_correlation_threshold
+        for compared_column, val in corr.items()
+        if compared_column != column and not math.isnan(val)
     )
     return low_enough_pairwise
     # TODO: Interesting follow-up, but it doesn't work with the way we currently handle upstream columns.

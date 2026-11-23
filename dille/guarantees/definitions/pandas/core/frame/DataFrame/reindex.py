@@ -41,7 +41,7 @@ from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
 )
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.util import select_target_columns
+from dille.guarantees.util import fill_undefined_correlations, select_target_columns
 
 _REINDEX_ENDPOINTS = get_method_endpoints(method="reindex")
 _UNSUPPORTED_OPTIONS = ("method", "level", "limit", "tolerance")
@@ -95,7 +95,7 @@ def dataframe_reindex(context: GuaranteeCalculationContext) -> Any:
     if reindexed_rows is None:
         prop = inherit_column_subset(context, data=df_self, columns=kept_columns)
         if context.property_name == "spearman":
-            prop = {column: prop.get(column, math.nan) for column in columns}
+            prop = fill_undefined_correlations(prop, columns=columns)
         return prop
     if context.target_column not in kept_columns:
         raise KeyError(f"Column {context.target_column!r} is not part of the result")
@@ -236,7 +236,7 @@ def _calculate_reindexed_column_property(
     correlations = context.state.property_resolver.get_property(
         node=data, property="spearman", column_name=context.target_column
     )
-    reindexed_correlations = {column: correlations.get(column, math.nan) for column in columns}
+    reindexed_correlations = fill_undefined_correlations(correlations, columns=columns)
     return reindexed_correlations
 
 
@@ -283,7 +283,7 @@ def _calculate_new_column_property(context: GuaranteeCalculationContext, *, colu
             prop = is_missing and row_count > 0
         case "spearman":
             # A constant column has no variance, so its correlations are undefined.
-            prop = {column: math.nan for column in columns}
+            prop = fill_undefined_correlations(dict(), columns=columns)
         case _:
             raise ValueError(f"The reindex guarantee does not apply to property {context.property_name!r}")
     return prop
