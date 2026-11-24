@@ -43,5 +43,14 @@ def fill_undefined_correlations(correlations: dict[Hashable, float], *, columns:
     these columns get NaN as well. Consumers of correlations must treat NaN as undefined (see the `spearman` property),
     rather than as evidence of a weak or a strong correlation.
     """
+    # TODO: Currently, we use this exclusively when we know that the unknown column has a variance of 0.
+    # Considering that, currently, we only ever check `correlation > threshold`, this simply means no
+    # violation is flagged, which is completely expected. However, we could expand the semantics of
+    # `math.nan` such that, if we know the correlation of some feature combinations, but the correlations
+    # with others are non-derivable (e.g., after `pd.merge`), we could also assign those correlations `math.nan`.
+    # This would allow identification of too-high correlation in the cases where it was derivable. Currently,
+    # a non-derivable guarantee would cause the flag to be missed anyway for all features, so the impact on
+    # false-positives caused by imputed values would be zero as we continue to miss them, assuming that anything
+    # using correlation metrics accounts for the existence of `math.nan`; which they should to begin with.
     filled_correlations = {column: correlations.get(column, math.nan) for column in columns}
     return filled_correlations
