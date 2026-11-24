@@ -41,11 +41,15 @@ class TestResetIndexGuarantees(FitArgumentTestCase):
         # The correlations with the inserted column depend on the order of the rows.
         assert_not_derivable(lambda: self.fit_property("X", "spearman", "x1"), guarantee_prefix="DF-0102")
 
-    def test_inserts_a_unique_key_after_setting_it_as_the_index(self):
+    def test_counts_the_unique_entries_of_a_key_but_not_their_values(self):
         records = load(_RECORDS)
         expected = records.set_index("id").reset_index()
         self.walk_body('X = records.set_index("id")\nX = X.reset_index()\ny = X["weight"]', records=_RECORDS)
-        self._assert_inserted_column(expected, column="id")
+        assert self.fit_property("X", "columns") == list(expected.columns)
+        assert self.fit_property("X", "nunique", "id") == expected["id"].nunique()
+        assert self.fit_property("X", "hasna", "id") is expected["id"].hasnans is False
+        # The index lineage does not record the values of the entries of the index that `set_index` creates.
+        assert_caused_by(lambda: self.fit_property("X", "value_counts", "id"), GuaranteeNotImplementedError)
         assert self.fit_property("X", "value_counts", "weight") == expected["weight"].value_counts().to_dict()
 
     def test_names_the_inserted_column(self):

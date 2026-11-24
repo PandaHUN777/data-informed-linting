@@ -20,27 +20,20 @@ from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
 from dille.guarantees.calculators.index_lineage import (
     INDEX_PROPERTIES,
-    IndexOrigin,
     Range,
-    SameAs,
+    SubsetOf,
     TrackedIndex,
     resolve_index_lineage,
     resolve_index_name,
 )
 from dille.guarantees.calculators.index_lineage_helpers import fresh_index_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.set_index import get_set_index_key
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, get_method_endpoints, get_self
-from dille.guarantees.definitions.pandas.core.index_util import get_literal_index_entries
-from dille.guarantees.definitions.pandas.core.series.Series.util import SERIES_ENDPOINTS
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
-from dille.guarantees.util import get_value_counts_dict, select_target_columns
+from dille.guarantees.util import select_target_columns
 
 _RESET_INDEX_ENDPOINTS = get_method_endpoints(method="reset_index")
-# The calls that create a tracked index whose entries `_get_index_value_counts` traces back.
-_SET_INDEX_ENDPOINTS = get_method_endpoints(method="set_index")
-_CONSTRUCTOR_ENDPOINTS = (*DATAFRAME_ENDPOINTS, *SERIES_ENDPOINTS)
 _DEFAULT_NAME = "index"
 _FALLBACK_NAME = "level_0"
 _UNSUPPORTED_OPTIONS = ("level", "col_level", "col_fill", "allow_duplicates")
@@ -184,10 +177,11 @@ def _get_single_name(names: Any) -> Hashable:
 
 def _calculate_index_statistic(context: GuaranteeCalculationContext, *, frame: nodes.NodeNG) -> Any:
     """
-    Calculates `nunique`, `value_counts`, `hasna`, or `dtype` of the entries of the index of `frame`, which follow from
-    its `index_lineage`. The entries of a tracked index are unique and never missing, so `nunique` is its number of rows
-    and `hasna` is `False`. The values of the entries of an index that is created elsewhere are traced back to the call
-    that created it (see `_get_index_value_counts`); those of an unknown subset of an index are not derivable.
+    Calculates `nunique`, `value_counts`, `hasna`, or `dtype` of the entries of the index of `frame` from its
+    `index_lineage` alone. The entries of a tracked index are unique and never missing, so `nunique` is its number of
+    rows and `hasna` is `False`, and those of a default index count up from 0. The values of other entries are not
+    traced back to the call that created the index (e.g., the key column of `set_index`), as they are that call's
+    concern rather than `reset_index`'s.
     """
     lineage = resolve_index_lineage(context, node=frame)
     property_name = context.property_name
@@ -211,32 +205,8 @@ def _calculate_index_statistic(context: GuaranteeCalculationContext, *, frame: n
     if isinstance(lineage, Range):
         value_counts = {entry: 1 for entry in range(lineage.length)}
         return value_counts
-    if isinstance(lineage, SameAs):
-        value_counts = _get_index_value_counts(context, origin=lineage.origin)
-        return value_counts
-    raise GuaranteeNotDerivableError(context, reason="The index is an unknown subset of another index")
-
-
-def _get_index_value_counts(context: GuaranteeCalculationContext, *, origin: IndexOrigin) -> dict[Hashable, int]:
-    """
-    Resolves the `value_counts` of the entries of the index that the call at `origin` created: the values of the key
-    column that `set_index` made the index, or the literal index of a constructor. `SameAs` does not
-    record the entries, so they are traced back to that call. Every entry occurs once.
-    """
-    node = origin.node
-    if not isinstance(node, nodes.Call):
-        raise GuaranteeNotImplementedError("The index of a subscript is not traced back")
-    endpoint = context.state.call_name_resolver.resolve(node)
-    if endpoint in _SET_INDEX_ENDPOINTS:
-        key = get_set_index_key(context, node=node)
-        kwargs = context.state.node_kwarg_resolver.get(node)
-        frame = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
-        entry_counts = get_value_counts_dict(context, node=frame, column=key)
-        return entry_counts
-    if endpoint in _CONSTRUCTOR_ENDPOINTS:
-        entries = get_literal_index_entries(context, node=node)
-        if entries is None:
-            raise GuaranteeNotImplementedError("The index of this constructor is not literal")
-        entry_counts = {entry: 1 for entry in entries}
-        return entry_counts
-    raise GuaranteeNotImplementedError(f"The index created by {endpoint} is not traced back")
+    if isinstance(lineage, SubsetOf):
+        raise GuaranteeNotDerivableError(context, reason="The index is an unknown subset of another index")
+    # TODO: The index lineage records which rows an index holds, but not the values of its entries, so the entries of an
+    # index that `set_index` or a constructor creates (`SameAs`) are unknown here.
+    raise GuaranteeNotImplementedError("The index lineage does not record the entries of an index other than a default index")

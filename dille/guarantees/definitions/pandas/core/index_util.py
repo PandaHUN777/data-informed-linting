@@ -71,12 +71,12 @@ def calculate_constructor_index_property(context: GuaranteeCalculationContext, *
     return lineage
 
 
-def get_literal_index_entries(context: GuaranteeCalculationContext, *, node: nodes.Call) -> list[Hashable] | None:
+def _get_literal_index_entries(context: GuaranteeCalculationContext) -> list[Hashable] | None:
     """
-    Resolves the literal `index` of a constructor `node`: a list or tuple of constants that are unique and not missing,
+    Resolves the literal `index` of the constructor call: a list or tuple of constants that are unique and not missing,
     so that it is a tracked index. Returns `None` for other indexes (e.g., computed, duplicate, or missing entries).
     """
-    kwargs = context.state.node_kwarg_resolver.get(node)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
     if not is_given(kwargs, keyword="index"):
         # Without `index`, the index is not literal.
         return None
@@ -147,7 +147,7 @@ def _calculate_index_argument_property(context: GuaranteeCalculationContext, *, 
 
 def _get_literal_index_lineage(context: GuaranteeCalculationContext) -> IndexLineage:
     """A literal index is tracked if its entries are unique and not missing; it is a default index if they count up."""
-    entries = get_literal_index_entries(context, node=context.node)
+    entries = _get_literal_index_entries(context)
     if entries is None:
         lineage = Unknown()
         return lineage

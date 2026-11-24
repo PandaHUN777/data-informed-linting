@@ -62,7 +62,7 @@ def dataframe_set_index_index(context: GuaranteeCalculationContext) -> Any:
     keys that are arrays are not columns of the frame; neither is supported.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    key = get_set_index_key(context, node=context.node)
+    key = _get_set_index_key(context)
     if not argument_equals(kwargs, keyword="append", expected=False):
         raise GuaranteeNotImplementedError("Appending a key to the index gives a MultiIndex, which is not supported")
     if context.property_name == INDEX_NAME:
@@ -73,12 +73,12 @@ def dataframe_set_index_index(context: GuaranteeCalculationContext) -> Any:
     return lineage
 
 
-def get_set_index_key(context: GuaranteeCalculationContext, *, node: nodes.Call) -> Hashable:
+def _get_set_index_key(context: GuaranteeCalculationContext) -> Hashable:
     """
-    Resolves the column label of the only key of a `set_index` call `node`. Several keys (a MultiIndex) and a key that
+    Resolves the column label of the only key of the `set_index` call. Several keys (a MultiIndex) and a key that
     is an array (or Series) rather than a column of the frame are not supported.
     """
-    kwargs = context.state.node_kwarg_resolver.get(node)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
     keys_node = kwargs.get_node(keyword="keys")
     if isinstance(keys_node, AstroidName):
         keys_node = context.state.data_tracer.resolve_to_assigned_value_node(keys_node)
