@@ -10,7 +10,7 @@ import pytest
 
 from dille.guarantees.definitions.imbalanced_learn.util import resample_class_counts
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by, assert_not_derivable, load
+from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_not_derivable, load
 
 _FEATURES = ["x1", "x2", "x97"]
 

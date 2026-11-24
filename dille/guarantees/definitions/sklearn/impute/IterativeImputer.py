@@ -1,6 +1,7 @@
 """
-Guarantees of `sklearn.impute.IterativeImputer`, which imputes missing values by regressing every feature on the other features. Imputed values are computed from
-the other features of each row, so the statistics of imputed columns are not derivable (cf. SI-0005).
+Guarantees of `sklearn.impute.IterativeImputer`, which imputes missing values by regressing every feature on the other features.
+Imputed values are computed from the other features of each row, so the statistics of imputed columns are not derivable
+(cf. SI-0005).
 """
 
 from typing import Any

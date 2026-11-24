@@ -1,6 +1,7 @@
 """
-Guarantees of `sklearn.decomposition.TruncatedSVD.fit_transform` (truncated singular value decomposition). Its components are labelled `truncatedsvd0`,
-`truncatedsvd1`, ..., as by `get_feature_names_out()`. Only properties that hold for every component are derivable.
+Guarantees of `sklearn.decomposition.TruncatedSVD.fit_transform` (truncated singular value decomposition). Its components
+are labelled `truncatedsvd0`, `truncatedsvd1`, ..., as by `get_feature_names_out()`. Only properties that hold for
+every component are derivable.
 """
 
 from typing import Any

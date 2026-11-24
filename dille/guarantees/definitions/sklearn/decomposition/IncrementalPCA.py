@@ -1,6 +1,7 @@
 """
-Guarantees of `sklearn.decomposition.IncrementalPCA.fit_transform` (incremental principal component analysis). Its components are labelled `incrementalpca0`,
-`incrementalpca1`, ..., as by `get_feature_names_out()`. Only properties that hold for every component are derivable.
+Guarantees of `sklearn.decomposition.IncrementalPCA.fit_transform` (incremental principal component analysis). Its
+components are labelled `incrementalpca0`, `incrementalpca1`, ..., as by `get_feature_names_out()`. Only properties
+that hold for every component are derivable.
 """
 
 from typing import Any

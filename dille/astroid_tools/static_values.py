@@ -4,9 +4,10 @@ Static resolution of call arguments that guarantees need beyond constants: liter
 `lambda x: x * 2`). Nothing of the analyzed program is executed: values are built from literals, and functions are
 evaluated by interpreting a small, side-effect-free subset of Python on single values.
 
-Arguments outside of that subset raise a `NotStaticValueError` (a `TypeError`), as they are not static values. Exceptions raised while evaluating
-a function on a value raise a `NotImplementedError` instead: Python scalars do not always behave like the values pandas
-passes (e.g., NumPy scalars), so the failure does not imply that the analyzed program fails.
+Arguments outside of that subset raise a `NotStaticValueError` (a `TypeError`), as they are not static values.
+Exceptions raised while evaluating a function on a value raise a `NotImplementedError` instead: Python scalars
+do not always behave like the values pandas passes (e.g., NumPy scalars), so the failure does not imply that
+the analyzed program fails.
 """
 
 import math

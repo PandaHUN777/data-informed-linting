@@ -80,7 +80,8 @@ def minmax_scaler_clipped_order_statistics() -> None:
 )
 def minmax_scaler_inverse_transform(context: GuaranteeCalculationContext) -> Any:
     """
-    `inverse_transform` applies the inverse positive affine map per feature and never clips, so the structure, missingness, distinct values, and ranks are unchanged.
+    `inverse_transform` applies the inverse positive affine map per feature and never clips, so the structure, missingness,
+    distinct values, and ranks are unchanged.
     """
     return inherit_property(context, data_parameter="X")
 
