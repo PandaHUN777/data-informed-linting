@@ -118,7 +118,10 @@ def ovr_tie_breaking_requires_binary_classes(context: RuleEvaluationContext) -> 
     if not isinstance(constructor, nodes.Call):
         raise RuntimeError("Could not resolve SVC constructor")
     constructor_kwargs = context.state.node_kwarg_resolver.get(constructor)
-    if not constructor_kwargs.get_const(keyword="break_ties") or constructor_kwargs.get_const(keyword="decision_function_shape") != "ovr":
+    if (
+        not constructor_kwargs.get_const(keyword="break_ties")
+        or constructor_kwargs.get_const(keyword="decision_function_shape") != "ovr"
+    ):
         return True
 
     fit_call = context.state.call_tracer.get_last_call_of_type(context.call_node, _FIT)

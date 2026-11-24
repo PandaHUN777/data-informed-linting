@@ -38,9 +38,7 @@ def uses_distinct_validation_data(
     return uses_distinct_data
 
 
-def _dataset_signature(
-    node: nodes.NodeNG, context: RuleEvaluationContext, cache: DatasetSignatureCache
-) -> tuple[object, ...]:
+def _dataset_signature(node: nodes.NodeNG, context: RuleEvaluationContext, cache: DatasetSignatureCache) -> tuple[object, ...]:
     """
     Memoized entry point of `_compute_dataset_signature`. Datasets commonly reach the same
     ancestor through multiple arguments (e.g., `pd.merge(df, df)`), so walking them without
@@ -82,9 +80,7 @@ def _compute_dataset_signature(
 
     if isinstance(node, nodes.Call):
         arguments = tuple(_dataset_signature(argument, context, cache) for argument in node.args)
-        keyword_arguments = tuple(
-            (keyword.arg, _dataset_signature(keyword.value, context, cache)) for keyword in node.keywords
-        )
+        keyword_arguments = tuple((keyword.arg, _dataset_signature(keyword.value, context, cache)) for keyword in node.keywords)
         if len(arguments) == 1 and len(keyword_arguments) == 0:
             signature = arguments[0]
             return signature

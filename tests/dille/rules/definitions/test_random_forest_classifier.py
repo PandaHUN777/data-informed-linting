@@ -1,5 +1,5 @@
-from typing import Literal, TypeAlias
 from textwrap import dedent
+from typing import Literal, TypeAlias
 from unittest.mock import patch
 
 import astroid.nodes as nodes

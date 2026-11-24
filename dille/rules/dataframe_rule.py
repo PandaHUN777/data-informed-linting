@@ -68,7 +68,7 @@ def _evaluate_rule_for_dataframe(
             # the evaluation on a single column to fail, while still continuing the analysis
             # on the others; e.g., if one column has a rule-invalid property that causes a crash,
             # e.g. np.nan, the others might not have this problem and could be analyzed succesfully.
-            # This is important, as different columns might be preprocessed in different manners, 
+            # This is important, as different columns might be preprocessed in different manners,
             # thus having different/independent failure patterns. Currently, one failure takes
             # the whole analysis down.
             merged_kwargs = {**rule_kwargs, **evaluation_state}

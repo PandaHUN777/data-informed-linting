@@ -5,7 +5,6 @@ otherwise, they simply defer evaluation to modules that implement common logic (
 checking class imbalance).
 """
 
-from dille.util.check_type import check_type
 import logging
 from typing import Callable
 
@@ -39,6 +38,7 @@ from dille.rules.evaluators.structural.evaluation_metrics import (
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_CLASSIFICATION_SCORING_CONFIG, no_invalid_scoring_metric
 from dille.rules.evaluators.structural.use_validation_data import uses_distinct_validation_data
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -633,7 +633,7 @@ def _wrapper_trains_random_forest(context: RuleEvaluationContext) -> bool:
     if isinstance(estimator, nodes.Name):
         estimator = context.state.data_tracer.resolve_to_assigned_value_node(estimator)
     if not isinstance(estimator, nodes.Call):
-        raise NotImplementedError('Only estimators constructed by a call can be identified as a forest.')
+        raise NotImplementedError("Only estimators constructed by a call can be identified as a forest.")
 
     estimator_name = context.state.call_name_resolver.resolve(estimator)
     if estimator_name is None:
@@ -656,7 +656,12 @@ def _evaluate_if_on_random_forest(func: Callable[[RuleEvaluationContext], bool],
 # cross_val_score
 
 
-@rule(rule_id="CVS-0101", api_endpoint=_CROSS_VAL_SCORE_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="CVS-0101",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_cross_val_score(context: RuleEvaluationContext) -> bool:
     # TODO: We might want to alter the `inherit_description_from` feature a bit, as we might
     # want to alter the description somewhat? Idk. Currently, the rule doesn't specify that
@@ -664,12 +669,22 @@ def no_high_unique_features_in_cross_val_score(context: RuleEvaluationContext) -
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="CVS-0108", api_endpoint=_CROSS_VAL_SCORE_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="CVS-0108",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_cross_val_score(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="CVS-0109", api_endpoint=_CROSS_VAL_SCORE_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="CVS-0109",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_cross_val_score(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -677,17 +692,32 @@ def no_unequal_feature_cardinalities_in_cross_val_score(context: RuleEvaluationC
 # cross_validate
 
 
-@rule(rule_id="CVT-0101", api_endpoint=_CROSS_VALIDATE_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="CVT-0101",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_cross_validate(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="CVT-0108", api_endpoint=_CROSS_VALIDATE_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="CVT-0108",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_cross_validate(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="CVT-0109", api_endpoint=_CROSS_VALIDATE_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="CVT-0109",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_cross_validate(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -695,17 +725,32 @@ def no_unequal_feature_cardinalities_in_cross_validate(context: RuleEvaluationCo
 # cross_val_predict
 
 
-@rule(rule_id="CVP-0101", api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="CVP-0101",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="CVP-0108", api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="CVP-0108",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="CVP-0109", api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="CVP-0109",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -713,17 +758,32 @@ def no_unequal_feature_cardinalities_in_cross_val_predict(context: RuleEvaluatio
 # learning_curve
 
 
-@rule(rule_id="LCU-0101", api_endpoint=_LEARNING_CURVE_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="LCU-0101",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_learning_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="LCU-0108", api_endpoint=_LEARNING_CURVE_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="LCU-0108",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_learning_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="LCU-0109", api_endpoint=_LEARNING_CURVE_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="LCU-0109",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_learning_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -731,17 +791,32 @@ def no_unequal_feature_cardinalities_in_learning_curve(context: RuleEvaluationCo
 # validation_curve
 
 
-@rule(rule_id="VCU-0101", api_endpoint=_VALIDATION_CURVE_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="VCU-0101",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_validation_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="VCU-0108", api_endpoint=_VALIDATION_CURVE_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="VCU-0108",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_validation_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="VCU-0109", api_endpoint=_VALIDATION_CURVE_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="VCU-0109",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_validation_curve(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -749,17 +824,32 @@ def no_unequal_feature_cardinalities_in_validation_curve(context: RuleEvaluation
 # permutation_test_score
 
 
-@rule(rule_id="PTS-0101", api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="PTS-0101",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="PTS-0108", api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="PTS-0108",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="PTS-0109", api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="PTS-0109",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -767,17 +857,32 @@ def no_unequal_feature_cardinalities_in_permutation_test_score(context: RuleEval
 # GridSearchCV
 
 
-@rule(rule_id="GCV-0101", api_endpoint=_GRID_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="GCV-0101",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_grid_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="GCV-0108", api_endpoint=_GRID_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="GCV-0108",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_grid_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="GCV-0109", api_endpoint=_GRID_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="GCV-0109",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_grid_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -785,17 +890,32 @@ def no_unequal_feature_cardinalities_in_grid_search(context: RuleEvaluationConte
 # RandomizedSearchCV
 
 
-@rule(rule_id="RSC-0101", api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="RSC-0101",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_randomized_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="RSC-0108", api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="RSC-0108",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_randomized_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="RSC-0109", api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="RSC-0109",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_randomized_search(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -803,17 +923,32 @@ def no_unequal_feature_cardinalities_in_randomized_search(context: RuleEvaluatio
 # TunedThresholdClassifierCV
 
 
-@rule(rule_id="TTC-0101", api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="TTC-0101",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="TTC-0108", api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="TTC-0108",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="TTC-0109", api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="TTC-0109",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -821,17 +956,32 @@ def no_unequal_feature_cardinalities_in_tuned_threshold_classifier(context: Rule
 # CalibratedClassifierCV
 
 
-@rule(rule_id="CCV-0101", api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="CCV-0101",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="CCV-0108", api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="CCV-0108",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="CCV-0109", api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="CCV-0109",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -839,17 +989,32 @@ def no_unequal_feature_cardinalities_in_calibrated_classifier(context: RuleEvalu
 # RFE
 
 
-@rule(rule_id="RFE-0101", api_endpoint=_RFE_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="RFE-0101",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_rfe(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="RFE-0108", api_endpoint=_RFE_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="RFE-0108",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_rfe(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="RFE-0109", api_endpoint=_RFE_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="RFE-0109",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_rfe(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -857,17 +1022,32 @@ def no_unequal_feature_cardinalities_in_rfe(context: RuleEvaluationContext) -> b
 # RFECV
 
 
-@rule(rule_id="RFECV-0101", api_endpoint=_RFECV_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="RFECV-0101",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_rfecv(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="RFECV-0108", api_endpoint=_RFECV_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="RFECV-0108",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_rfecv(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="RFECV-0109", api_endpoint=_RFECV_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="RFECV-0109",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_rfecv(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
 
@@ -875,16 +1055,31 @@ def no_unequal_feature_cardinalities_in_rfecv(context: RuleEvaluationContext) ->
 # SelectFromModel
 
 
-@rule(rule_id="SFM-0101", api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT, tags=["data", "tosem-d7", "tosem"], inherit_description_from=no_high_unique_features)
+@rule(
+    rule_id="SFM-0101",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
 def no_high_unique_features_in_select_from_model(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
-@rule(rule_id="SFM-0108", api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT, tags=["data", "tosem-d2", "tosem"], inherit_description_from=no_high_feature_correlation)
+@rule(
+    rule_id="SFM-0108",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
 def no_high_feature_correlation_in_select_from_model(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
 
 
-@rule(rule_id="SFM-0109", api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT, tags=["data", "tosem-d6", "tosem"], inherit_description_from=no_unequal_feature_cardinalities)
+@rule(
+    rule_id="SFM-0109",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
 def no_unequal_feature_cardinalities_in_select_from_model(context: RuleEvaluationContext) -> bool:
     return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)

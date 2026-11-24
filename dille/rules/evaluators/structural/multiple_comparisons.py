@@ -208,9 +208,7 @@ def _compute_dataset_source_signature(
                 raise ValueError(f"Expected one input argument for preprocessing call {node.as_string()}.")
             signature = _dataset_source_signature(node.args[0], context, preprocessing_methods, cache)
             return signature
-        arguments = tuple(
-            _dataset_source_signature(argument, context, preprocessing_methods, cache) for argument in node.args
-        )
+        arguments = tuple(_dataset_source_signature(argument, context, preprocessing_methods, cache) for argument in node.args)
         keyword_arguments = tuple(
             (keyword.arg, _dataset_source_signature(keyword.value, context, preprocessing_methods, cache))
             for keyword in node.keywords

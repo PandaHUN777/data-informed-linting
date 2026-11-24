@@ -1,8 +1,8 @@
-from functools import cache
 import inspect
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from typing import Iterable, Any
+from functools import cache
+from typing import Any, Iterable
 
 import astroid.nodes as nodes
 

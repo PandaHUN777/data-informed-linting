@@ -7,8 +7,8 @@ from astroid import nodes, parse
 from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
 from dille.rules import decorators
-from dille.rules.decorators import get_rules_from_object, multi_rule, rule
 from dille.rules.dataframe_rule import dataframe_rule
+from dille.rules.decorators import get_rules_from_object, multi_rule, rule
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.rule import Rule
 from dille.tracing.call_tracer import CallTracer

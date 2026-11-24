@@ -1,5 +1,5 @@
-from typing import Callable, Iterable, Optional, Sequence, Tuple, TypeAlias
 import logging
+from typing import Callable, Iterable, Optional, Sequence, Tuple, TypeAlias
 
 from dille.rules.rule import Rule
 
@@ -8,7 +8,13 @@ _RuleMethod: TypeAlias = Callable[..., bool]
 logger = logging.getLogger(__name__)
 
 
-def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = None, inherit_description_from: Optional[_RuleMethod] = None):
+def rule(
+    *,
+    rule_id: str,
+    api_endpoint: str,
+    tags: Optional[Sequence[str]] = None,
+    inherit_description_from: Optional[_RuleMethod] = None,
+):
     """
     Registers the decorated function as a rule evaluated at every call to a single API endpoint.
 
@@ -49,7 +55,14 @@ def rule(*, rule_id: str, api_endpoint: str, tags: Optional[Sequence[str]] = Non
     return __rule_wrapper
 
 
-def multi_rule(*, rule_id: str, api: str, endpoints: Iterable[str], tags: Optional[Sequence[str]] = None, inherit_description_from: Optional[_RuleMethod] = None):
+def multi_rule(
+    *,
+    rule_id: str,
+    api: str,
+    endpoints: Iterable[str],
+    tags: Optional[Sequence[str]] = None,
+    inherit_description_from: Optional[_RuleMethod] = None,
+):
     """
     Registers the decorated function as one rule per endpoint of an API, all sharing the same evaluator,
     tags, and description.
@@ -103,8 +116,7 @@ def _get_description(func: _RuleMethod, other: _RuleMethod | None) -> str | None
     if rules is None or len(rules) == 0:
         raise ValueError("Trying to inherit description from method without any defined rules.")
     if len(rules) > 1:
-        logger.warning("Trying to inherit description from method with multiple defined rules."
-                       "Picking the first one.")
+        logger.warning("Trying to inherit description from method with multiple defined rules." "Picking the first one.")
     source_rule = rules[0]
     description = source_rule.description
     return description
