@@ -49,7 +49,7 @@ def _evaluate_rule_for_dataframe(
     data_arguments = list()
     for df_names in data_parameter:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        df_names = kwargs.get(df_names)
+        df_names = kwargs.get(keyword=df_names)
         # If the parameters is an *args, it's a sequence.
         if not isinstance(df_names, list):
             df_names = [df_names]
@@ -64,6 +64,13 @@ def _evaluate_rule_for_dataframe(
     for df_name in data_arguments:
         columns = context.state.property_resolver.get_property(node=df_name, property="columns", prop_type=list[str])
         for column in columns:
+            # TODO: This should be implemented in a safe-wrapped method, as that allows
+            # the evaluation on a single column to fail, while still continuing the analysis
+            # on the others; e.g., if one column has a rule-invalid property that causes a crash,
+            # e.g. np.nan, the others might not have this problem and could be analyzed succesfully.
+            # This is important, as different columns might be preprocessed in different manners,
+            # thus having different/independent failure patterns. Currently, one failure takes
+            # the whole analysis down.
             merged_kwargs = {**rule_kwargs, **evaluation_state}
             results = rule_method(df_name, column, **merged_kwargs)
             if isinstance(results, bool):

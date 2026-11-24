@@ -7,8 +7,10 @@ import astroid.nodes as nodes
 from dille.astroid_tools.kwargs.util import get_const_sequence, is_given, is_literal
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import DATAFRAME_ENDPOINTS, inherit_relabelled_property
+from dille.guarantees.definitions.pandas.core.index_util import calculate_constructor_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
@@ -33,7 +35,7 @@ def dataframe_constructor_columns(context: GuaranteeCalculationContext) -> Any:
     guarantee_id="DF-0019",
     api_endpoints=DATAFRAME_ENDPOINTS,
     applies_to=("*",),
-    applies_not_to=("columns", "column_count", "is_nd_array"),
+    applies_not_to=("columns", "column_count", "is_nd_array", *INDEX_PROPERTIES),
 )
 def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     """
@@ -55,7 +57,7 @@ def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     sets_dtype = is_given(kwargs, keyword="dtype")
     if sets_dtype:
         raise GuaranteeNotImplementedError("Casting with `dtype` can change the values")
-    data = kwargs.get("data", nodes.NodeNG)
+    data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     traced_data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     data_columns = list(traced_data_columns)
     columns = _get_columns(context)
@@ -89,6 +91,21 @@ def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     return prop
 
 
+@multi_guarantee(
+    guarantee_id="DF-0081",
+    api_endpoints=DATAFRAME_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_constructor_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    A DataFrame takes its index from `index` when it is given: data with an index (a DataFrame or Series) is reindexed
+    to it, and data without an index is indexed by it. Otherwise, it keeps the index of data with an index, and gets a
+    new default index for data without an index (an array, or literal rows or columns).
+    """
+    index_property = calculate_constructor_index_property(context, is_series=False)
+    return index_property
+
+
 def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
     """
     Resolves the columns of a DataFrame built with the constructor: the `columns` argument, the keys of a dict literal,
@@ -102,7 +119,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
     has_data = is_given(kwargs, keyword="data")
     if not has_data:
         raise ValueError("A DataFrame without data has no traced columns")
-    data_value = kwargs.get_value("data")
+    data_value = kwargs.get_value(keyword="data")
     if isinstance(data_value, nodes.Dict):
         has_constant_keys = all(isinstance(key, nodes.Const) for key, _ in data_value.items)
         if not has_constant_keys:
@@ -112,7 +129,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
     data_is_literal = is_literal(data_value)
     if data_is_literal:
         raise GuaranteeNotImplementedError("The columns of literal data are not resolved")
-    data = kwargs.get("data", nodes.NodeNG)
+    data = kwargs.get(keyword="data", obj_type=nodes.NodeNG)
     data_columns = context.state.property_resolver.get_property(node=data, property="columns")
     columns = list(data_columns)
     return columns
@@ -121,7 +138,7 @@ def _get_columns(context: GuaranteeCalculationContext) -> list[Any]:
 def _get_label_argument(context: GuaranteeCalculationContext, *, keyword: str) -> list[Any]:
     """Resolves a list of labels: a sequence of constants, or the `columns` attribute of traced data (`df.columns`)."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    value = kwargs.get_value(keyword)
+    value = kwargs.get_value(keyword=keyword)
     is_columns_attribute = isinstance(value, nodes.Attribute) and value.attrname == "columns"
     if is_columns_attribute:
         attribute_columns = context.state.property_resolver.get_property(node=value.expr, property="columns")

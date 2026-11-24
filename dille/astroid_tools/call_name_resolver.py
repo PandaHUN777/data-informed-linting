@@ -1,7 +1,8 @@
 import inspect
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from typing import Iterable
+from functools import cache
+from typing import Any, Iterable
 
 import astroid.nodes as nodes
 
@@ -180,6 +181,7 @@ class CallNameResolver:
                 imports[import_name].append(ele)
         self._imports = imports
 
+    @cache
     def _identify_return_type(self, name: str) -> str:
         # Tries to replace the provided name with its respective public
         # alias by iterating over the different prefixes.
@@ -211,10 +213,9 @@ class CallNameResolver:
         # When it's a regular method, it resolves the return type
         if not isinstance(obj, Callable):
             return name
-        try:
-            signature = inspect.signature(obj)
-        except ValueError:
-            # When it cannot find a signature (e.g., builtins), it'll raise a ValueError.
+
+        signature = get_signature(obj)
+        if signature is None:
             return name
         if signature.return_annotation is inspect.Signature.empty:
             return name
@@ -273,3 +274,14 @@ class CallNameResolver:
             # and assume the subscript return the type of the thing that was called.
             return_type = ".".join(return_type.split(".")[:-1])
         return return_type
+
+
+@cache
+def get_signature(obj: Any) -> inspect.Signature | None:
+    try:
+        sig = inspect.signature(obj)
+    except ValueError as ex:
+        # When it cannot find a signature (e.g., builtins), it'll raise a ValueError.
+        logger.error(repr(ex))
+        return None
+    return sig

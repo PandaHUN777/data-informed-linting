@@ -234,11 +234,11 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
     def _resolve_literal_keyword(self, node: PipelineCallNode, keyword: str) -> Tuple[Any, list[NodeId]]:
         """Resolves a keyword that has no tracked pipeline parent (a literal/const)."""
         try:
-            raw_value = node.kwargs.get_const(keyword)
+            raw_value = node.kwargs.get_const(keyword=keyword)
             references: list[NodeId] = list()
             value = raw_value
         except Exception:
-            raw_value = node.kwargs.get(keyword)
+            raw_value = node.kwargs.get(keyword=keyword)
             references_, value = self._parameter_to_value(raw_value)
             references = list(references_) if references_ is not None else list()
         if references:
@@ -256,7 +256,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
         if len(referenced_node[_REFERENCES_KEY]) != 0:
             return
         try:
-            referenced_node[_VALUE_KEY] = node.kwargs.get_const(keyword)
+            referenced_node[_VALUE_KEY] = node.kwargs.get_const(keyword=keyword)
         except Exception:
             # Best effort only.
             pass

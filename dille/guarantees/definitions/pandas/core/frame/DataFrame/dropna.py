@@ -6,15 +6,28 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import (
+    fresh_index_property,
+    inherit_index_property,
+    subset_index_property,
+)
 from dille.guarantees.decorators import multi_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_subset_columns
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
+    get_dataframe_axis,
+    get_method_endpoints,
+    get_self,
+    get_subset_columns,
+    ignores_index,
+)
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import get_value_counts_dict
 
 _DROPNA_ENDPOINTS = get_method_endpoints(method="dropna")
 _ROW_AXES = (0, "index", "rows")
-_STRUCTURE_PROPERTIES = ("columns", "column_count")
+# `dtype` is structural, as pandas does not downcast a column after removing its missing values.
+_STRUCTURE_PROPERTIES = ("columns", "column_count", "dtype")
 
 
 @multi_guarantee(
@@ -112,20 +125,42 @@ def dataframe_dropna_rows(context: GuaranteeCalculationContext) -> Any:
     return shape
 
 
+@multi_guarantee(
+    guarantee_id="DF-0086",
+    api_endpoints=_DROPNA_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_dropna_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Removing the rows with missing values keeps a subset of the rows with their index entries; removing columns
+    (`axis=1`) keeps every row. `ignore_index` replaces the index by a default index along either axis.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    df_self = get_self(context)
+    if ignores_index(kwargs):
+        index_property = fresh_index_property(context)
+        return index_property
+    if get_dataframe_axis(kwargs) == 1:
+        index_property = inherit_index_property(context, data=df_self)
+        return index_property
+    index_property = subset_index_property(context, data=df_self)
+    return index_property
+
+
 def _get_validated_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    axis = kwargs.get_const("axis")
+    axis = kwargs.get_const(keyword="axis")
     if axis not in _ROW_AXES:
         raise GuaranteeNotImplementedError("dropna guarantees only support removing rows")
-    has_default_thresh = kwargs.is_default_kwarg("thresh")
+    has_default_thresh = kwargs.is_default_kwarg(keyword="thresh")
     if not has_default_thresh:
         raise GuaranteeNotImplementedError("dropna guarantees do not support thresh")
-    has_default_how = kwargs.is_default_kwarg("how")
+    has_default_how = kwargs.is_default_kwarg(keyword="how")
     if not has_default_how:
-        how = kwargs.get_const("how")
+        how = kwargs.get_const(keyword="how")
         if how != "any":
             raise GuaranteeNotImplementedError("dropna guarantees only support how='any'")
-    df_self = kwargs.get("self")
+    df_self = kwargs.get(keyword="self")
     if not isinstance(df_self, nodes.NodeNG):
         raise TypeError("df_self must be astroid.nodes.NodeNG")
     return df_self

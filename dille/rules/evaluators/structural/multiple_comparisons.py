@@ -10,7 +10,7 @@ import astroid.nodes as nodes
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
-from dille.rules.evaluators.structural.use_validation_data import _dataset_signature
+from dille.rules.evaluators.structural.use_validation_data import DatasetSignatureCache, _dataset_signature
 
 _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = WeakKeyDictionary()
 
@@ -38,8 +38,12 @@ SKLEARN_EVALUATION_COMPARISON_CONFIG = EvaluationComparisonConfig(
 
 
 class MultipleComparisonsEvaluator:
-    def __init__(self, config: EvaluationComparisonConfig):
+    def __init__(self, config: EvaluationComparisonConfig) -> None:
         self._config = config
+        # Shared by all comparison records of an evaluation, so that common ancestors yield the very same
+        # sub-signature objects; tuple comparison skips identical elements, which keeps comparing records linear.
+        self._signature_cache: DatasetSignatureCache = dict()
+        self._source_signature_cache: DatasetSignatureCache = dict()
 
     def evaluate(self, context: RuleEvaluationContext) -> bool:
         module = context.call_node.root()
@@ -109,16 +113,21 @@ class MultipleComparisonsEvaluator:
             return None
         model = context.state.data_tracer.resolve_to_canonical_name_node(receiver)
         prediction_kwargs = context.state.node_kwarg_resolver.get(prediction_call, set_defaults=False)
-        test_data = prediction_kwargs.get_node(self._config.prediction_data_parameter)
+        test_data = prediction_kwargs.get_node(keyword=self._config.prediction_data_parameter)
         fit_call = context.state.call_tracer.get_last_call_of_type(prediction_call, f"*{self._config.fit_method_suffix}")
         if not isinstance(fit_call, nodes.Call):
             raise TypeError("Expected a fit call.")
         fit_kwargs = context.state.node_kwarg_resolver.get(fit_call, set_defaults=False)
-        training_data = fit_kwargs.get_node(self._config.training_data_parameter)
-        if _dataset_signature(test_data, context) == _dataset_signature(training_data, context):
+        training_data = fit_kwargs.get_node(keyword=self._config.training_data_parameter)
+        test_signature = _dataset_signature(test_data, context, self._signature_cache)
+        training_signature = _dataset_signature(training_data, context, self._signature_cache)
+        if test_signature == training_signature:
             record = (model, None)
             return record
-        record = (model, _dataset_source_signature(test_data, context, self._config.preprocessing_methods))
+        test_source_signature = _dataset_source_signature(
+            test_data, context, self._config.preprocessing_methods, self._source_signature_cache
+        )
+        record = (model, test_source_signature)
         return record
 
 
@@ -142,8 +151,8 @@ def no_multiple_comparisons_with_test_data(
 
 def _prediction_argument(kwargs: Any, call: nodes.Call) -> nodes.NodeNG | None:
     for argument_name in ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision"):
-        if kwargs.has(argument_name):
-            prediction = kwargs.get(argument_name)
+        if kwargs.has(keyword=argument_name):
+            prediction = kwargs.get(keyword=argument_name)
             if isinstance(prediction, nodes.NodeNG):
                 return prediction
     if len(call.args) > 1:
@@ -163,27 +172,51 @@ def _resolve_assigned_value(value: nodes.NodeNG, context: RuleEvaluationContext)
 
 
 def _dataset_source_signature(
-    node: nodes.NodeNG, context: RuleEvaluationContext, preprocessing_methods: Collection[str]
+    node: nodes.NodeNG,
+    context: RuleEvaluationContext,
+    preprocessing_methods: Collection[str],
+    cache: DatasetSignatureCache,
+) -> tuple[object, ...]:
+    """
+    Memoized entry point of `_compute_dataset_source_signature`. Datasets commonly reach the
+    same ancestor through multiple arguments (e.g., `pd.merge(df, df)`), so walking them without
+    a cache is exponential in the number of such steps. The cache must not be shared between
+    different `preprocessing_methods`, as those affect the signature.
+    """
+    if node in cache:
+        cached_signature = cache[node]
+        return cached_signature
+    signature = _compute_dataset_source_signature(node, context, preprocessing_methods, cache)
+    cache[node] = signature
+    return signature
+
+
+def _compute_dataset_source_signature(
+    node: nodes.NodeNG,
+    context: RuleEvaluationContext,
+    preprocessing_methods: Collection[str],
+    cache: DatasetSignatureCache,
 ) -> tuple[object, ...]:
     if isinstance(node, AstroidName):
         resolved = _resolve_assigned_value(node, context)
         if resolved is not None and resolved is not node:
-            signature = _dataset_source_signature(resolved, context, preprocessing_methods)
+            signature = _dataset_source_signature(resolved, context, preprocessing_methods, cache)
             return signature
     if isinstance(node, nodes.Call):
         if isinstance(node.func, nodes.Attribute) and node.func.attrname in preprocessing_methods:
             if len(node.args) != 1:
                 raise ValueError(f"Expected one input argument for preprocessing call {node.as_string()}.")
-            signature = _dataset_source_signature(node.args[0], context, preprocessing_methods)
+            signature = _dataset_source_signature(node.args[0], context, preprocessing_methods, cache)
             return signature
-        arguments = tuple(_dataset_source_signature(argument, context, preprocessing_methods) for argument in node.args)
+        arguments = tuple(_dataset_source_signature(argument, context, preprocessing_methods, cache) for argument in node.args)
         keyword_arguments = tuple(
-            (keyword.arg, _dataset_source_signature(keyword.value, context, preprocessing_methods)) for keyword in node.keywords
+            (keyword.arg, _dataset_source_signature(keyword.value, context, preprocessing_methods, cache))
+            for keyword in node.keywords
         )
         signature = ("call", _call_name(node, context), arguments, keyword_arguments)
         return signature
     if isinstance(node, nodes.Subscript):
-        signature = _dataset_source_signature(node.value, context, preprocessing_methods)
+        signature = _dataset_source_signature(node.value, context, preprocessing_methods, cache)
         return signature
     signature = (type(node).__name__, node.as_string())
     return signature

@@ -38,6 +38,7 @@ from dille.rules.evaluators.structural.evaluation_metrics import (
 from dille.rules.evaluators.structural.non_overlapping_data import use_random_train_and_test_data
 from dille.rules.evaluators.structural.scoring_metrics import SKLEARN_CLASSIFICATION_SCORING_CONFIG, no_invalid_scoring_metric
 from dille.rules.evaluators.structural.use_validation_data import uses_distinct_validation_data
+from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ def invalid_max_depth_hyperparameter(context: RuleEvaluationContext) -> bool:
 def invalid_min_samples_split_hyperparameter(context: RuleEvaluationContext) -> bool:
     param = "min_samples_split"
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    arg = kwargs.get_const(param)
+    arg = kwargs.get_const(keyword=param)
     if isinstance(arg, float):
         return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
     else:
@@ -146,7 +147,7 @@ def invalid_max_samples_hyperparameter(context: RuleEvaluationContext) -> bool:
     if is_in_set:
         return is_in_set
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    arg = kwargs.get_const(param)
+    arg = kwargs.get_const(keyword=param)
     if isinstance(arg, float):
         return hyperparameter_must_be_between(context, param, bounds=(0.0, 1.0), inclusive=True)
     return hyperparameter_must_be_greater_than(context, parameter=param, threshold=0, inclusive=True)
@@ -282,9 +283,9 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
+    max_features = hyperparams.get_const(keyword="max_features")
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    input_data = kwargs.get(_PREDICTOR_PARAMETER)
+    input_data = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(input_data, nodes.NodeNG):
         raise TypeError("input_data must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=input_data, property="column_count")
@@ -345,12 +346,12 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_samples = hyperparams.get_const("max_samples")
+    max_samples = hyperparams.get_const(keyword="max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
     elif isinstance(max_samples, int):
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        labels = kwargs.get(_LABEL_PARAMETER)
+        labels = kwargs.get(keyword=_LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
             raise TypeError("labels must be astroid.nodes.NodeNG")
         row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
@@ -404,7 +405,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(_PREDICTOR_PARAMETER)
+    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
     row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
@@ -412,7 +413,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     if row_count < minimum_row_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    is_managed = any(not hyperparams.is_default_kwarg(p) for p in target_params)
+    is_managed = any(not hyperparams.is_default_kwarg(keyword=p) for p in target_params)
     return is_managed
 
 
@@ -428,14 +429,14 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     max_prop_ratio = 0.7
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(_PREDICTOR_PARAMETER)
+    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
     if not isinstance(labels, nodes.NodeNG):
         raise TypeError("labels must be astroid.nodes.NodeNG")
     column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    max_features = hyperparams.get_const("max_features")
+    max_features = hyperparams.get_const(keyword="max_features")
     max_features = __map_max_features_to_number(max_features, column_count)
     mf_ratio = max_features / column_count
     high_enough = min_prop_ratio <= mf_ratio and mf_ratio <= max_prop_ratio
@@ -558,3 +559,527 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
         training_data_parameter="X",
         validation_data_parameter="X",
     )
+
+
+# ── Wrapper training rules ───────────────────────────────────────────────────
+#
+# When a script trains its forest only through a wrapper API (e.g., `cross_val_score(rf, X, y)` or
+# `GridSearchCV(rf, grid).fit(X, y)`), `RandomForestClassifier.fit` is never called in the script, so the fit
+# rules above never run. The rules in this section call a subset of those fit rules **manually** at the wrapper
+# call instead. This is cumbersome: every forwarded rule needs its own function for every wrapper API, and the
+# same would be needed for every other estimator.
+#
+# TODO: A generic mechanism would be preferable: the rule evaluator would resolve the wrapped estimator, look up its
+# `.fit` rules in the rule registry, and evaluate them at the wrapper call. That is left for future work.
+#
+# Only RFC-0101, RFC-0108, and RFC-0109 are forwarded, because they read nothing but `X`/`y` from the call, and
+# every wrapper below names those parameters `X` and `y`. The other fit rules get the forest's constructor from
+# `context.call_node`, which points at the wrapper here (e.g., at `GridSearchCV(...)` instead of the forest), or
+# need `sample_weight`, which wrappers pass differently. Forwarding them needs the constructor and kwargs to be
+# provided through `RuleEvaluationContext` first.
+#
+# TODO: Wrappers that are deliberately not covered:
+# - `Pipeline.fit`, and forests inside pipelines in any wrapper: the forest is trained on transformed `X`.
+# - `VotingClassifier`, `StackingClassifier`, `BaggingClassifier`: estimators are passed as lists or are
+#   subsampled, so finding the forest is harder.
+# - `OneVsRestClassifier`, `MultiOutputClassifier`: `y` is transformed before the forest sees it, so RFC-0101
+#   would be wrong.
+# - `SequentialFeatureSelector`: fits the forest on feature subsets, not on the full `X`.
+# - `HalvingGridSearchCV`, `HalvingRandomSearchCV`: experimental, and need
+#   `sklearn.experimental.enable_halving_search_cv` to import.
+# - `sklearn.inspection.permutation_importance`: doesn't train the forest. RFC-0108 is relevant there, but as a
+#   separate rule (see the TODO in RFC-0108).
+# - Refits through `best_estimator_`.
+
+# Function wrappers: the estimator is the `estimator` argument of the call itself.
+_CROSS_VAL_SCORE_ENDPOINT = "sklearn.model_selection.cross_val_score"
+_CROSS_VALIDATE_ENDPOINT = "sklearn.model_selection.cross_validate"
+_CROSS_VAL_PREDICT_ENDPOINT = "sklearn.model_selection.cross_val_predict"
+_LEARNING_CURVE_ENDPOINT = "sklearn.model_selection.learning_curve"
+_VALIDATION_CURVE_ENDPOINT = "sklearn.model_selection.validation_curve"
+_PERMUTATION_TEST_SCORE_ENDPOINT = "sklearn.model_selection.permutation_test_score"
+
+# Method wrappers: the estimator is the `estimator` argument of the constructor of the object whose `fit` is called.
+_GRID_SEARCH_FIT_ENDPOINT = "sklearn.model_selection.GridSearchCV.fit"
+_RANDOMIZED_SEARCH_FIT_ENDPOINT = "sklearn.model_selection.RandomizedSearchCV.fit"
+_TUNED_THRESHOLD_FIT_ENDPOINT = "sklearn.model_selection.TunedThresholdClassifierCV.fit"
+_CALIBRATED_CLASSIFIER_FIT_ENDPOINT = "sklearn.calibration.CalibratedClassifierCV.fit"
+_RFE_FIT_ENDPOINT = "sklearn.feature_selection.RFE.fit"
+_RFECV_FIT_ENDPOINT = "sklearn.feature_selection.RFECV.fit"
+_SELECT_FROM_MODEL_FIT_ENDPOINT = "sklearn.feature_selection.SelectFromModel.fit"
+
+_ESTIMATOR_PARAMETER = "estimator"
+
+
+def _wrapper_trains_random_forest(context: RuleEvaluationContext) -> bool:
+    """
+    Returns whether the wrapper API called at `context.call_node` trains a RandomForestClassifier
+    directly on the `X` and `y` passed to that call. Forests inside pipelines are not accepted,
+    as these are trained on transformed data. Raises when tracing fails.
+    """
+    if context.rule.api_endpoint.endswith(".fit"):
+        # Method wrapper: the estimator is passed to the constructor of the object whose `fit` is called.
+        constructor = context.state.call_tracer.get_constructor_of(context.call_node)
+        constructor = check_type(constructor, nodes.Call)
+        kwargs = context.state.node_kwarg_resolver.get(constructor)
+        if context.rule.api_endpoint == _SELECT_FROM_MODEL_FIT_ENDPOINT and not kwargs.is_default_kwarg(keyword="prefit"):
+            if kwargs.get_const(keyword="prefit") is True:
+                return False  # With `prefit=True`, `SelectFromModel.fit` does not train the forest.
+    else:
+        # Function wrapper: the estimator is an argument of the call itself.
+        kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+
+    estimator = kwargs.get_node(keyword=_ESTIMATOR_PARAMETER)
+    if isinstance(estimator, nodes.Name):
+        estimator = context.state.data_tracer.resolve_to_assigned_value_node(estimator)
+    if not isinstance(estimator, nodes.Call):
+        raise NotImplementedError("Only estimators constructed by a call can be identified as a forest.")
+
+    estimator_name = context.state.call_name_resolver.resolve(estimator)
+    if estimator_name is None:
+        return False  # Unresolvable estimators cannot be identified as a forest.
+    # Methods returning the forest itself (e.g., `rf = rf.set_params(...)`) start with the constructor's name.
+    # TODO: This is probably where we want to extend the wrapper feature, currently, we just return whether it's
+    # RF, but in the future, from this point on, we can load the known (and relevant) rules on the fly based on
+    # the estimator's name, and evaluate them.
+    is_random_forest = estimator_name == _CONSTR_ENDPOINT or estimator_name.startswith(f"{_CONSTR_ENDPOINT}.")
+    return is_random_forest
+
+
+def _evaluate_if_on_random_forest(func: Callable[[RuleEvaluationContext], bool], context: RuleEvaluationContext) -> bool:
+    if not _wrapper_trains_random_forest(context):
+        return True  # The wrapped estimator is not a RandomForestClassifier trained on this call's data.
+    is_valid = func(context)
+    return is_valid
+
+
+# cross_val_score
+
+
+@rule(
+    rule_id="CVS-0101",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_cross_val_score(context: RuleEvaluationContext) -> bool:
+    # TODO: We might want to alter the `inherit_description_from` feature a bit, as we might
+    # want to alter the description somewhat? Idk. Currently, the rule doesn't specify that
+    # we're evaluating on folds of the dataset, but idk if that matters, really.
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="CVS-0108",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_cross_val_score(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="CVS-0109",
+    api_endpoint=_CROSS_VAL_SCORE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_cross_val_score(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# cross_validate
+
+
+@rule(
+    rule_id="CVT-0101",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_cross_validate(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="CVT-0108",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_cross_validate(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="CVT-0109",
+    api_endpoint=_CROSS_VALIDATE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_cross_validate(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# cross_val_predict
+
+
+@rule(
+    rule_id="CVP-0101",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="CVP-0108",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="CVP-0109",
+    api_endpoint=_CROSS_VAL_PREDICT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_cross_val_predict(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# learning_curve
+
+
+@rule(
+    rule_id="LCU-0101",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_learning_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="LCU-0108",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_learning_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="LCU-0109",
+    api_endpoint=_LEARNING_CURVE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_learning_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# validation_curve
+
+
+@rule(
+    rule_id="VCU-0101",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_validation_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="VCU-0108",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_validation_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="VCU-0109",
+    api_endpoint=_VALIDATION_CURVE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_validation_curve(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# permutation_test_score
+
+
+@rule(
+    rule_id="PTS-0101",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="PTS-0108",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="PTS-0109",
+    api_endpoint=_PERMUTATION_TEST_SCORE_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_permutation_test_score(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# GridSearchCV
+
+
+@rule(
+    rule_id="GCV-0101",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_grid_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="GCV-0108",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_grid_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="GCV-0109",
+    api_endpoint=_GRID_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_grid_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# RandomizedSearchCV
+
+
+@rule(
+    rule_id="RSC-0101",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_randomized_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="RSC-0108",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_randomized_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="RSC-0109",
+    api_endpoint=_RANDOMIZED_SEARCH_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_randomized_search(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# TunedThresholdClassifierCV
+
+
+@rule(
+    rule_id="TTC-0101",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="TTC-0108",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="TTC-0109",
+    api_endpoint=_TUNED_THRESHOLD_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_tuned_threshold_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# CalibratedClassifierCV
+
+
+@rule(
+    rule_id="CCV-0101",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="CCV-0108",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="CCV-0109",
+    api_endpoint=_CALIBRATED_CLASSIFIER_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_calibrated_classifier(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# RFE
+
+
+@rule(
+    rule_id="RFE-0101",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_rfe(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="RFE-0108",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_rfe(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="RFE-0109",
+    api_endpoint=_RFE_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_rfe(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# RFECV
+
+
+@rule(
+    rule_id="RFECV-0101",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_rfecv(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="RFECV-0108",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_rfecv(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="RFECV-0109",
+    api_endpoint=_RFECV_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_rfecv(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)
+
+
+# SelectFromModel
+
+
+@rule(
+    rule_id="SFM-0101",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d7", "tosem"],
+    inherit_description_from=no_high_unique_features,
+)
+def no_high_unique_features_in_select_from_model(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_unique_features, context)
+
+
+@rule(
+    rule_id="SFM-0108",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d2", "tosem"],
+    inherit_description_from=no_high_feature_correlation,
+)
+def no_high_feature_correlation_in_select_from_model(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_high_feature_correlation, context)
+
+
+@rule(
+    rule_id="SFM-0109",
+    api_endpoint=_SELECT_FROM_MODEL_FIT_ENDPOINT,
+    tags=["data", "tosem-d6", "tosem"],
+    inherit_description_from=no_unequal_feature_cardinalities,
+)
+def no_unequal_feature_cardinalities_in_select_from_model(context: RuleEvaluationContext) -> bool:
+    return _evaluate_if_on_random_forest(no_unequal_feature_cardinalities, context)

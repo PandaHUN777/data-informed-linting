@@ -16,7 +16,7 @@ def parameter_must_be_specified(context: RuleEvaluationContext, parameter: str |
     if isinstance(parameter, str):
         parameter = [parameter]
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    are_specified = all(not kwargs.is_default_kwarg(ele) for ele in parameter)
+    are_specified = all(not kwargs.is_default_kwarg(keyword=ele) for ele in parameter)
     return are_specified
 
 
@@ -24,7 +24,7 @@ def hyperparameter_must_be_greater_than(
     context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
 ) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    setting = kwargs.get_const(parameter)
+    setting = kwargs.get_const(keyword=parameter)
     if not isinstance(setting, int | float):
         return False
     if inclusive:
@@ -38,7 +38,7 @@ def hyperparameter_must_be_less_than(
     context: RuleEvaluationContext, parameter: str, threshold: int | float, inclusive: bool = False
 ) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    setting = kwargs.get_const(parameter)
+    setting = kwargs.get_const(keyword=parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
     if inclusive:
@@ -52,7 +52,7 @@ def hyperparameter_must_be_between(
     context: RuleEvaluationContext, parameter: str, bounds: tuple[int | float, int | float], inclusive: bool = False
 ) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    setting = kwargs.get_const(parameter)
+    setting = kwargs.get_const(keyword=parameter)
     if not isinstance(setting, int | float):
         raise DilleException(f"Evaluated parameter {setting} is not a number.")
     if not (isinstance(bounds, Sequence) and len(bounds) == 2):
@@ -72,18 +72,18 @@ def has_expected_parameters(
     for key, expected in expected_parameters.items():
         if isinstance(expected, list):
             try:
-                got = kwargs.get_const(key)
+                got = kwargs.get_const(keyword=key)
             except NotImplementedError:
                 return False
             is_expected = got in expected
             if not is_expected:
                 return False
         elif expected is SetToAnything:
-            is_unset = kwargs.is_default_kwarg(key)
+            is_unset = kwargs.is_default_kwarg(keyword=key)
             if is_unset:
                 return False
         else:
-            got = kwargs.get_const(key)
+            got = kwargs.get_const(keyword=key)
             is_the_same = got == expected
             if not is_the_same:
                 return False
@@ -96,7 +96,7 @@ def is_constant(context: RuleEvaluationContext, target_parameter: str) -> bool:
     """
     try:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        const = kwargs.get_const(target_parameter)
+        const = kwargs.get_const(keyword=target_parameter)
     except Exception as ex:
         logger.error(("Tried and failed to resolve constant", context, ex))
         return False
@@ -116,13 +116,13 @@ def no_constructor_hyperparameter_incompatibility(
 
     if required_constructor_parameters:
         for parameter, expected in required_constructor_parameters.items():
-            actual = constructor_kwargs.get_const(parameter)
+            actual = constructor_kwargs.get_const(keyword=parameter)
             allowed = expected if isinstance(expected, list) else [expected]
             if actual not in allowed:
                 return True
 
     for parameter, expected in expected_hyperparameters.items():
-        actual = constructor_kwargs.get_const(parameter)
+        actual = constructor_kwargs.get_const(keyword=parameter)
         if isinstance(expected, list):
             if actual not in expected:
                 return False
@@ -133,7 +133,7 @@ def no_constructor_hyperparameter_incompatibility(
 
 def hyperparameter_is_odd(context: RuleEvaluationContext, parameter: str) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    value = kwargs.get_const(parameter)
+    value = kwargs.get_const(keyword=parameter)
     if not isinstance(value, int):
         return False
     return value % 2 == 1
@@ -143,7 +143,7 @@ def property_less_than_constructor_hyperparameter(
     context: RuleEvaluationContext, data_parameter: str, property_name: str, parameter: str
 ) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    source = kwargs.get(data_parameter)
+    source = kwargs.get(keyword=data_parameter)
     if not isinstance(source, nodes.NodeNG):
         raise TypeError(f"{data_parameter} must be an astroid node")
     property_value = context.state.property_resolver.get_property(node=source, property=property_name, with_any_column=True)
@@ -151,7 +151,7 @@ def property_less_than_constructor_hyperparameter(
     if not isinstance(constructor, nodes.Call):
         raise DilleException("Could not resolve estimator constructor")
     constructor_kwargs = context.state.node_kwarg_resolver.get(constructor)
-    hyperparameter_value = constructor_kwargs.get_const(parameter)
+    hyperparameter_value = constructor_kwargs.get_const(keyword=parameter)
     if not isinstance(property_value, int | float) or not isinstance(hyperparameter_value, int | float):
         return False
     return hyperparameter_value <= property_value
@@ -160,9 +160,9 @@ def property_less_than_constructor_hyperparameter(
 def hyperparameter_pair_is_increasing(context: RuleEvaluationContext, parameter: str) -> bool:
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     try:
-        value = kwargs.get_const(parameter)
+        value = kwargs.get_const(keyword=parameter)
     except NotImplementedError:
-        value_node = kwargs.get(parameter)
+        value_node = kwargs.get(keyword=parameter)
         if not isinstance(value_node, nodes.Tuple | nodes.List):
             return False
         if not all(isinstance(element, nodes.Const) for element in value_node.elts):

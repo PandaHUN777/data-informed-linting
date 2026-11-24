@@ -9,6 +9,7 @@ from dille.guarantees.calculator import GuaranteeCalculator, GuaranteeCalculator
 from dille.guarantees.guarantee import Guarantee, GuaranteeMethod, GuaranteePrecondition
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError, NonDerivableGuarantee, calculate_not_derivable
+from dille.util.invocation_counter import GUARANTEE_INVOCATION, InvocationCounter
 
 API_ENDPOINT = "example.transform"
 PROPERTY_NAME = "mean"
@@ -49,6 +50,7 @@ def _build_state(guarantees: list[Guarantee], resolved_endpoint: str | None) -> 
     state.call_name_resolver = Mock()
     state.call_name_resolver.resolve.return_value = resolved_endpoint
     state.guarantee_registry = registry
+    state.invocation_counter = InvocationCounter()
     return state
 
 
@@ -186,3 +188,43 @@ def test_calculation_error_reports_the_request():
 
     assert f"`{CALL_SOURCE}`" in str(error)
     assert f"'property_name': '{PROPERTY_NAME}'" in str(error)
+
+
+def test_calculate_counts_invocations_of_the_selected_guarantee_without_error():
+    guarantees = [
+        _guarantee(guarantee_id="rejected", calculator=Mock(return_value=0), precondition=Mock(return_value=False)),
+        _guarantee(guarantee_id="selected", calculator=Mock(return_value=42), precondition=None),
+    ]
+    state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
+    calculator = GuaranteeCalculator(state)
+
+    calculator.calculate(_call_request(state))
+    calculator.calculate(_call_request(state))
+
+    counts = state.invocation_counter.to_dict()
+    assert counts == {GUARANTEE_INVOCATION: {"selected": dict(failed_with_error=0, no_error=2)}}
+
+
+def test_calculate_counts_invocations_of_the_selected_guarantee_that_raise_an_error():
+    failure = RuntimeError("calculation failed")
+    guarantees = [_guarantee(guarantee_id="failing", calculator=Mock(side_effect=failure), precondition=None)]
+    state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
+
+    with pytest.raises(GuaranteeCalculatorError):
+        GuaranteeCalculator(state).calculate(_call_request(state))
+
+    counts = state.invocation_counter.to_dict()
+    assert counts == {GUARANTEE_INVOCATION: {"failing": dict(failed_with_error=1, no_error=0)}}
+
+
+def test_calculate_does_not_count_invocations_without_a_unique_applicable_guarantee():
+    guarantees = [
+        _guarantee(guarantee_id="first", calculator=Mock(), precondition=None),
+        _guarantee(guarantee_id="second", calculator=Mock(), precondition=None),
+    ]
+    state = _build_state(guarantees, resolved_endpoint=API_ENDPOINT)
+
+    with pytest.raises(GuaranteeCalculatorError):
+        GuaranteeCalculator(state).calculate(_call_request(state))
+
+    assert state.invocation_counter.to_dict() == dict()

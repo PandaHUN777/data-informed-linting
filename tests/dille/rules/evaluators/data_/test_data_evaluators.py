@@ -1,4 +1,7 @@
+import math
 from unittest.mock import patch
+
+import pytest
 
 from dille.tracing.property_resolver import PropertyResolver
 from tests.resources.resource_management import load_data_based_script
@@ -75,7 +78,42 @@ class TestNoHighPairwiseSpearmanCorrelation(DilleCheckerTestCase):
         assert_adds_messages(self, RegexMessageTest.from_node(HIGH_FEATURE_CORRELATION, fit.value))
 
     def test_allows_low_feature_correlation(self) -> None:
-        script = load_data_based_script("simple_rf_feature_cardinality", ["feature_cardinality_10", "binary_labels"])
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, HIGH_FEATURE_CORRELATION)
+
+    def test_ignores_undefined_correlations(self) -> None:
+        # The features are highly correlated, but their coefficients are retrieved as NaN (undefined).
+        script = load_data_based_script("simple_rf", ["spearman_correlated_data", "binary_labels"])
+        original_get_property = PropertyResolver.get_property
+
+        def get_property(*args, **kwargs):
+            correlations = original_get_property(*args, **kwargs)
+            if kwargs.get("property") != "spearman":
+                return correlations
+            undefined_correlations = {column: math.nan for column in dict(correlations)}
+            return undefined_correlations
+
+        with patch.object(PropertyResolver, "get_property", get_property):
+            self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, HIGH_FEATURE_CORRELATION)
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            # An all-NaN column, which has no values.
+            'X = X.reindex(columns=["x1", "x2", "x97", "added"])',
+            # A constant column.
+            'X = X.reindex(columns=["x1", "x2", "x97", "added"], fill_value=0)',
+            # An all-NaN column that aligning the columns adds.
+            'Z = df[["x3"]]\nX, Z = X.align(Z, join="outer", axis=1)',
+        ],
+    )
+    def test_ignores_the_undefined_correlations_of_added_columns(self, statement: str) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace('X = df[["x1", "x2", "x97"]]\n', f'X = df[["x1", "x2", "x97"]]\n{statement}\n')
         self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, HIGH_FEATURE_CORRELATION)

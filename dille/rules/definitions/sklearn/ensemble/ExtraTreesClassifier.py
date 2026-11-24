@@ -23,7 +23,7 @@ _FIT = f"{_CONSTRUCTOR}.fit"
 
 def _constructor_value(context: RuleEvaluationContext, parameter: str):
     kwargs = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    return kwargs.get_const(parameter)
+    return kwargs.get_const(keyword=parameter)
 
 
 @rule(rule_id="ETC-0001", api_endpoint=_CONSTRUCTOR, tags=["deprecated", "hyperparameter"])

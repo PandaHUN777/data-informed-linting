@@ -5,10 +5,11 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
-from dille.astroid_tools.kwargs.util import get_const_or_sequence
+from dille.astroid_tools.kwargs.util import argument_equals, get_const_or_sequence
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
+from dille.guarantees.util import select_target_columns
 
 DATAFRAME_ENDPOINTS = ("pandas.DataFrame", "pandas.core.frame.DataFrame")
 _AXES = dict([(0, 0), ("index", 0), ("rows", 0), (1, 1), ("columns", 1)])
@@ -25,7 +26,7 @@ def get_method_endpoints(*, method: str) -> tuple[str, ...]:
 def get_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:
     """Returns the DataFrame on which the current method is called."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    df_self = kwargs.get("self", nodes.NodeNG)
+    df_self = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
     return df_self
 
 
@@ -41,6 +42,15 @@ def get_dataframe_axis(kwargs: EnrichedKwargs) -> int:
     return normalized_axis
 
 
+def ignores_index(kwargs: EnrichedKwargs) -> bool:
+    """Tests whether `ignore_index` (of `sort_values`, `dropna`, `sample`, ...) replaces the index by a default index."""
+    if not kwargs.has(keyword="ignore_index"):
+        # Methods without the argument keep the index.
+        return False
+    replaces_index = argument_equals(kwargs, keyword="ignore_index", expected=True)
+    return replaces_index
+
+
 def get_subset_columns(context: GuaranteeCalculationContext, *, df_self: nodes.NodeNG) -> list[Any]:
     """Resolves the columns that a method such as `dropna` or `drop_duplicates` considers: `subset`, or all columns."""
     kwargs = context.state.node_kwarg_resolver.get(context.node)
@@ -53,6 +63,23 @@ def get_subset_columns(context: GuaranteeCalculationContext, *, df_self: nodes.N
         subset_columns = [subset]
         return subset_columns
     return subset
+
+
+def inherit_column_subset(context: GuaranteeCalculationContext, *, data: nodes.NodeNG, columns: list[Any]) -> Any:
+    """
+    Calculates a property of a result that keeps the rows of `data` and a subset of its `columns`, in the given order
+    (e.g., `drop`, `set_index`, or `filter`). The kept columns are unchanged, so their properties are inherited, except
+    that their correlations only include the kept columns. A `KeyError` is raised for columns that are not kept.
+    """
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if context.property_name == "column_count":
+        column_count = len(columns)
+        return column_count
+    sources = {column: column for column in columns}
+    prop = inherit_relabelled_property(context, data=data, columns=columns, sources=sources)
+    return prop
 
 
 def inherit_relabelled_property(

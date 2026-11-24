@@ -1,4 +1,5 @@
 from collections.abc import Collection, Iterable, Sequence
+from typing import TypeAlias
 
 import astroid.nodes as nodes
 
@@ -7,6 +8,9 @@ from dille.base.checker_state import CheckerState
 from dille.rules.evaluator import RuleEvaluationContext
 from dille.rules.evaluators.sklearn_endpoint_sets import ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS
 from dille.util.check_type import check_type
+
+_TransformationCacheKey: TypeAlias = tuple[nodes.NodeNG, frozenset[str] | None]
+_TransformationCache: TypeAlias = dict[_TransformationCacheKey, bool]
 
 
 def has_illegal_stateful_transformation_before_splitting(
@@ -18,14 +22,18 @@ def has_illegal_stateful_transformation_before_splitting(
 ) -> bool:
     """Return whether any dataset in a collection has an illegal transformation."""
     kwargs = context.state.node_kwarg_resolver.get(splitting_endpoint)
-    input_data = kwargs.get(dataset_parameter_name)
+    input_data = kwargs.get(keyword=dataset_parameter_name)
+    # Shared between all datasets, as they commonly stem from the same source (e.g., `X` and `y` from one DataFrame).
+    cache: _TransformationCache = dict()
     if isinstance(input_data, Sequence):
         result = any(
-            _has_illegal_transformation(argument, context.state, illegal_transformations, selected_columns=None)
+            _has_illegal_transformation(argument, context.state, illegal_transformations, selected_columns=None, cache=cache)
             for argument in input_data
         )
     else:
-        result = _has_illegal_transformation(input_data, context.state, illegal_transformations, selected_columns=None)
+        result = _has_illegal_transformation(
+            input_data, context.state, illegal_transformations, selected_columns=None, cache=cache
+        )
     return result
 
 
@@ -34,6 +42,30 @@ def _has_illegal_transformation(
     state: CheckerState,
     illegal_transformations: Collection[str],
     selected_columns: set[str] | None,
+    cache: _TransformationCache,
+) -> bool:
+    """
+    Memoized entry point of `_compute_has_illegal_transformation`. Data traces reach the same
+    nodes through many paths (e.g., every column-wise update of a DataFrame adds a sub-trace
+    that leads back to that DataFrame), so walking them without a cache is exponential.
+    The result depends on the selected columns too, as those narrow along the path.
+    """
+    frozen_columns = frozenset(selected_columns) if selected_columns is not None else None
+    cache_key: _TransformationCacheKey = (node, frozen_columns)
+    if cache_key in cache:
+        cached_result = cache[cache_key]
+        return cached_result
+    result = _compute_has_illegal_transformation(node, state, illegal_transformations, selected_columns, cache)
+    cache[cache_key] = result
+    return result
+
+
+def _compute_has_illegal_transformation(
+    node: nodes.NodeNG,
+    state: CheckerState,
+    illegal_transformations: Collection[str],
+    selected_columns: set[str] | None,
+    cache: _TransformationCache,
 ) -> bool:
     if isinstance(node, AstroidName):
         trace_keys = state.data_tracer.get_key(node, include_sub_keys=True)
@@ -52,7 +84,9 @@ def _has_illegal_transformation(
             resolved = state.data_tracer.resolve_to_assigned_value_node(property_node)
             if resolved is None or resolved is node:
                 continue
-            has_illegal_transoforms = _has_illegal_transformation(resolved, state, illegal_transformations, selected_columns)
+            has_illegal_transoforms = _has_illegal_transformation(
+                resolved, state, illegal_transformations, selected_columns, cache
+            )
             if has_illegal_transoforms:
                 return has_illegal_transoforms
         return False
@@ -64,7 +98,9 @@ def _has_illegal_transformation(
                 selected_columns = columns
             else:
                 selected_columns = selected_columns.intersection(columns)
-        has_illegal_transoforms = _has_illegal_transformation(node.value, state, illegal_transformations, selected_columns)
+        has_illegal_transoforms = _has_illegal_transformation(
+            node.value, state, illegal_transformations, selected_columns, cache
+        )
         return has_illegal_transoforms
 
     if not isinstance(node, nodes.Call):
@@ -79,7 +115,11 @@ def _has_illegal_transformation(
         return bool(selected_columns.intersection(transformed_columns))
 
     for data_argument in _get_data_arguments(node):
-        if _has_illegal_transformation(data_argument, state, illegal_transformations, selected_columns):
+        has_illegal_transoforms = _has_illegal_transformation(
+            data_argument, state, illegal_transformations, selected_columns, cache
+        )
+        if has_illegal_transoforms:
+            # One illegally transformed data argument suffices; the others don't need to be checked.
             return True
     return False
 

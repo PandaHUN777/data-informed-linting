@@ -1,3 +1,14 @@
+"""
+Guarantees of NumPy's array concatenation functions: `concatenate`, `vstack`, `hstack`, and `column_stack`.
+
+- The shape follows NumPy's rule that all inputs share every dimension except the concatenation axis.
+- `hstack` and `column_stack` join the columns of their inputs side by side, so every column keeps the properties of
+  the input it comes from. A 1-D input of `column_stack` (e.g., a Series) becomes a single column.
+- Correlations are calculated against every column of the result, including the columns of the other inputs, so they
+  are not derivable when several arrays are joined.
+- The result is always a NumPy array.
+"""
+
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -6,6 +17,7 @@ import astroid.nodes as nodes
 from pandas.api.types import is_numeric_dtype, pandas_dtype
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.calculators.subscript import is_series_subscript
@@ -16,6 +28,7 @@ from dille.util.check_type import check_type
 
 _SHAPE_PROPERTIES = ("row_count", "column_count", "shape")
 _HSTACK_ENDPOINT = "numpy.hstack"
+_COLUMN_STACK_ENDPOINT = "numpy.column_stack"
 _SHADOW_PROPERTIES = load_shadow_properties()
 _COLUMN_STATISTICS = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if COLUMN_STATISTIC_TAG in prop.tags)
 _CORRELATION_PROPERTIES = tuple(name for name, prop in _SHADOW_PROPERTIES.items() if CORRELATION_TAG in prop.tags)
@@ -108,6 +121,46 @@ def hstack_correlation_across_inputs() -> None:
     """The correlations of a column are calculated against every column, including those of the other inputs."""
 
 
+@guarantee(
+    guarantee_id="NA-0009",
+    api_endpoint=_COLUMN_STACK_ENDPOINT,
+    applies_to=("columns", *_COLUMN_STATISTICS),
+)
+def column_stack_column_properties(context: GuaranteeCalculationContext) -> Any:
+    """
+    `column_stack` mirrors `hstack` (NA-0005), except that every 1-D input (e.g., a Series) becomes one column, which
+    keeps its label. Every column keeps the values of the input it comes from, so its properties are inherited.
+    """
+    inputs = _input_arrays(context, data_parameter="tup")
+    input_columns = _column_stack_input_columns(context, inputs)
+    columns = [column for columns in input_columns for column in columns]
+    if context.property_name == "columns":
+        target_columns = select_target_columns(context, columns)
+        return target_columns
+    if columns.count(context.target_column) > 1:
+        raise GuaranteeNotImplementedError("numpy.column_stack guarantees do not support duplicate column labels")
+    owners = [item for item, columns in zip(inputs, input_columns) if context.target_column in columns]
+    if len(owners) == 0:
+        raise KeyError(f"Column {context.target_column!r} is not part of the stacked result")
+    _require_uniform_numeric_kind(context, inputs, input_columns)
+    owner = owners[0]
+    prop = context.state.property_resolver.get_property(
+        node=owner, property=context.property_name, column_name=context.target_column
+    )
+    return prop
+
+
+@non_derivable_guarantee(
+    guarantee_id="NA-0010",
+    api_endpoint=_COLUMN_STACK_ENDPOINT,
+    applies_to=_CORRELATION_PROPERTIES,
+    precondition=lambda context: _has_several_inputs(context, data_parameter="tup"),
+    reason="Correlations between columns of different inputs depend on how their rows are jointly distributed",
+)
+def column_stack_correlation_across_inputs() -> None:
+    """The correlations of a column are calculated against every column, including those of the other inputs (cf. NA-0006)."""
+
+
 @multi_guarantee(
     guarantee_id="NA-0007",
     api_endpoints=("numpy.concatenate", "numpy.vstack", _HSTACK_ENDPOINT),
@@ -116,6 +169,17 @@ def hstack_correlation_across_inputs() -> None:
 def concatenation_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     # NumPy concatenation always returns an array.
     return True
+
+
+@multi_guarantee(
+    guarantee_id="NA-0014",
+    api_endpoints=("numpy.concatenate", "numpy.vstack", _HSTACK_ENDPOINT, _COLUMN_STACK_ENDPOINT),
+    applies_to=(INDEX_LINEAGE,),
+)
+def numpy_manipulation_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """Stacking returns an array, which identifies its rows by position only, whatever the indexes of its inputs."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _has_several_inputs(context: GuaranteeCalculationContext, *, data_parameter: str) -> bool:
@@ -135,7 +199,7 @@ def _input_shapes(context: GuaranteeCalculationContext, *, data_parameter: str) 
 
 def _input_arrays(context: GuaranteeCalculationContext, *, data_parameter: str) -> list[nodes.NodeNG]:
     kwargs = context.state.node_kwarg_resolver.get(context.node)
-    arrays = kwargs.get_value(data_parameter)
+    arrays = kwargs.get_value(keyword=data_parameter)
     arrays = check_type(arrays, (nodes.List, nodes.Tuple))
     array_nodes = arrays.elts
     return array_nodes
@@ -198,3 +262,16 @@ def _require_uniform_numeric_kind(
             numeric_kinds.add(is_numeric)
     if len(numeric_kinds) > 1:
         raise GuaranteeNotImplementedError("numpy.hstack converts the values of mixed numeric and other columns")
+
+
+def _column_stack_input_columns(context: GuaranteeCalculationContext, inputs: Sequence[nodes.NodeNG]) -> list[list[Any]]:
+    """Returns the column labels of every input: a 1-D input (e.g., a Series) is a single column with its own label."""
+    input_columns = list()
+    for item in inputs:
+        shape = context.state.property_resolver.get_property(node=item, property="shape")
+        item_columns = context.state.property_resolver.get_property(node=item, property="columns")
+        columns = list(item_columns)
+        if len(shape) not in (1, 2) or (len(shape) == 1 and len(columns) != 1):
+            raise GuaranteeNotImplementedError("numpy.column_stack column guarantees support only 1-D and 2-D inputs")
+        input_columns.append(columns)
+    return input_columns

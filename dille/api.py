@@ -113,6 +113,11 @@ def _do_analysis(linter: PyLinter, paths: List[str]) -> Dict[str, str]:
             # Each file gets its own directory, so files with the same name (and their auxiliary files) don't collide.
             trans_py_path = temp_dir.joinpath(str(index), input_py_path.name)
             trans_py_path.parent.mkdir()
+            # TODO: Because `preprocess_pyfile` has the `safe` decorator, failed AST transformations
+            # cause the output file to not exist. In turn, this raises the F0001 Pylint error, which
+            # is outputted as the analysis results, making it sound as if the user's script does not
+            # exist. That's probably not the desired behavior, and we should probably just throw an
+            # exception.
             preprocess_pyfile(input_py_path, output_path=trans_py_path)
             trans_to_input_py_path_mapping[str(trans_py_path)] = input_path
         linter.check(list(trans_to_input_py_path_mapping.keys()))

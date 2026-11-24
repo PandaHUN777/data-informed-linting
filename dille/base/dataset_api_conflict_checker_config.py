@@ -47,7 +47,15 @@ class DatasetApiConflictCheckerConfig:
     guarantee_include_tags: tuple[str, ...] = field(default_factory=tuple)
     guarantee_exclude_tags: tuple[str, ...] = field(default_factory=lambda: ("not implemented",))
 
+    # Invocation counting. When enabled, the number of (erroneous) rule and guarantee invocations
+    # is written to `invocation_counts_output_file_path` as JSON when the checker closes.
+    write_invocation_counts_on_close: bool = False
+    invocation_counts_output_file_path: Path = Path("dille_invocation_counts.json")
+
     def __post_init__(self):
+        # Paths loaded from a config file are strings; the dataclass is frozen, so we bypass `__setattr__`.
+        # TODO: Do something similar for any other path that's specified. Odds are that it currently doesn't work.
+        object.__setattr__(self, "invocation_counts_output_file_path", Path(self.invocation_counts_output_file_path))
         if self.data_backend not in {"precomputed", "complete_dataset", "sampled_dataset"}:
             raise DilleException(f"Invalid data_backend: {self.data_backend}")
         if self.data_backend == "precomputed" and self.local_precomputed_properties_file_name_format is None:
@@ -81,7 +89,11 @@ class DatasetApiConflictCheckerConfig:
 
     def to_dict(self) -> dict[str, Any]:
         dict_ = asdict(self)
-        paths = ["global_precomputed_output_file_path", "global_precomputed_input_file_path"]
+        paths = [
+            "global_precomputed_output_file_path",
+            "global_precomputed_input_file_path",
+            "invocation_counts_output_file_path",
+        ]
         for p in paths:
             dict_[p] = str(dict_[p]) if dict_[p] is not None else None
         return dict_

@@ -1,172 +1,278 @@
-from numbers import Real
+"""
+Guarantees of the imbalanced-learn over-samplers. Their results must be unpacked into `X` and `y`; `output_idx` tells
+which one is requested. imbalanced-learn 0.8 removed the legacy `fit_sample`, which is registered as an alias of
+`fit_resample` nonetheless, as analyzed code may still use it.
+
+Design decision (sampling): `RandomOverSampler` duplicates rows, and the statistics of `X` are propagated as if
+nothing was sampled (see `random_over_sampler_feature_statistics`). This does not apply to the SMOTE-like samplers,
+which create synthetic values, nor to `y`, whose `value_counts` follow the resampling.
+"""
+
 from typing import Any
 
-import astroid.nodes as nodes
-
-from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
+from dille.astroid_tools.kwargs.util import is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
-from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
+from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.imbalanced_learn.util import (
+    calculate_resampled_index_property,
+    get_resampled_class_counts,
+    inherit_from_sampler_input,
+    is_labels_output,
+)
 
-_RANDOM_OVER_SAMPLER = "imblearn.over_sampling.RandomOverSampler.fit_resample"
-_INPUT_PARAMETERS = ("X", "y")
-_LABELS_OUTPUT_IDX = 1
-
-# String strategies, mapped to whether they resample (1) the minority class and (2) all other
-# classes to the size of the majority class. Resampling the majority class itself is a no-op.
-_STRING_STRATEGIES = {
-    "auto": (True, True),
-    "not majority": (True, True),
-    "all": (True, True),
-    "minority": (True, False),
-    "not minority": (False, True),
-}
+_MODULE = "imblearn.over_sampling"
+_RESAMPLE_METHODS = ("fit_resample", "fit_sample")
+_RANDOM_OVER_SAMPLER_ENDPOINTS = tuple(f"{_MODULE}.RandomOverSampler.{method}" for method in _RESAMPLE_METHODS)
+# The SMOTE-like samplers that generate exactly the samples that `sampling_strategy` requests.
+_EXACT_SMOTE_ENDPOINTS = tuple(
+    f"{_MODULE}.{sampler}.{method}" for sampler in ("SMOTE", "SMOTENC") for method in _RESAMPLE_METHODS
+)
+# The SMOTE-like samplers whose number of synthetic samples depends on the geometry of the feature space.
+_APPROXIMATE_SMOTE_ENDPOINTS = tuple(
+    f"{_MODULE}.{sampler}.{method}" for sampler in ("ADASYN", "BorderlineSMOTE", "SVMSMOTE") for method in _RESAMPLE_METHODS
+)
+_SMOTE_ENDPOINTS = (*_EXACT_SMOTE_ENDPOINTS, *_APPROXIMATE_SMOTE_ENDPOINTS)
+# The SMOTE-like samplers that reject missing values in every feature (SMOTENC accepts them in categorical features).
+_NA_REJECTING_SMOTE_ENDPOINTS = tuple(
+    endpoint for endpoint in _SMOTE_ENDPOINTS if not endpoint.startswith(f"{_MODULE}.SMOTENC.")
+)
+_SMOTENC_ENDPOINTS = tuple(f"{_MODULE}.SMOTENC.{method}" for method in _RESAMPLE_METHODS)
+_SYNTHETIC_FEATURE_STATISTICS = ("nunique", "value_counts", "spearman")
 
 
 @multi_guarantee(
     guarantee_id="ROS-0001",
-    api_endpoints=(_RANDOM_OVER_SAMPLER,),
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("columns", "column_count", "dtype", "hasna"),
 )
 def random_over_sampler_inherited_properties(context: GuaranteeCalculationContext) -> Any:
-    """Resampled rows are copies of input rows, so the schema and missingness are unchanged."""
-    return _inherit_from_corresponding_input(context)
+    """
+    Resampled rows are copies of input rows, so the schema and missingness are unchanged. Design decision (sampling):
+    the full set of columns is propagated; `columns` and `column_count` both follow from the input.
+    """
+    return inherit_from_sampler_input(context)
 
 
 @multi_guarantee(
     guarantee_id="ROS-0002",
-    api_endpoints=(_RANDOM_OVER_SAMPLER,),
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("row_count", "shape"),
 )
 def random_over_sampler_row_count(context: GuaranteeCalculationContext) -> Any:
-    class_counts = _resampled_class_counts(context)
+    """
+    The rows follow from the class counts of `y` and `sampling_strategy`, and the other dimensions from the input.
+    Design decision (sampling): unlike the statistics of `X`, which are propagated as if nothing was sampled, the
+    structure is only derived from the input's structure and the explicit arguments, so `nunique` may exceed
+    `row_count`.
+    """
+    class_counts = get_resampled_class_counts(context, sampling_type="over-sampling")
     row_count = sum(class_counts.values())
     if context.property_name == "row_count":
         return row_count
-    input_shape = _inherit_from_corresponding_input(context)
+    input_shape = inherit_from_sampler_input(context)
     shape = (row_count, *input_shape[1:])
     return shape
 
 
 @multi_guarantee(
     guarantee_id="ROS-0003",
-    api_endpoints=(_RANDOM_OVER_SAMPLER,),
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("nunique", "unique", "min", "max"),
-    precondition=lambda context: constructor_value_is(context, parameter="shrinkage", expected=None),
+    precondition=lambda context: is_labels_output(context) or not _has_shrinkage(context),
 )
 def random_over_sampler_value_support(context: GuaranteeCalculationContext) -> Any:
-    """Without shrinkage, rows are duplicated and every class is retained, so the set of values is unchanged."""
-    return _inherit_from_corresponding_input(context)
+    """
+    Without shrinkage, rows are duplicated and every class is retained, so the set of values is unchanged. Shrinkage
+    only perturbs `X`, so the classes of `y` are retained either way.
+    """
+    return inherit_from_sampler_input(context)
 
 
 @multi_guarantee(
     guarantee_id="ROS-0004",
-    api_endpoints=(_RANDOM_OVER_SAMPLER,),
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
     applies_to=("value_counts",),
-    precondition=lambda context: context.output_idx == _LABELS_OUTPUT_IDX,
+    precondition=lambda context: is_labels_output(context),
 )
 def random_over_sampler_label_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
-    class_counts = _resampled_class_counts(context)
-    # Keeps the descending-count order of `Series.value_counts`.
-    value_counts = dict(sorted(class_counts.items(), key=lambda item: item[1], reverse=True))
+    """The class counts of `y` follow from `sampling_strategy`, so that rules see the balance the sampler created."""
+    value_counts = get_resampled_class_counts(context, sampling_type="over-sampling")
     return value_counts
 
 
-def _inherit_from_corresponding_input(context: GuaranteeCalculationContext) -> Any:
-    if context.output_idx is None or context.output_idx not in range(len(_INPUT_PARAMETERS)):
-        raise ValueError("RandomOverSampler.fit_resample results must be unpacked into X and y")
-    kwargs = context.state.node_kwarg_resolver.get(context.node)
-    data = kwargs.get(_INPUT_PARAMETERS[context.output_idx])
-    prop = context.state.property_resolver.get_property(
-        node=data, property=context.property_name, column_name=context.target_column
-    )
-    return prop
+@multi_guarantee(
+    guarantee_id="ROS-0005",
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
+    applies_to=("value_counts", "spearman"),
+    precondition=lambda context: not (is_labels_output(context) or _has_shrinkage(context)),
+)
+def random_over_sampler_feature_statistics(context: GuaranteeCalculationContext) -> Any:
+    """
+    Design decision (sampling): the statistics of `X` are propagated as if nothing was sampled, although duplicating
+    rows changes the counts and correlations at runtime. Any feature's problem (e.g., a strong correlation) persists in
+    the resampled data, so the classifier remains at risk.
+    """
+    return inherit_from_sampler_input(context)
 
 
-def _resampled_class_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
-    """Mirrors `imblearn.utils.check_sampling_strategy` for over-samplers."""
-    kwargs = context.state.node_kwarg_resolver.get(context.node)
-    labels = kwargs.get("y")
-    if not isinstance(labels, nodes.NodeNG):
-        raise TypeError("RandomOverSampler y input must resolve to an AST node")
-    label_counts = context.state.property_resolver.get_property(node=labels, property="value_counts", with_any_column=True)
-    class_counts = dict(label_counts)
-    strategy = _sampling_strategy(get_constructor_kwargs(context))
-    if isinstance(strategy, dict):
-        resampled = _resample_with_dict(class_counts, strategy)
-    elif isinstance(strategy, str):
-        resampled = _resample_with_string(class_counts, strategy)
-    elif isinstance(strategy, Real) and not isinstance(strategy, bool):
-        resampled = _resample_with_ratio(class_counts, float(strategy))
-    else:
-        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
-        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
-        raise NotImplementedError(f"Unsupported RandomOverSampler sampling_strategy: {strategy!r}")
-    return resampled
+@multi_non_derivable_guarantee(
+    guarantee_id="ROS-0006",
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
+    applies_to=("nunique", "unique", "min", "max", "value_counts", "spearman"),
+    precondition=lambda context: not is_labels_output(context) and _has_shrinkage(context),
+    reason="With shrinkage, RandomOverSampler perturbs the duplicated samples with random noise (a smoothed bootstrap)",
+)
+def random_over_sampler_smoothed_bootstrap() -> None:
+    """The perturbed values are synthetic, like those of SMOTE."""
 
 
-def _sampling_strategy(constructor_kwargs: EnrichedKwargs) -> Any:
-    if constructor_kwargs.is_default_kwarg("sampling_strategy"):
-        strategy = constructor_kwargs.get_const("sampling_strategy")
-        return strategy
-    strategy_node = constructor_kwargs.get_value("sampling_strategy")
-    if isinstance(strategy_node, nodes.Const):
-        strategy = strategy_node.value
-        return strategy
-    if not isinstance(strategy_node, nodes.Dict):
-        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
-        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
-        raise NotImplementedError("RandomOverSampler requires a statically resolvable sampling_strategy")
-    strategy = dict()
-    for key, value in strategy_node.items:
-        if not isinstance(key, nodes.Const) or not isinstance(value, nodes.Const):
-            raise NotImplementedError("RandomOverSampler requires a sampling_strategy dict with constant entries")
-        strategy[key.value] = value.value
-    return strategy
+@multi_guarantee(
+    guarantee_id="SMO-0001",
+    api_endpoints=_SMOTE_ENDPOINTS,
+    applies_to=("columns", "column_count"),
+)
+def smote_inherited_structure(context: GuaranteeCalculationContext) -> Any:
+    """SMOTE-like samplers return the container type of their inputs, with the same labels."""
+    return inherit_from_sampler_input(context)
 
 
-def _resample_with_dict(class_counts: dict[Any, int], strategy: dict[Any, int]) -> dict[Any, int]:
-    resampled = dict(class_counts)
-    for label, target in strategy.items():
-        if label not in class_counts:
-            raise ValueError(f"RandomOverSampler sampling_strategy targets absent class {label!r}")
-        if target < class_counts[label]:
-            raise ValueError(f"RandomOverSampler cannot reduce class {label!r} to {target} samples")
-        resampled[label] = target
-    return resampled
+@multi_guarantee(
+    guarantee_id="SMO-0002",
+    api_endpoints=_NA_REJECTING_SMOTE_ENDPOINTS,
+    applies_to=("hasna",),
+)
+def smote_hasna(context: GuaranteeCalculationContext) -> bool:
+    """These samplers reject missing values in `X` and `y`."""
+    # Missing values are rejected before resampling.
+    return False
 
 
-def _resample_with_string(class_counts: dict[Any, int], strategy: str) -> dict[Any, int]:
-    if strategy not in _STRING_STRATEGIES:
-        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
-        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
-        raise NotImplementedError(f"Unsupported RandomOverSampler sampling_strategy: {strategy!r}")
-    resamples_minority, resamples_others = _STRING_STRATEGIES[strategy]
-    majority_count = max(class_counts.values())
-    minority_count = min(class_counts.values())
-    minority_classes = [label for label, count in class_counts.items() if count == minority_count]
-    if len(minority_classes) > 1 and resamples_minority != resamples_others and minority_count != majority_count:
-        # imblearn picks one of the tied minority classes based on label order, which is not tracked.
-        raise NotImplementedError("RandomOverSampler minority class is ambiguous")
-    resampled = dict()
-    for label, count in class_counts.items():
-        is_targeted = resamples_minority if label in minority_classes else resamples_others
-        resampled[label] = majority_count if is_targeted else count
-    return resampled
+@multi_guarantee(
+    guarantee_id="SMO-0003",
+    api_endpoints=_SMOTENC_ENDPOINTS,
+    applies_to=("hasna",),
+)
+def smotenc_hasna(context: GuaranteeCalculationContext) -> bool:
+    """
+    SMOTENC rejects missing values in `y` and in continuous features, but treats a missing categorical value as a
+    category of its own. The original samples are kept, so the missing values of
+    `X` are retained, and a synthetic sample takes the most frequent category of its neighbours, which may be missing.
+    Without missing values, none can be created.
+    """
+    if is_labels_output(context):
+        # Missing labels are rejected before resampling.
+        return False
+    hasna = inherit_from_sampler_input(context)
+    return hasna
 
 
-def _resample_with_ratio(class_counts: dict[Any, int], ratio: float) -> dict[Any, int]:
-    if len(class_counts) != 2:
-        raise ValueError("RandomOverSampler supports a float sampling_strategy only for binary targets")
-    majority_count = max(class_counts.values())
-    majority_class = max(class_counts, key=class_counts.get)
-    resampled = dict(class_counts)
-    for label, count in class_counts.items():
-        if label == majority_class:
-            continue
-        # Same arithmetic as imblearn, including truncation towards zero.
-        added = int(majority_count * ratio - count)
-        if added <= 0:
-            raise ValueError("RandomOverSampler sampling_strategy would remove samples from the minority class")
-        resampled[label] = count + added
-    return resampled
+@multi_guarantee(
+    guarantee_id="SMO-0004",
+    api_endpoints=_EXACT_SMOTE_ENDPOINTS,
+    applies_to=("row_count", "shape"),
+)
+def smote_row_count(context: GuaranteeCalculationContext) -> Any:
+    """
+    SMOTE and SMOTENC generate exactly the number of samples that `sampling_strategy` requests for every class, and
+    keep the original samples.
+    """
+    class_counts = get_resampled_class_counts(context, sampling_type="over-sampling")
+    row_count = sum(class_counts.values())
+    if context.property_name == "row_count":
+        return row_count
+    input_shape = inherit_from_sampler_input(context)
+    shape = (row_count, *input_shape[1:])
+    return shape
+
+
+@multi_guarantee(
+    guarantee_id="SMO-0005",
+    api_endpoints=_EXACT_SMOTE_ENDPOINTS,
+    applies_to=("value_counts",),
+    precondition=lambda context: is_labels_output(context),
+)
+def smote_label_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
+    """The class counts of `y` follow from `sampling_strategy`, so that rules see the balance the sampler created."""
+    value_counts = get_resampled_class_counts(context, sampling_type="over-sampling")
+    return value_counts
+
+
+@multi_guarantee(
+    guarantee_id="SMO-0006",
+    api_endpoints=_SMOTE_ENDPOINTS,
+    applies_to=("nunique",),
+    precondition=lambda context: is_labels_output(context),
+)
+def smote_label_nunique(context: GuaranteeCalculationContext) -> int:
+    """Over-samplers keep every sample and only add samples of existing classes, so the classes are unchanged."""
+    return inherit_from_sampler_input(context)
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="SMO-0007",
+    api_endpoints=_SMOTE_ENDPOINTS,
+    applies_to=_SYNTHETIC_FEATURE_STATISTICS,
+    precondition=lambda context: not is_labels_output(context),
+    reason="Synthetic values are interpolated between neighbouring samples, so the new values and their correlations "
+    "depend on the joint distribution",
+)
+def smote_synthetic_feature_statistics() -> None:
+    """The design decision on sampling does not apply to SMOTE-like samplers, as their values are synthetic."""
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="SMO-0008",
+    api_endpoints=_APPROXIMATE_SMOTE_ENDPOINTS,
+    applies_to=("row_count", "shape"),
+    reason="ADASYN, BorderlineSMOTE, and SVMSMOTE decide how many samples to generate per class from the geometry of the "
+    "feature space (e.g., the number of samples in danger), so the class counts differ from sampling_strategy",
+)
+def approximate_smote_row_count() -> None:
+    """ADASYN distributes the samples by density, and the borderline variants skip classes without samples in danger."""
+
+
+@multi_non_derivable_guarantee(
+    guarantee_id="SMO-0009",
+    api_endpoints=_APPROXIMATE_SMOTE_ENDPOINTS,
+    applies_to=("value_counts",),
+    precondition=lambda context: is_labels_output(context),
+    reason="ADASYN, BorderlineSMOTE, and SVMSMOTE decide how many samples to generate per class from the geometry of the "
+    "feature space (e.g., the number of samples in danger), so the class counts differ from sampling_strategy",
+)
+def approximate_smote_label_counts() -> None:
+    """The class counts of `y` are the row counts of each class, which are not derivable."""
+
+
+@multi_guarantee(
+    guarantee_id="ROS-0007",
+    api_endpoints=_RANDOM_OVER_SAMPLER_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def random_over_sampler_index(context: GuaranteeCalculationContext) -> Any:
+    """`RandomOverSampler` returns pandas outputs with a new default index (see `calculate_resampled_index_property`)."""
+    index_property = calculate_resampled_index_property(context)
+    return index_property
+
+
+@multi_guarantee(
+    guarantee_id="SMO-0010",
+    api_endpoints=_SMOTE_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def smote_index(context: GuaranteeCalculationContext) -> Any:
+    """SMOTE-like samplers return pandas outputs with a new default index (see `calculate_resampled_index_property`)."""
+    index_property = calculate_resampled_index_property(context)
+    return index_property
+
+
+def _has_shrinkage(context: GuaranteeCalculationContext) -> bool:
+    """
+    Tests whether `shrinkage` is given. By default (`shrinkage=None`), RandomOverSampler duplicates randomly chosen rows.
+    With shrinkage, it draws a smoothed bootstrap instead: every duplicated row is perturbed with Gaussian noise, whose
+    scale is `shrinkage` times a bandwidth that follows from the standard deviation of each feature.
+    """
+    constructor_kwargs = get_constructor_kwargs(context)
+    has_shrinkage = is_given(constructor_kwargs, keyword="shrinkage")
+    return has_shrinkage

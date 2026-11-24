@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Generator, MutableMapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from typing import List, Optional, Tuple
 
@@ -18,41 +18,55 @@ from dille.util.check_type import check_type
 
 logger = logging.getLogger(__name__)
 
+# NOTE: For all dataclasses in this module, we disable generating the
+# `repr` methods for anything that contains PipelineNode (i.e., parents, children, etc.),
+# as not doing this makes calling the repr method problematically slow, which significantly
+# obstructs the debugability of this module.
 
-@dataclass(kw_only=True)
+
+@dataclass(kw_only=True, eq=False)
 class PipelineNode:
     """Basic tree datastructure representing a pipeline."""
 
     ast_node: nodes.NodeNG
     is_root_node: bool
-    parents: list["PipelineNode"]
-    children: list["PipelineNode"] | None
+    parents: list["PipelineNode"] = field(repr=False)
+    children: list["PipelineNode"] | None = field(repr=False)
 
     def __str__(self):
         s = node_to_string(self.ast_node)
         return s
 
     def as_mapping(self) -> MutableMapping[str, "PipelineNode"]:
-        my_mapping = self._generate_pipeline()
+        logger.error("AS_MAPPING!")
+        visited = set()
+        my_mapping = self._generate_pipeline(visited)
         my_mapping = {key: value for key, value in my_mapping}
         return my_mapping
 
-    def _generate_pipeline(self) -> Generator[Tuple[str, "PipelineNode"], None, None]:
+    def _generate_pipeline(self, visited: set) -> Generator[Tuple[str, "PipelineNode"], None, None]:
+        if id(self) in visited:
+            return
+        visited.add(id(self))
         yield str(self), self
         for parent in self.parents:
-            yield from parent._generate_pipeline()
+            yield from parent._generate_pipeline(visited)
 
     def add_child(self, child: "PipelineNode"):
         if self.children is None:
             self.children = list()
-        if child not in self.children:
+        # We use id here because we only need to identify whether the exact object
+        # is the same. Using `==` would start comparing the entire object, which is
+        # problematically slow.
+        is_new_child = all(id(child) != id(reg) for reg in self.children)
+        if is_new_child:
             self.children.append(child)
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class PipelineCallNode(PipelineNode):
     kwargs: EnrichedKwargs
-    keyword_to_parent_mapping: dict[str, PipelineNode]
+    keyword_to_parent_mapping: dict[str, PipelineNode] = field(repr=False)
     imported_name: Optional[str] = None
 
     def __post_init__(self):
@@ -67,7 +81,7 @@ class PipelineCallNode(PipelineNode):
             return None
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class BrokenPipelineNode(PipelineNode):
     """
     Represents an area in the pipeline where our extractor failed,
@@ -213,7 +227,7 @@ class PipelineExtracter(AstroidCommandHelper[PipelineNode]):
         parents: List[PipelineNode] = list()
         kw_to_parent = dict()
         for keyword in kwargs_.keywords():
-            args = kwargs_.get(keyword)
+            args = kwargs_.get(keyword=keyword)
             if isinstance(args, nodes.NodeNG):
                 args_ = [args]
             else:

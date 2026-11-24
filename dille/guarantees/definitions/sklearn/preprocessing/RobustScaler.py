@@ -1,8 +1,22 @@
+"""
+Guarantees of `sklearn.preprocessing.RobustScaler`, which centers every feature on its median and scales it by its
+interquartile range (both fitted per feature).
+
+- Every feature is scaled on its own, so the structure and missing values are kept.
+- A positive affine transformation preserves the order and the distinct values, so statistics that are invariant to it
+  (e.g., `nunique` and correlations) are kept, and `value_counts` keeps its counts under transformed keys.
+- Affine statistics (e.g., the mean) follow from the fitted center and scale.
+- The result is a NumPy array, unless `set_output` configures another container.
+"""
+
 from numbers import Number
 from typing import Any
 
+import astroid.nodes as nodes
+
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
@@ -10,7 +24,9 @@ from dille.guarantees.calculators.sklearn_util import (
     get_float_output_dtype,
     transformer_output_is_nd_array,
 )
+from dille.guarantees.calculators.value_mapping import map_value_counts
 from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.preprocessing.RobustScaler"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -71,6 +87,31 @@ def robust_scaler_affine_statistics(context: GuaranteeCalculationContext) -> Num
     return scaled_value
 
 
+@multi_guarantee(
+    guarantee_id="RS-0006",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=("value_counts",),
+    precondition=lambda context: _uses_default_scale_definition(context),
+)
+def robust_scaler_value_counts(context: GuaranteeCalculationContext) -> dict[Any, int]:
+    """
+    Maps every distinct value through `z = (x - c) / s` with the fitted median `c` and interquartile range `s`, in the
+    same order of floating-point operations as scikit-learn. Missing values remain missing.
+    """
+    center, scale = _fitted_center_and_scale(context)
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get(keyword="X", obj_type=nodes.NodeNG)
+    mapped = map_value_counts(
+        context,
+        node=data,
+        column=context.target_column,
+        function=lambda value: (float(value) - center) / scale,
+        maps_missing_values=False,
+    )
+    value_counts = mapped.get_property("value_counts")
+    return value_counts
+
+
 def _uses_default_scale_definition(context: GuaranteeCalculationContext) -> bool:
     has_default_range = constructor_value_is(context, parameter="quantile_range", expected=_DEFAULT_QUANTILE_RANGE)
     has_no_unit_variance = constructor_value_is(context, parameter="unit_variance", expected=False)
@@ -80,8 +121,8 @@ def _uses_default_scale_definition(context: GuaranteeCalculationContext) -> bool
 
 def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[float, float]:
     constructor_kwargs = get_constructor_kwargs(context)
-    with_centering = constructor_kwargs.get_const("with_centering")
-    with_scaling = constructor_kwargs.get_const("with_scaling")
+    with_centering = constructor_kwargs.get_const(keyword="with_centering")
+    with_scaling = constructor_kwargs.get_const(keyword="with_scaling")
     if not isinstance(with_centering, bool) or not isinstance(with_scaling, bool):
         # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
         # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
@@ -104,3 +145,14 @@ def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[floa
 )
 def robust_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="RS-0007",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def robust_scaler_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
