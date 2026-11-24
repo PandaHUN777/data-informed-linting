@@ -8,6 +8,8 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import any_column_has_missing_values, inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_dataframe_axis, get_method_endpoints, get_self
 
@@ -94,6 +96,17 @@ def dataframe_bfill_complete_correlation(context: GuaranteeCalculationContext) -
 )
 def dataframe_bfill_correlation() -> None:
     """Some column has missing values, which are filled depending on the row order."""
+
+
+@multi_guarantee(
+    guarantee_id="DF-0080",
+    api_endpoints=_BFILL_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_bfill_index(context: GuaranteeCalculationContext) -> Any:
+    """Filling missing values backwards, along either axis, keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _target_column_has_missing_values(context: GuaranteeCalculationContext) -> bool:

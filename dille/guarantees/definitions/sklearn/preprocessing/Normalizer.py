@@ -7,7 +7,9 @@ from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.preprocessing.Normalizer"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -42,3 +44,14 @@ def normalizer_hasna(context: GuaranteeCalculationContext) -> bool:
 )
 def normalizer_row_scaled_statistics() -> None:
     """The divisor differs per row, so equal values of a feature may become different, and different values equal."""
+
+
+@multi_guarantee(
+    guarantee_id="NRM-0004",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def normalizer_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property

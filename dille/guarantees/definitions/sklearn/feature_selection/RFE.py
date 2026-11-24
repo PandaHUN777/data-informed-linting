@@ -3,6 +3,7 @@
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.sklearn.feature_selection.util import (
@@ -13,6 +14,7 @@ from dille.guarantees.definitions.sklearn.feature_selection.util import (
     inherit_selector_input,
     is_integer,
 )
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.feature_selection.RFE"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.fit_transform", f"{_ENDPOINT}.transform")
@@ -56,3 +58,14 @@ def rfe_structure(context: GuaranteeCalculationContext) -> Any:
         raise ValueError(f"RFE requires a number of features to select, received {n_features_to_select!r}")
     structure = calculate_selected_structure(context, selected_count=selected_count)
     return structure
+
+
+@multi_guarantee(
+    guarantee_id="RFE-0003",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def rfe_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property

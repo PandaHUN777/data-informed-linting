@@ -408,10 +408,16 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
             assert self.fit_property("X", "row_count") == 20000, arguments
             assert self.fit_property("X", "shape") == (20000, len(expected.columns)), arguments
 
-    def test_calculates_columns_but_rejects_row_count_of_columnwise_pandas_concat(self):
+    def test_calculates_structure_of_columnwise_pandas_concat_of_aligned_frames(self):
+        # The inputs have the same index (`index_lineage`), so the rows are aligned one to one.
         self._walk_concatenation('X = pandas.concat([X1, X3], axis="columns")')
         assert self.fit_property("X", "columns") == ["x1", "x2", "x4", "x5"]
         assert self.fit_property("X", "column_count") == 4
+        assert self.fit_property("X", "row_count") == 10000
+        assert self.fit_property("X", "shape") == (10000, 4)
+
+    def test_rejects_row_count_of_columnwise_pandas_concat_of_unrelated_frames(self):
+        self._walk_concatenation('X1 = X1.sample(n=100, replace=True)\nX = pandas.concat([X1, X3], axis="columns")')
         for property_name in ["row_count", "shape"]:
             cause = _assert_caused_by(lambda: self.fit_property("X", property_name), GuaranteeNotDerivableError)
             assert cause.guarantee_id == "PD-0021", property_name
@@ -440,8 +446,15 @@ class TestConcatenationGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "columns") == list(expected.columns)
         assert self.fit_property("X", "value_counts", 2) == expected[2].value_counts().to_dict()
 
-    def test_statistics_of_columnwise_inner_pandas_concat_are_not_derivable(self):
+    def test_calculates_statistics_of_columnwise_inner_pandas_concat_of_aligned_frames(self):
+        data = _load("numeric_uniform_dataset")
         self._walk_concatenation('X = pandas.concat([X1, X3], axis=1, join="inner")')
+        assert self.fit_property("X", "value_counts", "x1") == data["x1"].value_counts().to_dict()
+        assert self.fit_property("X", "nunique", "x1") == data["x1"].nunique()
+        assert self.fit_property("X", "mean", "x1") == pytest.approx(data["x1"].mean())
+
+    def test_statistics_of_columnwise_inner_pandas_concat_of_unrelated_frames_are_not_derivable(self):
+        self._walk_concatenation('X3 = X3.sample(n=100)\nX = pandas.concat([X1, X3], axis=1, join="inner")')
         for property_name in ["value_counts", "nunique", "mean"]:
             cause = _assert_caused_by(lambda: self.fit_property("X", property_name, "x1"), GuaranteeNotDerivableError)
             assert cause.guarantee_id == "PD-0020", property_name
@@ -840,9 +853,18 @@ class TestDropGuarantees(_FitArgumentTestCase):
         assert self.fit_property("X", "dtype", "x3") == "float64"
         # Removing rows cannot introduce missing values.
         assert self.fit_property("X", "hasna", "x3") is False
-        for property_name, column in [("row_count", None), ("shape", None), ("mean", "x3"), ("spearman", "x3")]:
+        for property_name, column in [("mean", "x3"), ("spearman", "x3")]:
             cause = _assert_caused_by(lambda: self.fit_property("X", property_name, column), GuaranteeNotDerivableError)
             assert cause.guarantee_id.startswith("DF-0015-"), property_name
+        # The number of rows that literal index entries remove is known, as the frame has a unique index (`index_lineage`);
+        # how many rows a mask selects is not.
+        if "rows" in body:
+            cause = _assert_caused_by(lambda: self.fit_property("X", "row_count"), GuaranteeNotDerivableError)
+            assert cause.guarantee_id.startswith("SUB-0006"), cause.guarantee_id
+            return
+        expected = self._expected().drop(index=[0, 1] if "[0, 1]" in body else [0])
+        assert self.fit_property("X", "row_count") == len(expected)
+        assert self.fit_property("X", "shape") == (len(expected), len(expected_columns))
         cause = _assert_caused_by(lambda: self.fit_property("X", "hasna", "x1"), GuaranteeNotDerivableError)
         assert cause.guarantee_id.startswith("DF-0016-")
 

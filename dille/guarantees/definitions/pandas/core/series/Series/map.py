@@ -5,8 +5,12 @@ missing. A Series selected from a DataFrame resolves to `DataFrame.map` instead,
 
 from typing import Any
 
+import astroid.nodes as nodes
+
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.value_mapping import MAPPED_VALUE_PROPERTIES, map_elementwise
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.series.Series.util import get_series_method_endpoints
@@ -44,3 +48,16 @@ def series_map_value_statistics(context: GuaranteeCalculationContext) -> Any:
     )
     prop = mapped.get_property(context.property_name)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="SER-0005",
+    api_endpoints=_MAP_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def series_map_index(context: GuaranteeCalculationContext) -> Any:
+    """Mapping the values keeps every row with its index entry."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    series = kwargs.get(keyword="self", obj_type=nodes.NodeNG)
+    index_property = inherit_index_property(context, data=series)
+    return index_property

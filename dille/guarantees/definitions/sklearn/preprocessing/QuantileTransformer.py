@@ -15,8 +15,10 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import constructor_value_is, get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINTS = ("sklearn.preprocessing.QuantileTransformer.fit_transform",)
 
@@ -52,6 +54,17 @@ def quantile_transformer_order_invariants(context: GuaranteeCalculationContext) 
 )
 def quantile_transformer_clipped_order_statistics() -> None:
     """How many values are clipped depends on the data, and on the random subsample."""
+
+
+@multi_guarantee(
+    guarantee_id="QT-0004",
+    api_endpoints=_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def quantile_transformer_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _is_strictly_increasing(context: GuaranteeCalculationContext) -> bool:

@@ -1,4 +1,5 @@
 import logging
+from dataclasses import is_dataclass
 from typing import Any
 
 from dille.data_loading.base_pandas_loader import BasePandasReadCSVPropertyCalculator
@@ -83,6 +84,10 @@ def _wrap_up_object(raw_prop: Any) -> ObjectProxy:
     """Turns any object into a serializable ObjectProxy object."""
     # Wrapping the property if necessary.
     if is_standard_object(raw_prop) or isinstance(raw_prop, ObjectProxy):
+        return raw_prop
+    # TODO: Instances of dataclasses (e.g., the `IndexLineage` values of `index_lineage`) are values in their own right,
+    # which consumers check by type, so they are not wrapped. A registry of property types would make this explicit (#76).
+    if is_dataclass(raw_prop) and not isinstance(raw_prop, type):
         return raw_prop
     # Wrapping it as pandas object.
     if is_supported_pandas_object(obj=raw_prop):

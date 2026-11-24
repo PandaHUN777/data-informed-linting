@@ -10,10 +10,12 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs, get_fitted_input, transformer_output_is_nd_array
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
 
@@ -154,6 +156,17 @@ def pca_component_statistics() -> None:
 )
 def pca_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="PCA-0009",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def pca_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _has_static_component_count(context: GuaranteeCalculationContext) -> bool:

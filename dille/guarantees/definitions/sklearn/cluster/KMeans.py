@@ -8,8 +8,9 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
-from dille.guarantees.decorators import guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import select_target_columns
@@ -100,6 +101,17 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
             context, reason="The number of distinct samples depends on the joint distribution of the features"
         )
     return n_clusters
+
+
+@multi_guarantee(
+    guarantee_id="KM-0006",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=(INDEX_LINEAGE,),
+)
+def kmeans_fit_predict_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """The predicted clusters are an array, which has no index."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _get_input(context: GuaranteeCalculationContext) -> nodes.NodeNG:

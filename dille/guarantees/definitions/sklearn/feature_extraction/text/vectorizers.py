@@ -8,6 +8,7 @@ from typing import Any
 from dille.astroid_tools.kwargs.util import is_given
 from dille.astroid_tools.static_values import resolve_static_value
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -58,6 +59,17 @@ def vectorizer_fixed_vocabulary(context: GuaranteeCalculationContext) -> Any:
 )
 def vectorizer_learned_vocabulary() -> None:
     """`transform` uses the vocabulary of the fit call, which is learned from its text."""
+
+
+@multi_guarantee(
+    guarantee_id="VEC-0003",
+    api_endpoints=_ENDPOINTS,
+    applies_to=(INDEX_LINEAGE,),
+)
+def vectorizer_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """A vectorizer returns a sparse matrix, which has no index (`set_output` cannot wrap it)."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _has_fixed_vocabulary(context: GuaranteeCalculationContext) -> bool:

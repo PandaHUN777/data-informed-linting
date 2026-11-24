@@ -39,6 +39,7 @@ def normaltest(series: Series):
 
 @shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def pearson(series: Series, dataset: DataFrame):
+    """Maps every column to its Pearson correlation with the column; see `spearman` for coefficients that are NaN."""
     prop = dict()
     for col in dataset.columns:
         other_data = preprocess_for_numerical_operation(dataset[col])
@@ -48,6 +49,12 @@ def pearson(series: Series, dataset: DataFrame):
 
 @shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def spearman(series: Series, dataset: DataFrame):
+    """
+    Maps every column to its Spearman correlation with the column. A coefficient is NaN when it is undefined: pandas
+    reports NaN when either column is constant. Guarantees can change coefficients to NaN as well, for columns that an
+    operation adds without variance (e.g., the all-NaN columns of `DataFrame.align`, see `fill_undefined_correlations`).
+    Consumers (e.g., rules) must treat NaN as undefined, rather than as evidence of a weak or a strong correlation.
+    """
     prop = dict()
     for col in dataset.columns:
         other_data = preprocess_for_numerical_operation(dataset[col])
@@ -57,6 +64,7 @@ def spearman(series: Series, dataset: DataFrame):
 
 @shadow_property(is_numerical=True, tags=(CORRELATION_TAG,))
 def kendall(series: Series, dataset: DataFrame):
+    """Maps every column to its Kendall correlation with the column; see `spearman` for coefficients that are NaN."""
     prop = dict()
     for col in dataset.columns:
         other_data = preprocess_for_numerical_operation(dataset[col])

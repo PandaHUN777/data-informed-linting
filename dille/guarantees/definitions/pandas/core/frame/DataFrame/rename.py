@@ -5,6 +5,8 @@ from typing import Any
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
 from dille.astroid_tools.kwargs.util import get_const_dict, is_given
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, INDEX_PROPERTIES, Unknown
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.calculators.shadow_properties.annotations import COLUMN_STATISTIC_TAG, CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
 from dille.guarantees.decorators import multi_guarantee
@@ -47,6 +49,26 @@ def dataframe_rename(context: GuaranteeCalculationContext) -> Any:
     sources = dict(zip(renamed_columns, original_columns))
     prop = inherit_relabelled_property(context, data=df_self, columns=renamed_columns, sources=sources)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0095",
+    api_endpoints=get_method_endpoints(method="rename"),
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_rename_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Renaming only the columns keeps the index. Renaming the index entries may make entries equal, so the index is
+    unknown; the name of the index is kept either way.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    renames_rows = is_given(kwargs, keyword="mapper") and get_dataframe_axis(kwargs) == 0
+    renames_index = is_given(kwargs, keyword="index") or renames_rows
+    if renames_index and context.property_name == INDEX_LINEAGE:
+        lineage = Unknown()
+        return lineage
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property
 
 
 def _get_mapping(context: GuaranteeCalculationContext, *, original_columns: list[Any]) -> dict[Any, Any]:

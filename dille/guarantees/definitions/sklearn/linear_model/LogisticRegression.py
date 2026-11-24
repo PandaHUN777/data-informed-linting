@@ -8,8 +8,9 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
 from dille.guarantees.calculators.sklearn_util import get_fitted_input
-from dille.guarantees.decorators import guarantee, non_derivable_guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee, non_derivable_guarantee
 from dille.guarantees.util import select_target_columns
 
 _ESTIMATOR = "sklearn.linear_model.LogisticRegression"
@@ -60,3 +61,14 @@ def logistic_regression_probability_hasna(context: GuaranteeCalculationContext) 
 )
 def logistic_regression_probability_statistics() -> None:
     """The coefficients are learned from the joint distribution of the features and the labels."""
+
+
+@multi_guarantee(
+    guarantee_id="LOG-0004",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=(INDEX_LINEAGE,),
+)
+def logistic_regression_predict_proba_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """The predicted probabilities are an array, which has no index."""
+    lineage = NoIndex()
+    return lineage

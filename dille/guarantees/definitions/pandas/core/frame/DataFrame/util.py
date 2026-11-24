@@ -5,7 +5,7 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.astroid_tools.kwargs.enriched_kwargs import EnrichedKwargs
-from dille.astroid_tools.kwargs.util import get_const_or_sequence
+from dille.astroid_tools.kwargs.util import argument_equals, get_const_or_sequence
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.annotations import CORRELATION_TAG
 from dille.guarantees.calculators.shadow_properties.registry import load_shadow_properties
@@ -40,6 +40,15 @@ def get_dataframe_axis(kwargs: EnrichedKwargs) -> int:
         raise ValueError(f"DataFrame has no axis {axis!r}")
     normalized_axis = _AXES[axis]
     return normalized_axis
+
+
+def ignores_index(kwargs: EnrichedKwargs) -> bool:
+    """Tests whether `ignore_index` (of `sort_values`, `dropna`, `sample`, ...) replaces the index by a default index."""
+    if not kwargs.has(keyword="ignore_index"):
+        # Methods without the argument keep the index.
+        return False
+    replaces_index = argument_equals(kwargs, keyword="ignore_index", expected=True)
+    return replaces_index
 
 
 def get_subset_columns(context: GuaranteeCalculationContext, *, df_self: nodes.NodeNG) -> list[Any]:

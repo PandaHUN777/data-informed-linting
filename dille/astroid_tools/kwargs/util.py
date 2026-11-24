@@ -20,6 +20,16 @@ def is_given(kwargs: EnrichedKwargs, *, keyword: str) -> bool:
     return is_given_value
 
 
+def argument_equals(kwargs: EnrichedKwargs, *, keyword: str, expected: Any) -> bool:
+    """
+    Tests whether an argument (or its default) is a constant that equals `expected`, like `constructor_value_is` does
+    for the arguments of a constructor. Arguments that are not constants raise a `NotImplementedError`.
+    """
+    value = kwargs.get_const(keyword=keyword)
+    is_expected = value == expected
+    return is_expected
+
+
 def is_literal(value: nodes.NodeNG) -> bool:
     """Tests whether a value is a literal constant or container, whose values are not traced."""
     is_literal_value = isinstance(value, nodes.Const | nodes.List | nodes.Tuple | nodes.Set | nodes.Dict)

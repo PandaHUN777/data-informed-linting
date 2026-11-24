@@ -16,6 +16,7 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.sklearn_util import (
     constructor_value_is,
     get_constructor_kwargs,
@@ -25,6 +26,7 @@ from dille.guarantees.calculators.sklearn_util import (
 )
 from dille.guarantees.calculators.value_mapping import map_value_counts
 from dille.guarantees.decorators import multi_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 
 _ENDPOINT = "sklearn.preprocessing.RobustScaler"
 _TRANSFORM_ENDPOINTS = (f"{_ENDPOINT}.transform", f"{_ENDPOINT}.fit_transform")
@@ -143,3 +145,14 @@ def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[floa
 )
 def robust_scaler_is_nd_array(context: GuaranteeCalculationContext) -> bool:
     return transformer_output_is_nd_array(context)
+
+
+@multi_guarantee(
+    guarantee_id="RS-0007",
+    api_endpoints=_TRANSFORM_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def robust_scaler_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property

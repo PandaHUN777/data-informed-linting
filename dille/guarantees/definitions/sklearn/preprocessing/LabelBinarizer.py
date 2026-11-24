@@ -8,7 +8,8 @@ from typing import Any
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.guarantees.decorators import guarantee
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, NoIndex
+from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.definitions.sklearn.preprocessing.binarization_util import (
     BINARIZED_STATISTICS,
     BINARIZED_STRUCTURE_PROPERTIES,
@@ -41,3 +42,14 @@ def label_binarizer_properties(context: GuaranteeCalculationContext) -> Any:
     layout = build_binarized_layout(context, labels=labels, classes=classes)
     prop = calculate_binarized_property(context, labels=labels, layout=layout)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="LB-0002",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=(INDEX_LINEAGE,),
+)
+def label_binarizer_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """The binarized labels are an array (or a sparse matrix), which has no index; `set_output` does not apply to them."""
+    lineage = NoIndex()
+    return lineage

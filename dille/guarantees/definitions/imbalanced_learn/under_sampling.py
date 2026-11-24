@@ -12,10 +12,14 @@ would report an imbalance that the sampler removed. Consequently, `nunique` may 
 from typing import Any
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import subset_index_property
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
 from dille.guarantees.decorators import multi_guarantee, multi_non_derivable_guarantee
 from dille.guarantees.definitions.imbalanced_learn.util import (
+    calculate_resampled_index_property,
     get_resampled_class_counts,
+    get_sampler_input,
     inherit_from_sampler_input,
     is_labels_output,
 )
@@ -145,6 +149,35 @@ def under_sampler_row_count_from_neighbours() -> None:
 )
 def under_sampler_label_counts_from_neighbours() -> None:
     """The class counts of `y` are the row counts of each class, which are not derivable."""
+
+
+@multi_guarantee(
+    guarantee_id="US-0009",
+    api_endpoints=_RANDOM_UNDER_SAMPLER_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def random_under_sampler_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    `RandomUnderSampler` keeps a subset of the rows of `X` and `y`, with their index entries (arrays for array inputs).
+    `index_lineage` is structural, like `row_count`, so it follows the index at runtime, not the sampling design decision.
+    """
+    data = get_sampler_input(context)
+    index_property = subset_index_property(context, data=data)
+    return index_property
+
+
+@multi_guarantee(
+    guarantee_id="US-0010",
+    api_endpoints=(*_NEAR_MISS_ENDPOINTS, *_TOMEK_LINKS_ENDPOINTS),
+    applies_to=INDEX_PROPERTIES,
+)
+def reindexing_under_sampler_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    `NearMiss` and `TomekLinks` only remove rows, but return pandas outputs with a new default index (see
+    `calculate_resampled_index_property`).
+    """
+    index_property = calculate_resampled_index_property(context)
+    return index_property
 
 
 def _selects_requested_counts(context: GuaranteeCalculationContext) -> bool:

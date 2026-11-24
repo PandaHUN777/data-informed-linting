@@ -10,6 +10,8 @@ import pandas
 
 from dille.astroid_tools.static_values import resolve_static_dtype
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import inherit_index_property
 from dille.guarantees.decorators import multi_guarantee
 from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_self, inherit_column_subset
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -62,3 +64,14 @@ def dataframe_select_dtypes(context: GuaranteeCalculationContext) -> Any:
     selected_columns = list(selected.columns)
     prop = inherit_column_subset(context, data=df_self, columns=selected_columns)
     return prop
+
+
+@multi_guarantee(
+    guarantee_id="DF-0010",
+    api_endpoints=_SELECT_DTYPES_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_select_dtypes_index(context: GuaranteeCalculationContext) -> Any:
+    """Selecting columns by dtype keeps every row with its index entry."""
+    index_property = inherit_index_property(context, data=get_self(context))
+    return index_property

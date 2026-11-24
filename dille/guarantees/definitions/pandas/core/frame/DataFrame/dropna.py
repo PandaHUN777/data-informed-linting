@@ -6,8 +6,20 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
+from dille.guarantees.calculators.index_lineage_helpers import (
+    fresh_index_property,
+    inherit_index_property,
+    subset_index_property,
+)
 from dille.guarantees.decorators import multi_guarantee
-from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import get_method_endpoints, get_subset_columns
+from dille.guarantees.definitions.pandas.core.frame.DataFrame.util import (
+    get_dataframe_axis,
+    get_method_endpoints,
+    get_self,
+    get_subset_columns,
+    ignores_index,
+)
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import get_value_counts_dict
@@ -111,6 +123,28 @@ def dataframe_dropna_rows(context: GuaranteeCalculationContext) -> Any:
         return row_count
     shape = (row_count, *prop[1:])
     return shape
+
+
+@multi_guarantee(
+    guarantee_id="DF-0086",
+    api_endpoints=_DROPNA_ENDPOINTS,
+    applies_to=INDEX_PROPERTIES,
+)
+def dataframe_dropna_index(context: GuaranteeCalculationContext) -> Any:
+    """
+    Removing the rows with missing values keeps a subset of the rows with their index entries; removing columns
+    (`axis=1`) keeps every row. `ignore_index` replaces the index by a default index along either axis.
+    """
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    df_self = get_self(context)
+    if ignores_index(kwargs):
+        index_property = fresh_index_property(context)
+        return index_property
+    if get_dataframe_axis(kwargs) == 1:
+        index_property = inherit_index_property(context, data=df_self)
+        return index_property
+    index_property = subset_index_property(context, data=df_self)
+    return index_property
 
 
 def _get_validated_self(context: GuaranteeCalculationContext) -> nodes.NodeNG:

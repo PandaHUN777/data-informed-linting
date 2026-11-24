@@ -15,6 +15,7 @@ import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.basics import inherit_property
+from dille.guarantees.calculators.index_lineage import INDEX_LINEAGE, INDEX_PROPERTIES, NoIndex
 from dille.guarantees.calculators.sklearn_util import get_fitted_input, transformer_output_is_nd_array
 from dille.guarantees.decorators import guarantee, multi_guarantee
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
@@ -39,7 +40,7 @@ def label_encoder_hasna(context: GuaranteeCalculationContext) -> bool:
     guarantee_id="LE-0002",
     api_endpoint=_ENDPOINT,
     applies_to=("*",),
-    applies_not_to=("hasna", "is_nd_array"),
+    applies_not_to=("hasna", "is_nd_array", *INDEX_PROPERTIES),
 )
 def label_encoder_inherited_properties(context: GuaranteeCalculationContext) -> Any:
     return inherit_property(context, data_parameter="y")
@@ -112,6 +113,17 @@ def label_encoder_inverse_transform_statistics(context: GuaranteeCalculationCont
     if context.property_name == "nunique":
         return present_count
     return decodes_missing_values
+
+
+@multi_guarantee(
+    guarantee_id="LE-0007",
+    api_endpoints=(_ENDPOINT, _TRANSFORM, _INVERSE_TRANSFORM),
+    applies_to=(INDEX_LINEAGE,),
+)
+def label_encoder_index(context: GuaranteeCalculationContext) -> NoIndex:
+    """The encoded (or decoded) labels are an array, which has no index; `set_output` does not apply to them."""
+    lineage = NoIndex()
+    return lineage
 
 
 def _encode_value_counts(context: GuaranteeCalculationContext, *, labels: nodes.NodeNG) -> dict[int, int]:

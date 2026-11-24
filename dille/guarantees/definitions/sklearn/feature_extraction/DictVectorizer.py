@@ -11,6 +11,7 @@ from pandas.api.types import is_numeric_dtype, pandas_dtype
 
 from dille.astroid_tools.types import AstroidName
 from dille.guarantees.calculator import GuaranteeCalculationContext
+from dille.guarantees.calculators.index_lineage import INDEX_PROPERTIES
 from dille.guarantees.calculators.indicators import (
     IndicatorColumn,
     calculate_indicator_correlations,
@@ -19,7 +20,8 @@ from dille.guarantees.calculators.indicators import (
     get_indicator_column,
 )
 from dille.guarantees.calculators.sklearn_util import get_constructor_kwargs
-from dille.guarantees.decorators import guarantee
+from dille.guarantees.decorators import guarantee, multi_guarantee
+from dille.guarantees.definitions.sklearn.transformer_index import calculate_transformer_index_property
 from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
 from dille.guarantees.non_derivable_guarantee import GuaranteeNotDerivableError
 from dille.guarantees.util import get_value_counts_dict, select_target_columns
@@ -117,6 +119,17 @@ def dict_vectorizer_correlation(context: GuaranteeCalculationContext) -> dict[An
     row_count = context.state.property_resolver.get_property(node=frame, property="row_count")
     correlation = _calculate_correlation(context, frame=frame, layout=layout, target=target, row_count=row_count)
     return correlation
+
+
+@multi_guarantee(
+    guarantee_id="DV-0006",
+    api_endpoints=(_ENDPOINT,),
+    applies_to=INDEX_PROPERTIES,
+)
+def dict_vectorizer_index(context: GuaranteeCalculationContext) -> Any:
+    """The index of the output follows from the configured output container (see `calculate_transformer_index_property`)."""
+    index_property = calculate_transformer_index_property(context)
+    return index_property
 
 
 def _get_records_frame(context: GuaranteeCalculationContext) -> nodes.NodeNG:
