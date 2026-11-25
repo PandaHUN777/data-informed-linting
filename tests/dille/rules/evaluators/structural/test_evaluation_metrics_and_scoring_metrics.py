@@ -88,7 +88,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_METRICS)
+        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_METRICS_PATTERN)
 
     def test_report_classification_metrics_on_regressor_predictions(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y_test, predictions)" for metric in CLASSIFICATION_METRIC_FUNCTIONS)
@@ -133,7 +133,42 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_METRICS)
+        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_METRICS_PATTERN)
+
+    def test_allows_ranking_metrics_on_classifier_and_regressor_predictions(self) -> None:
+        # Ranking metrics are neither classification nor regression metrics, so neither task may reject them.
+        ranking_metrics = (
+            "coverage_error",
+            "dcg_score",
+            "label_ranking_average_precision_score",
+            "label_ranking_loss",
+            "ndcg_score",
+        )
+        calls = "\n".join(
+            f"{metric}_{predictor} = sklearn.metrics.{metric}(y_test, {predictor}_predictions)"
+            for metric in ranking_metrics
+            for predictor in ("classifier", "regressor")
+        )
+        source = dedent("""
+            import pandas
+            import sklearn.ensemble
+            import sklearn.metrics
+            import sklearn.model_selection
+            import sklearn.tree
+
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            classifier = sklearn.ensemble.RandomForestClassifier()
+            _fitted_classifier = classifier.fit(X_train, y_train)
+            classifier_predictions = classifier.predict(X_test)
+            regressor = sklearn.tree.DecisionTreeRegressor()
+            _fitted_regressor = regressor.fit(X_train, y_train)
+            regressor_predictions = regressor.predict(X_test)
+            """)
+        source += calls
+        self.walk_script(source)
+        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_METRICS_PATTERN, _DTR_INVALID_METRICS_PATTERN)
 
     def test_report_regression_scoring_function_on_classifier_predictions(self) -> None:
         calls = "\n".join(
@@ -181,7 +216,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_SCORE)
+        assert_not_adds_messages_with_pattern(self, _RFC_INVALID_SCORE_PATTERN)
 
     def test_report_classification_scoring_function_on_regression_predictions(self) -> None:
         calls = "\n".join(
@@ -229,7 +264,7 @@ class TestEvaluationMetricsAndScoringMetrics(DilleCheckerTestCase):
             """)
         source += calls
         self.walk_script(source)
-        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_SCORE)
+        assert_not_adds_messages_with_pattern(self, _DTR_INVALID_SCORE_PATTERN)
 
     def test_allow_unrelated_regression_metric(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y_other, unrelated_predictions)" for metric in REGRESSION_METRIC_FUNCTIONS)

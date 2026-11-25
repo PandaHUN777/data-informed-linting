@@ -1,4 +1,4 @@
-"""Immutable, unordered sklearn endpoint sets used by evaluator defaults."""
+"""Immutable sklearn endpoint sets and parameter names used by evaluator defaults."""
 
 from typing import Final
 
@@ -131,21 +131,34 @@ CLASSIFICATION_METRIC_FUNCTIONS: Final[frozenset[str]] = frozenset(
         "average_precision_score",
         "balanced_accuracy_score",
         "brier_score_loss",
+        "class_likelihood_ratios",
+        "classification_report",
+        "cohen_kappa_score",
         "completeness_score",
+        "confusion_matrix",
+        "d2_log_loss_score",
+        "det_curve",
         "f1_score",
+        "fbeta_score",
         "fowlkes_mallows_score",
         "hamming_loss",
         "hinge_loss",
+        "homogeneity_completeness_v_measure",
         "homogeneity_score",
         "jaccard_score",
         "log_loss",
         "matthews_corrcoef",
+        "multilabel_confusion_matrix",
         "mutual_info_score",
         "normalized_mutual_info_score",
+        "pair_confusion_matrix",
+        "precision_recall_curve",
+        "precision_recall_fscore_support",
         "precision_score",
         "rand_score",
         "recall_score",
         "roc_auc_score",
+        "roc_curve",
         "top_k_accuracy_score",
         "v_measure_score",
         "zero_one_loss",
@@ -166,12 +179,18 @@ REGRESSION_METRIC_FUNCTIONS: Final[frozenset[str]] = frozenset(
         "mean_poisson_deviance",
         "mean_squared_error",
         "mean_squared_log_error",
+        "mean_tweedie_deviance",
         "median_absolute_error",
         "r2_score",
         "root_mean_squared_error",
         "root_mean_squared_log_error",
     }
 )
+
+# Parameter names under which sklearn metric functions receive the predictions being evaluated, in lookup order.
+# `y2` covers `cohen_kappa_score(y1, y2)`. That metric is symmetric, so some calls pass the predictions as `y1`
+# instead; `y2` then holds the true labels, and evaluators find no prediction where they expect one.
+METRIC_PREDICTION_ARGUMENTS: Final[tuple[str, ...]] = ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision", "y2")
 
 
 CLASSIFICATION_SCORING_FUNCTIONS: Final[frozenset[str]] = frozenset(

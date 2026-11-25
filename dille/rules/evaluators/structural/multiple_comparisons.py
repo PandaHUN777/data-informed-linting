@@ -1,6 +1,6 @@
 """Reusable detection of multiple model comparisons on one test-data source."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any, overload
 from weakref import WeakKeyDictionary
@@ -9,7 +9,11 @@ import astroid.nodes as nodes
 
 from dille.astroid_tools.types import AstroidName
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
+from dille.rules.evaluators.sklearn_endpoint_sets import (
+    ALL_EVALUATION_METRIC_FUNCTIONS,
+    ALL_SCORING_FUNCTIONS,
+    METRIC_PREDICTION_ARGUMENTS,
+)
 from dille.rules.evaluators.structural.use_validation_data import DatasetSignatureCache, _dataset_signature
 
 _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = WeakKeyDictionary()
@@ -19,6 +23,7 @@ _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = Wea
 class EvaluationComparisonConfig:
     metric_api_prefix: str
     metric_names: Collection[str]
+    prediction_arguments: Sequence[str]
     prediction_methods: Collection[str]
     prediction_data_parameter: str
     training_data_parameter: str
@@ -29,6 +34,7 @@ class EvaluationComparisonConfig:
 SKLEARN_EVALUATION_COMPARISON_CONFIG = EvaluationComparisonConfig(
     metric_api_prefix="sklearn.metrics.",
     metric_names=ALL_EVALUATION_METRIC_FUNCTIONS | ALL_SCORING_FUNCTIONS,
+    prediction_arguments=METRIC_PREDICTION_ARGUMENTS,
     prediction_methods=("predict", "predict_proba", "predict_log_proba", "decision_function"),
     prediction_data_parameter="X",
     training_data_parameter="X",
@@ -81,7 +87,7 @@ class MultipleComparisonsEvaluator:
 
     def _is_untraceable_prediction(self, context: RuleEvaluationContext) -> bool:
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        prediction = _prediction_argument(kwargs, context.call_node)
+        prediction = _prediction_argument(kwargs, context.call_node, self._config.prediction_arguments)
         if prediction is None:
             result = False  # A missing prediction is malformed for a metric comparison.
             return result
@@ -98,7 +104,7 @@ class MultipleComparisonsEvaluator:
         if endpoint.rsplit(".", 1)[-1] not in self._config.metric_names:
             return None
         kwargs = context.state.node_kwarg_resolver.get(call)
-        prediction = _prediction_argument(kwargs, call)
+        prediction = _prediction_argument(kwargs, call, self._config.prediction_arguments)
         if prediction is None:
             raise ValueError(f"Could not find a prediction argument for {endpoint}.")
         prediction_call = _resolve_assigned_value(prediction, context)
@@ -149,8 +155,8 @@ def no_multiple_comparisons_with_test_data(
     return result
 
 
-def _prediction_argument(kwargs: Any, call: nodes.Call) -> nodes.NodeNG | None:
-    for argument_name in ("y_pred", "y_score", "y_proba", "labels_pred", "pred_decision"):
+def _prediction_argument(kwargs: Any, call: nodes.Call, prediction_arguments: Sequence[str]) -> nodes.NodeNG | None:
+    for argument_name in prediction_arguments:
         if kwargs.has(keyword=argument_name):
             prediction = kwargs.get(keyword=argument_name)
             if isinstance(prediction, nodes.NodeNG):
