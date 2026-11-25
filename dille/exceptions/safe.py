@@ -8,7 +8,18 @@ from typing import Any, Callable, Concatenate, TextIO, overload
 logger = logging.getLogger(__name__)
 
 
-_SHARED_SAFETY_STATE: dict = {"file_handle": None, "run_safe_status": dict()}
+_SHARED_SAFETY_STATE: dict = dict(file_handle=None, run_safe_status=dict(), write_error_log=False)
+
+
+def set_write_error_log(*, write_error_log: bool) -> None:
+    """Sets whether the stack traces of exceptions caught by `safe` are written to the shared log file."""
+    _SHARED_SAFETY_STATE["write_error_log"] = write_error_log
+    logger.debug(f"Updating write error log status to {write_error_log}.")
+
+
+def get_write_error_log() -> bool:
+    write_error_log = _SHARED_SAFETY_STATE["write_error_log"]
+    return write_error_log
 
 
 def set_run_safe(target_method: str, run_safe: bool):
@@ -86,6 +97,9 @@ def _handle_exception(func: Callable, func_tag: str, ex: Exception) -> None:
     if not run_safe:
         logger.warning(f"`RUN_SAFE` is set to False, so `{func}` will now raise exceptions.")
         raise ex
+    if get_write_error_log() is False:
+        logger.error(f"Method `{func.__name__}` raised `{repr(ex)}`.")
+        return None  # The exception is suppressed; its stack trace isn't written to avoid the IO overhead.
     # Log the specific function name and the error encountered.
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     log_file = get_shared_log_file()
