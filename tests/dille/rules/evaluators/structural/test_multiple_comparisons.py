@@ -359,3 +359,40 @@ class TestMultipleComparisons(DilleCheckerTestCase):
         self.walk_script(source)
 
         assert_not_adds_messages_with_pattern(self, f"{MULTIPLE_COMPARISONS_ID}-.*")
+
+
+class TestMultipleComparisonsInSafeMode(DilleCheckerTestCase):
+    # Crashes are part of the behaviour under test: a call whose analysis crashes must not disrupt the others.
+    RUN_SAFE = True
+    TARGET_RULES = [MULTIPLE_COMPARISONS_ID]
+
+    def test_reports_comparison_after_call_with_unsupported_prediction(self) -> None:
+        source = dedent("""
+            import pandas
+            import sklearn.ensemble
+            import sklearn.metrics
+            import sklearn.model_selection
+
+            X = pandas.read_csv("features.csv")
+            y = pandas.read_csv("labels.csv")
+            X_train, X_test, y_train, y_test = sklearn.model_selection.train_test_split(X, y)
+            model_cv = sklearn.ensemble.RandomForestClassifier()
+            predictions_cv = sklearn.model_selection.cross_val_predict(model_cv, X, y)
+            score_cv = sklearn.metrics.accuracy_score(y, predictions_cv)
+            model_a = sklearn.ensemble.RandomForestClassifier()
+            _fitted_a = model_a.fit(X_train, y_train)
+            predictions_a = model_a.predict(X_test)
+            model_b = sklearn.ensemble.RandomForestClassifier()
+            _fitted_b = model_b.fit(X_train, y_train)
+            predictions_b = model_b.predict(X_test)
+            score_a = sklearn.metrics.accuracy_score(y_test, predictions_a)
+            score_b = sklearn.metrics.accuracy_score(y_test, predictions_b)
+            """)
+        ast = self.walk_script(source)
+        expected = [
+            RegexMessageTest.from_node(
+                f"{MULTIPLE_COMPARISONS_ID}-.*", find_node(ast.body, string_match(f"score_{name} = ")).value
+            )
+            for name in ("a", "b")
+        ]
+        assert_adds_messages_strict(self, *expected)

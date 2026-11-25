@@ -5,11 +5,7 @@ import inspect
 import pytest
 import sklearn.metrics
 
-from dille.rules.evaluators.sklearn_endpoint_sets import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
-    ALL_SCORING_FUNCTIONS,
-    METRIC_PREDICTION_ARGUMENTS,
-)
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
 
 
 @pytest.mark.parametrize("metric", sorted(ALL_EVALUATION_METRIC_FUNCTIONS))
@@ -19,10 +15,11 @@ def test_lists_existing_sklearn_metric_function(metric: str) -> None:
 
 
 @pytest.mark.parametrize("metric", sorted(ALL_EVALUATION_METRIC_FUNCTIONS))
-def test_lists_metric_function_with_one_known_prediction_argument(metric: str) -> None:
-    parameters = inspect.signature(getattr(sklearn.metrics, metric)).parameters
-    prediction_arguments = [argument for argument in METRIC_PREDICTION_ARGUMENTS if argument in parameters]
-    assert len(prediction_arguments) == 1, f"{metric} has prediction arguments {prediction_arguments}."
+def test_maps_metric_function_to_its_second_parameter(metric: str) -> None:
+    # The predictions follow the true values, which the multiple-comparisons evaluator relies on when it falls back
+    # to the second positional argument.
+    parameters = list(inspect.signature(getattr(sklearn.metrics, metric)).parameters)
+    assert ALL_EVALUATION_METRIC_FUNCTIONS[metric] == parameters[1]
 
 
 def test_lists_exactly_the_sklearn_scorer_names() -> None:

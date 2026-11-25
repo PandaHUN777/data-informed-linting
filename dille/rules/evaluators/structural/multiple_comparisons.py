@@ -1,6 +1,6 @@
 """Reusable detection of multiple model comparisons on one test-data source."""
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any, overload
 from weakref import WeakKeyDictionary
@@ -8,12 +8,9 @@ from weakref import WeakKeyDictionary
 import astroid.nodes as nodes
 
 from dille.astroid_tools.types import AstroidName
+from dille.exceptions.safe import safe
 from dille.rules.evaluator import RuleEvaluationContext
-from dille.rules.evaluators.sklearn_endpoint_sets import (
-    ALL_EVALUATION_METRIC_FUNCTIONS,
-    ALL_SCORING_FUNCTIONS,
-    METRIC_PREDICTION_ARGUMENTS,
-)
+from dille.rules.evaluators.sklearn_endpoint_sets import ALL_EVALUATION_METRIC_FUNCTIONS, ALL_SCORING_FUNCTIONS
 from dille.rules.evaluators.structural.use_validation_data import DatasetSignatureCache, _dataset_signature
 
 _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = WeakKeyDictionary()
@@ -23,7 +20,9 @@ _COMPARISON_CACHE: WeakKeyDictionary[nodes.Module, dict[nodes.Call, bool]] = Wea
 class EvaluationComparisonConfig:
     metric_api_prefix: str
     metric_names: Collection[str]
-    prediction_arguments: Sequence[str]
+    # Maps metric functions to the parameter that receives the predictions. Calls to other functions in
+    # `metric_names` fall back to their second positional argument.
+    prediction_arguments: Mapping[str, str]
     prediction_methods: Collection[str]
     prediction_data_parameter: str
     training_data_parameter: str
@@ -31,10 +30,13 @@ class EvaluationComparisonConfig:
     preprocessing_methods: Collection[str]
 
 
+__comparison_metric_names = set(ALL_EVALUATION_METRIC_FUNCTIONS)
+__comparison_metric_names.update(ALL_SCORING_FUNCTIONS)
+
 SKLEARN_EVALUATION_COMPARISON_CONFIG = EvaluationComparisonConfig(
     metric_api_prefix="sklearn.metrics.",
-    metric_names=ALL_EVALUATION_METRIC_FUNCTIONS | ALL_SCORING_FUNCTIONS,
-    prediction_arguments=METRIC_PREDICTION_ARGUMENTS,
+    metric_names=frozenset(__comparison_metric_names),
+    prediction_arguments=ALL_EVALUATION_METRIC_FUNCTIONS,
     prediction_methods=("predict", "predict_proba", "predict_log_proba", "decision_function"),
     prediction_data_parameter="X",
     training_data_parameter="X",
@@ -74,7 +76,7 @@ class MultipleComparisonsEvaluator:
         for call in module.nodes_of_class(nodes.Call):
             if call is context.call_node:
                 continue
-            other_record = self._comparison_record(call, context)
+            other_record = self._safe_comparison_record(call, context)
             if other_record is None:
                 continue
             other_model, other_test_source = other_record
@@ -86,14 +88,26 @@ class MultipleComparisonsEvaluator:
         return result
 
     def _is_untraceable_prediction(self, context: RuleEvaluationContext) -> bool:
+        endpoint = context.state.call_name_resolver.resolve(context.call_node)
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        prediction = _prediction_argument(kwargs, context.call_node, self._config.prediction_arguments)
+        prediction = _prediction_argument(kwargs, context.call_node, self._prediction_argument_name(endpoint))
         if prediction is None:
             result = False  # A missing prediction is malformed for a metric comparison.
             return result
         resolved_prediction = _resolve_assigned_value(prediction, context)
         is_untraceable = not isinstance(resolved_prediction, nodes.Call)
         return is_untraceable
+
+    @safe
+    def _safe_comparison_record(
+        self, call: nodes.Call, context: RuleEvaluationContext
+    ) -> tuple[nodes.AssignName, tuple[object, ...] | None] | None:
+        """
+        Comparison record of another call in the module, or `None` when its analysis crashes. A crashing call is
+        thereby ignored instead of disrupting the evaluation of the current call, at the cost of missing any
+        comparison with it.
+        """
+        return self._comparison_record(call, context)
 
     def _comparison_record(
         self, call: nodes.Call, context: RuleEvaluationContext
@@ -104,7 +118,7 @@ class MultipleComparisonsEvaluator:
         if endpoint.rsplit(".", 1)[-1] not in self._config.metric_names:
             return None
         kwargs = context.state.node_kwarg_resolver.get(call)
-        prediction = _prediction_argument(kwargs, call, self._config.prediction_arguments)
+        prediction = _prediction_argument(kwargs, call, self._prediction_argument_name(endpoint))
         if prediction is None:
             raise ValueError(f"Could not find a prediction argument for {endpoint}.")
         prediction_call = _resolve_assigned_value(prediction, context)
@@ -112,6 +126,9 @@ class MultipleComparisonsEvaluator:
             return None
         if not isinstance(prediction_call.func, nodes.Attribute):
             raise TypeError(f"Expected prediction call attribute, received {type(prediction_call.func)}.")
+        # TODO: Predictions passed through numpy functions (e.g., `numpy.argmax(model.predict_proba(X), axis=1)` or
+        # `numpy.expm1(model.predict(X))`) and baselines built with numpy (e.g., `numpy.zeros_like(y_test)`) are
+        # unsupported and raise here.
         if prediction_call.func.attrname not in self._config.prediction_methods:
             raise ValueError(f"Unsupported prediction method {prediction_call.func.attrname}.")
         receiver = prediction_call.func.expr
@@ -136,6 +153,12 @@ class MultipleComparisonsEvaluator:
         record = (model, test_source_signature)
         return record
 
+    def _prediction_argument_name(self, endpoint: str | None) -> str | None:
+        if endpoint is None:
+            return None  # An unresolved call has no known prediction parameter.
+        argument_name = self._config.prediction_arguments.get(endpoint.rsplit(".", 1)[-1])
+        return argument_name
+
 
 @overload
 def no_multiple_comparisons_with_test_data(context: RuleEvaluationContext, *, config: EvaluationComparisonConfig) -> bool: ...
@@ -155,8 +178,8 @@ def no_multiple_comparisons_with_test_data(
     return result
 
 
-def _prediction_argument(kwargs: Any, call: nodes.Call, prediction_arguments: Sequence[str]) -> nodes.NodeNG | None:
-    for argument_name in prediction_arguments:
+def _prediction_argument(kwargs: Any, call: nodes.Call, argument_name: str | None) -> nodes.NodeNG | None:
+    if argument_name is not None:
         if kwargs.has(keyword=argument_name):
             prediction = kwargs.get(keyword=argument_name)
             if isinstance(prediction, nodes.NodeNG):

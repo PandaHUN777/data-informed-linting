@@ -100,6 +100,9 @@ class ChainSplitter(ast.NodeTransformer):
                 previous = node
                 node = node.value
 
+            # TODO: Other expressions, such as comparisons and binary operations, also end the chain without being
+            # extracted, and neither are their operands. For example, `(model.predict_proba(X)[:, 1] > 0.5).astype(int)`
+            # stays a single statement, so the nested prediction call remains hidden from the analysis.
             if not isinstance(node, (ast.Call, ast.Subscript)):
                 # Defines the final iteration.
                 previous = node
