@@ -1,5 +1,5 @@
 from dille.exceptions import DilleException
-from dille.exceptions.safe import create_shared_log_file, get_shared_log_file, safe, set_global_run_safe
+from dille.exceptions.safe import create_shared_log_file, get_shared_log_file, safe, set_global_run_safe, set_write_error_log
 
 
 def test_safe():
@@ -45,6 +45,7 @@ def test_write_to_automatically_created_file():
         raise DilleException("test_write_to_automatically_created_file")
 
     set_global_run_safe(True)
+    set_write_error_log(write_error_log=True)
     __my_angry_method()
     log_file = get_shared_log_file()
     with open(log_file.name, "r") as log_file:
@@ -62,6 +63,7 @@ def test_write_to_self_created_file():
     auto_name = test_write_to_automatically_created_file()
 
     set_global_run_safe(True)
+    set_write_error_log(write_error_log=True)
     log_file = create_shared_log_file()
     assert auto_name != log_file.name, "Expected different name for manually created log."
     with open(log_file.name, "r") as log_file:
@@ -72,6 +74,21 @@ def test_write_to_self_created_file():
         contents = log_file.read()
     assert len(contents) > 0
     assert 'raise DilleException("test_write_to_self_created_file")' in contents
+
+
+def test_does_not_write_to_file_when_error_log_is_disabled():
+    @safe
+    def __my_angry_method():
+        raise DilleException("test_does_not_write_to_file_when_error_log_is_disabled")
+
+    set_global_run_safe(True)
+    set_write_error_log(write_error_log=False)
+    log_file = create_shared_log_file()
+    result = __my_angry_method()
+    assert result is None
+    with open(log_file.name, "r") as log_file:
+        contents = log_file.read()
+    assert len(contents) == 0, "Expected no error log to be written."
 
 
 @safe
