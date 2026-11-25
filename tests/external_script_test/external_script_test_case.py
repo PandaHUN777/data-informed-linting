@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).parent.joinpath("data")
+os.makedirs(SCRIPT_PATH, exist_ok=True)
 SCRIPT_PATH = SCRIPT_PATH.joinpath("my_test_file.py")
 SCRIPT_PATH = SCRIPT_PATH.absolute().resolve()
 
