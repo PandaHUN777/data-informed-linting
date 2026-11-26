@@ -28,7 +28,4 @@ sudo chown -R vscode:vscode /home/vscode/.ssh
 chmod 700 /home/vscode/.ssh
 chmod 400 /home/vscode/.ssh/id_ed25519
 
-# Custom script setup
-chmod +x ../scripts/bumpver_pre_commit_hook.sh
-
 echo Done!
