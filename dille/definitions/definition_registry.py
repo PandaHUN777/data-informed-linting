@@ -74,13 +74,23 @@ class DefinitionRegistry[TDefinition: Definition](ABC):
         endpoints = [definition for definition in self._registry.values() if definition.api_endpoint == api_endpoint]
         return endpoints
 
-    def prune(self, include_prefixes: Optional[Collection[str]] = None, include_tags: Optional[Collection[str]] = None, exclude_tags: Optional[Collection[str]] = None) -> None:
+    def prune(
+        self,
+        include_prefixes: Optional[Collection[str]] = None,
+        include_tags: Optional[Collection[str]] = None,
+        exclude_tags: Optional[Collection[str]] = None,
+    ) -> None:
         kept = self.select(include_prefixes, include_tags, exclude_tags)
         self._registry.clear()
         self.add_many(kept)
         logger.info(f"Pruned {self._definition_name}s, {len(self._registry)} {self._definition_name}s were kept.")
 
-    def select(self, include_prefixes: Optional[Collection[str]] = None, include_tags: Optional[Collection[str]] = None, exclude_tags: Optional[Collection[str]] = None) -> list[TDefinition]:
+    def select(
+        self,
+        include_prefixes: Optional[Collection[str]] = None,
+        include_tags: Optional[Collection[str]] = None,
+        exclude_tags: Optional[Collection[str]] = None,
+    ) -> list[TDefinition]:
         selected = list()
         inc_prefixes = tuple() if include_prefixes is None else tuple(include_prefixes)
         inc_tags = set() if include_tags is None else set(include_tags)
