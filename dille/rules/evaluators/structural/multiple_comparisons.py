@@ -90,7 +90,8 @@ class MultipleComparisonsEvaluator:
     def _is_untraceable_prediction(self, context: RuleEvaluationContext) -> bool:
         endpoint = context.state.call_name_resolver.resolve(context.call_node)
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-        prediction = _prediction_argument(kwargs, context.call_node, self._prediction_argument_name(endpoint))
+        argument_name = self._prediction_argument_name(endpoint)
+        prediction = _prediction_argument(kwargs, context.call_node, argument_name)
         if prediction is None:
             result = False  # A missing prediction is malformed for a metric comparison.
             return result
@@ -156,7 +157,9 @@ class MultipleComparisonsEvaluator:
     def _prediction_argument_name(self, endpoint: str | None) -> str | None:
         if endpoint is None:
             return None  # An unresolved call has no known prediction parameter.
-        argument_name = self._config.prediction_arguments.get(endpoint.rsplit(".", 1)[-1])
+        endpoint_parts = endpoint.rsplit(".", 1)
+        endpoint = endpoint_parts[-1]
+        argument_name = self._config.prediction_arguments.get(endpoint)
         return argument_name
 
 
@@ -179,11 +182,10 @@ def no_multiple_comparisons_with_test_data(
 
 
 def _prediction_argument(kwargs: Any, call: nodes.Call, argument_name: str | None) -> nodes.NodeNG | None:
-    if argument_name is not None:
-        if kwargs.has(keyword=argument_name):
-            prediction = kwargs.get(keyword=argument_name)
-            if isinstance(prediction, nodes.NodeNG):
-                return prediction
+    if argument_name is not None and kwargs.has(keyword=argument_name):
+        prediction = kwargs.get(keyword=argument_name)
+        if isinstance(prediction, nodes.NodeNG):
+            return prediction
     if len(call.args) > 1:
         prediction = call.args[1]
         return prediction
