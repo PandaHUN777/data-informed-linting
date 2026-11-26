@@ -1,6 +1,7 @@
 import pytest
 from pylint.testutils.unittest_linter import UnittestLinter
 
+import dille.exceptions.safe as safe
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.exceptions.dille_exception import DilleException
@@ -63,3 +64,20 @@ def test_default_filters_exclude_unimplemented_entries():
     assert config.guarantee_include_prefixes == tuple()
     assert config.guarantee_include_tags == tuple()
     assert config.guarantee_exclude_tags == ("not implemented",)
+
+
+def test_disables_writing_safe_error_logs_by_default():
+    config = DatasetApiConflictCheckerConfig()
+
+    assert config.write_safe_error_logs is False
+
+
+@pytest.mark.parametrize("write_safe_error_logs", [True, False])
+def test_checker_applies_write_safe_error_logs(monkeypatch: pytest.MonkeyPatch, write_safe_error_logs: bool):
+    # Restores the global `safe` state after the test.
+    monkeypatch.setitem(safe._SHARED_SAFETY_STATE, "write_error_log", not write_safe_error_logs)
+    config = DatasetApiConflictCheckerConfig(write_safe_error_logs=write_safe_error_logs)
+
+    DatasetApiConflictChecker(UnittestLinter(), config=config)
+
+    assert safe.get_write_error_log() is write_safe_error_logs

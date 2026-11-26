@@ -169,6 +169,9 @@ cython_debug/
 
 uv.lock
 
+# Container ignores
+devcontainer-lock.json
+
 # redundant LLM folders
 .claude
 worktrees

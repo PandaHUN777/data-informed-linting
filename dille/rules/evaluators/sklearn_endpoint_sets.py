@@ -1,5 +1,7 @@
-"""Immutable, unordered sklearn endpoint sets used by evaluator defaults."""
+"""Immutable sklearn endpoint sets and mappings used by evaluator defaults."""
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final
 
 CROSS_VALIDATION_ENDPOINTS: Final[frozenset[str]] = frozenset(
@@ -123,54 +125,73 @@ __illegal_stateful_transformation_endpoints.update(f"{prefix}.fit_transform" for
 ILLEGAL_STATEFUL_TRANSFORMATION_ENDPOINTS: Final[frozenset[str]] = frozenset(__illegal_stateful_transformation_endpoints)
 
 
-CLASSIFICATION_METRIC_FUNCTIONS: Final[frozenset[str]] = frozenset(
-    {
-        "accuracy_score",
-        "adjusted_mutual_info_score",
-        "adjusted_rand_score",
-        "average_precision_score",
-        "balanced_accuracy_score",
-        "brier_score_loss",
-        "completeness_score",
-        "f1_score",
-        "fowlkes_mallows_score",
-        "hamming_loss",
-        "hinge_loss",
-        "homogeneity_score",
-        "jaccard_score",
-        "log_loss",
-        "matthews_corrcoef",
-        "mutual_info_score",
-        "normalized_mutual_info_score",
-        "precision_score",
-        "rand_score",
-        "recall_score",
-        "roc_auc_score",
-        "top_k_accuracy_score",
-        "v_measure_score",
-        "zero_one_loss",
-    }
+# The metric function mappings map each sklearn metric function to the parameter that receives the predictions
+# being evaluated.
+CLASSIFICATION_METRIC_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
+    dict(
+        accuracy_score="y_pred",
+        adjusted_mutual_info_score="labels_pred",
+        adjusted_rand_score="labels_pred",
+        average_precision_score="y_score",
+        balanced_accuracy_score="y_pred",
+        brier_score_loss="y_proba",
+        class_likelihood_ratios="y_pred",
+        classification_report="y_pred",
+        # TODO: `cohen_kappa_score(y1, y2)` is symmetric, so calls may pass the predictions as either argument. Like
+        # `y_pred` in the other metrics, the second argument is assumed to hold them; calls that pass the predictions
+        # as `y1` are therefore analysed with the true labels as predictions.
+        cohen_kappa_score="y2",
+        completeness_score="labels_pred",
+        confusion_matrix="y_pred",
+        d2_log_loss_score="y_pred",
+        det_curve="y_score",
+        f1_score="y_pred",
+        fbeta_score="y_pred",
+        fowlkes_mallows_score="labels_pred",
+        hamming_loss="y_pred",
+        hinge_loss="pred_decision",
+        homogeneity_completeness_v_measure="labels_pred",
+        homogeneity_score="labels_pred",
+        jaccard_score="y_pred",
+        log_loss="y_pred",
+        matthews_corrcoef="y_pred",
+        multilabel_confusion_matrix="y_pred",
+        mutual_info_score="labels_pred",
+        normalized_mutual_info_score="labels_pred",
+        pair_confusion_matrix="labels_pred",
+        precision_recall_curve="y_score",
+        precision_recall_fscore_support="y_pred",
+        precision_score="y_pred",
+        rand_score="labels_pred",
+        recall_score="y_pred",
+        roc_auc_score="y_score",
+        roc_curve="y_score",
+        top_k_accuracy_score="y_score",
+        v_measure_score="labels_pred",
+        zero_one_loss="y_pred",
+    )
 )
 
-REGRESSION_METRIC_FUNCTIONS: Final[frozenset[str]] = frozenset(
-    {
-        "d2_absolute_error_score",
-        "d2_pinball_score",
-        "d2_tweedie_score",
-        "explained_variance_score",
-        "max_error",
-        "mean_absolute_error",
-        "mean_absolute_percentage_error",
-        "mean_gamma_deviance",
-        "mean_pinball_loss",
-        "mean_poisson_deviance",
-        "mean_squared_error",
-        "mean_squared_log_error",
-        "median_absolute_error",
-        "r2_score",
-        "root_mean_squared_error",
-        "root_mean_squared_log_error",
-    }
+REGRESSION_METRIC_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
+    dict(
+        d2_absolute_error_score="y_pred",
+        d2_pinball_score="y_pred",
+        d2_tweedie_score="y_pred",
+        explained_variance_score="y_pred",
+        max_error="y_pred",
+        mean_absolute_error="y_pred",
+        mean_absolute_percentage_error="y_pred",
+        mean_gamma_deviance="y_pred",
+        mean_pinball_loss="y_pred",
+        mean_poisson_deviance="y_pred",
+        mean_squared_error="y_pred",
+        mean_squared_log_error="y_pred",
+        mean_tweedie_deviance="y_pred",
+        median_absolute_error="y_pred",
+        r2_score="y_pred",
+        root_mean_squared_error="y_pred",
+        root_mean_squared_log_error="y_pred",
+    )
 )
 
 
@@ -239,7 +260,7 @@ REGRESSION_SCORING_FUNCTIONS: Final[frozenset[str]] = frozenset(
     }
 )
 
-ALL_EVALUATION_METRIC_FUNCTIONS: Final[frozenset[str]] = frozenset(
-    CLASSIFICATION_METRIC_FUNCTIONS | REGRESSION_METRIC_FUNCTIONS
-)
+__all_evaluation_metric_functions = dict(CLASSIFICATION_METRIC_FUNCTIONS)
+__all_evaluation_metric_functions.update(REGRESSION_METRIC_FUNCTIONS)
+ALL_EVALUATION_METRIC_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(__all_evaluation_metric_functions)
 ALL_SCORING_FUNCTIONS: Final[frozenset[str]] = frozenset(CLASSIFICATION_SCORING_FUNCTIONS | REGRESSION_SCORING_FUNCTIONS)

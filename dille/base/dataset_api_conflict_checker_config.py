@@ -52,6 +52,10 @@ class DatasetApiConflictCheckerConfig:
     write_invocation_counts_on_close: bool = False
     invocation_counts_output_file_path: Path = Path("dille_invocation_counts.json")
 
+    # Error logging. When enabled, the stack traces of exceptions caught by `@safe`-decorated methods are
+    # written to a temporary `error_log_*.log` file. Disabled by default to avoid the IO overhead.
+    write_safe_error_logs: bool = False
+
     def __post_init__(self):
         # Paths loaded from a config file are strings; the dataclass is frozen, so we bypass `__setattr__`.
         # TODO: Do something similar for any other path that's specified. Odds are that it currently doesn't work.

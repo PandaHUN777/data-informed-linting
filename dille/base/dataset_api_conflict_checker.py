@@ -9,7 +9,7 @@ from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
 from dille.base.checker_state import CheckerState
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.precomputed.writer import PrecomputeWriter
-from dille.exceptions.safe import safe
+from dille.exceptions.safe import safe, set_write_error_log
 from dille.guarantees.calculator import GuaranteeCalculator
 from dille.guarantees.calculators.shadow import reset_property_calculator
 from dille.guarantees.guarantee_registry import GuaranteeRegistry
@@ -59,6 +59,8 @@ class DatasetApiConflictChecker(BaseChecker):
         state = self._state
 
         state.config = config if config else DatasetApiConflictCheckerConfig()
+        # The `safe` decorator's state is global, so the checker's configuration applies to all `safe` calls.
+        set_write_error_log(write_error_log=state.config.write_safe_error_logs)
         state.invocation_counter = InvocationCounter()
 
         state.data_tracer = DataTracer()
