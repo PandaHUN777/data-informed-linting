@@ -13,16 +13,16 @@ from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
 
 
-def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_parameter, equality_threshold: float) -> bool:
+def no_unequal_cardinalities_by_entropy(
+    context: RuleEvaluationContext, *, data_parameter: str, equality_threshold: float
+) -> bool:
     """
-    We calculate the probability of bias by observing how likely it is
-    that a random split from an uninformative feature (assuming the current
-    feature is uninformative) is picked over a decision point of an informative
-    feature. We determine the likelihood of the random split "beating" the
-    informative split using `p_random_split_beats_signal`, which is repeated
-    for every decision point in the uninformative feature. If the probability
-    of picking the random split is greater than `threshold_problematic_chance`
-    we deem it problematic.
+    Passes when the features have similar numbers of split points. A feature with `n` distinct values has `n - 1`
+    split points, and each feature's share of all split points is the chance that a split chosen uniformly at random
+    belongs to it. The Shannon entropy of these shares, normalised by its maximum (the logarithm of the number of
+    features), is 1 when all features have the same number of split points and approaches 0 when one feature has
+    nearly all of them. The features are deemed equal enough when this normalised entropy exceeds
+    `equality_threshold`. Features with fewer than two distinct values have no split points and are left out.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(keyword=data_parameter)
@@ -30,15 +30,22 @@ def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_
     if len(columns) == 1:
         # If there is only one feature, there is no bias.
         return True
-    cardinalities = list()
+    n_splits = list()
     for column in columns:
         cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
-        cardinalities.append(cardinality)
-    n_splits = [n - 1 for n in cardinalities]
+        feature_splits = cardinality - 1
+        # A feature with fewer than two distinct values (e.g., a constant column) has no split point, so a tree never
+        # selects it and it cannot bias the feature importance. It is left out, as its share of 0 has no logarithm.
+        if feature_splits < 1:
+            continue
+        n_splits.append(feature_splits)
+    if len(n_splits) <= 1:
+        # With at most one feature that can be split on, there are no cardinalities to be unequal.
+        return True
     total_splits = sum(n_splits)
     p_feature_is_selected = [feature_splits / total_splits for feature_splits in n_splits]
     entropy = -sum(p * math.log(p) for p in p_feature_is_selected)
-    n_features = len(columns)
+    n_features = len(n_splits)
     equality = entropy / math.log(n_features)
     equal_enough = equality > equality_threshold
     return equal_enough
@@ -116,6 +123,9 @@ def no_class_imbalance(
         context, target=data_parameter, max_p_value=max_p_value, max_imbalance_ratio=max_imbalance
     )
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    # TODO: `get_const` raises `NotImplementedError` when `sample_weight` is not a constant, which it almost never is
+    # (e.g., `fit(X, y, sample_weight=weights)`), so the rule crashes instead of seeing the mitigation. Checking
+    # `not kwargs.is_default_kwarg(keyword="sample_weight")` would avoid this.
     uses_sample_weight = kwargs.get_const(keyword="sample_weight")
     uses_sample_weight = uses_sample_weight is not None
     # Evaluates whether the imbalance is properly accounted for.
@@ -134,20 +144,20 @@ def no_class_imbalance_without_mitigation(
     value_counts = context.state.property_resolver.get_property(
         node=target_input, property="value_counts", with_any_column=True
     )
-    observed = list(value_counts.values())
+    # A class without samples (e.g., after under-sampling it away) is absent from the data the estimator is fitted on.
+    observed = [count for count in value_counts.values() if count > 0]
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
     has_significant_difference = p_value < max_p_value
-    if has_significant_difference:
-        # TODO: This does not generalize to multiclass issues.
-        ratio = observed[0] / observed[1]
-        if ratio < 1:
-            # This flips the majority and minority classes, as we don't
-            # know whether the first or the second entry is either.
-            ratio = 1 / ratio
-        has_significant_difference = ratio >= max_imbalance_ratio
-        return has_significant_difference
-    return False
+    if not has_significant_difference:
+        # The class counts do not significantly deviate from a uniform distribution, so the classes are balanced.
+        return False
+
+    # The largest ratio among all pairs of classes is the ratio between the largest and the smallest class, so any
+    # pair exceeds the threshold exactly when this pair does. This avoids comparing all O(n^2) pairs of classes.
+    imbalance_ratio = max(observed) / min(observed)
+    has_imbalance = imbalance_ratio >= max_imbalance_ratio
+    return has_imbalance
 
 
 @dataframe_rule()

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,33 @@ def generate_imbalanced_binary_data_labels(output_path: Path, write_to_file: boo
     probs = [defaults.CLASS_IMBALANCE, 1 - defaults.CLASS_IMBALANCE]
     data = np.random.choice(opts, size=(defaults.SAMPLE_SIZE, 1), p=probs)
     df = pd.DataFrame(data, columns=["y"])
+    if write_to_file:
+        df.to_csv(output_path, index=False)
+    return df
+
+
+_IMBALANCED_MULTICLASS_PROPORTIONS = (0.45, 0.45, 0.10)
+
+
+@is_data_generator("imbalanced_multiclass_labels")
+def generate_imbalanced_multiclass_data_labels(
+    output_path: Path,
+    *,
+    class_proportions: Sequence[float] = _IMBALANCED_MULTICLASS_PROPORTIONS,
+    write_to_file: bool = True,
+) -> pd.DataFrame:
+    """
+    Labels whose two largest classes are equally sized, while a third class is a small minority. The imbalance is
+    only visible when the minority class is compared with the larger classes.
+    """
+    np.random.seed(defaults.SEED)
+    entries = list()
+    for label, proportion in enumerate(class_proportions):
+        class_size = round(defaults.SAMPLE_SIZE * proportion)
+        entries.extend([label] * class_size)
+
+    np.random.shuffle(entries)
+    df = pd.DataFrame(entries, columns=["y"])
     if write_to_file:
         df.to_csv(output_path, index=False)
     return df

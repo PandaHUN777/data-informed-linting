@@ -93,6 +93,8 @@ def use_random_train_and_test_data(
 
 
 def _get_function_with_name(train_pipeline: Mapping, func_name: str) -> List[PipelineCallNode]:
+    # TODO: `func.attrname` raises `AttributeError` for calls to a bare name (e.g., `list(...)`), should one reach the
+    # pipeline.
     func_with_name = [
         node
         for node in train_pipeline.values()

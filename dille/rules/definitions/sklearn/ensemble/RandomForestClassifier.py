@@ -300,6 +300,9 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
     # avoid correlation.
     no_wide_data = column_count < wide_data_threshold
+    # TODO: This contradicts the comment above: wide data always fails, whatever `max_features` is, so no setting
+    # satisfies both this rule and RFC-0107 on 500 or more columns. It should probably be
+    # `reasonably_small or not no_wide_data`.
     return reasonably_small and no_wide_data
 
 
@@ -387,7 +390,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
 def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     """
     The subtrees used in random forest models grow very large when you
-    train them you train them on large datasets, making them performance
+    train them on large datasets, making them performance
     inefficient and likely to overfit. It is recommended to manage this
     size tuning the following hyperparameters: max_leaf_nodes, max_depth,
     and min_samples_leaf. (see scikit-learn (#8594, #8721))
@@ -398,6 +401,8 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         raise RuntimeError("Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
     all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
+    # TODO: `SetToAnything` only checks whether a parameter is passed, so explicitly passing an unconstrained value
+    # (e.g., `max_depth=None`, `max_leaf_nodes=None`, or `min_samples_leaf=1`) counts as constraining the trees.
     trees_are_constrained = any(
         has_expected_parameters(constructor, context, expected_parameters=expected) for expected in all_expected
     )
@@ -405,14 +410,16 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
-    if not isinstance(labels, nodes.NodeNG):
-        raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
-    row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
+    features = kwargs.get(keyword=_PREDICTOR_PARAMETER)
+    if not isinstance(features, nodes.NodeNG):
+        raise TypeError("features must be astroid.nodes.NodeNG, not", type(features))
+    row_count = context.state.property_resolver.get_property(node=features, property="row_count", with_any_column=True)
     minimum_row_count = 100_000
     if row_count < minimum_row_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    # TODO: This repeats the `trees_are_constrained` check above, which already returned if any parameter was passed,
+    # so `is_managed` is always False here.
     is_managed = any(not hyperparams.is_default_kwarg(keyword=p) for p in target_params)
     return is_managed
 
@@ -429,10 +436,10 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     max_prop_ratio = 0.7
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
-    if not isinstance(labels, nodes.NodeNG):
-        raise TypeError("labels must be astroid.nodes.NodeNG")
-    column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
+    features = kwargs.get(keyword=_PREDICTOR_PARAMETER)
+    if not isinstance(features, nodes.NodeNG):
+        raise TypeError("features must be astroid.nodes.NodeNG")
+    column_count = context.state.property_resolver.get_property(node=features, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
@@ -451,7 +458,7 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     variable importance measures under predictor correlation.)
     """
     # TODO: Add this rule to RandomForestClassifier.feature_importances_
-    # TODO: Add thsi rule to sklearn.inspection.permutation_importance
+    # TODO: Add this rule to sklearn.inspection.permutation_importance
     low_enough = no_high_pairwise_spearman_correlation(
         data_parameter=_PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8
     )

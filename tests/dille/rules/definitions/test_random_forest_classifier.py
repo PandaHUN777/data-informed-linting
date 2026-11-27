@@ -110,6 +110,34 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         expected_msg = RegexMessageTest.from_node(msg_id_pattern=IMBALANCE_RULE_ID, node=rf_fit_call_expr.value)
         assert_adds_messages(self, expected_msg)
 
+    def test_reports_class_imbalance_of_minority_class_beyond_two_largest_classes(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "imbalanced_multiclass_labels"])
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(IMBALANCE_RULE_ID, fit.value))
+
+    def test_allows_balanced_multiclass_labels(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "multiclass_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, IMBALANCE_RULE_ID)
+
+    def test_allows_balanced_classes_besides_classes_without_samples(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        original_get_property = PropertyResolver.get_property
+
+        def get_property(*args, **kwargs):
+            if kwargs.get("property") == "value_counts":
+                # E.g., the class counts after under-sampling a class to zero samples.
+                return {0: 5000, 1: 5000, 2: 0}
+            return original_get_property(*args, **kwargs)
+
+        with patch.object(PropertyResolver, "get_property", get_property):
+            self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, IMBALANCE_RULE_ID)
+
     def test_identical_train_an_test_pipelines_is_correct(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
 
