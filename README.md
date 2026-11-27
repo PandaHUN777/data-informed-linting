@@ -70,7 +70,7 @@ guarantee_exclude_tags = ["not implemented"]
 
 Errors that Dille recovers from during analysis are logged, but their stack traces
 are not written to a file by default. Set `write_safe_error_logs = true` to write
-them to a temporary `error_log_*.log` file.
+them to a temporary `dille_v<version>_error_log_*.log` file.
 
 
 ## Development

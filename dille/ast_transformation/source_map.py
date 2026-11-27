@@ -18,10 +18,10 @@ from weakref import WeakKeyDictionary
 import astroid.nodes as nodes
 
 from dille.ast_transformation.origin import NodeOrigin, SourceSpan, get_trace
+from dille.util.dille_file_names import dille_file_name
 
 logger = logging.getLogger(__name__)
 
-_SOURCE_MAP_SUFFIX = ".dille-trace.pkl"
 _SOURCE_MAP_FORMAT_VERSION = 1
 
 # Caches the source maps of analyzed modules; entries are removed when astroid releases the module.
@@ -84,7 +84,8 @@ class _SourceMapUnpickler(pickle.Unpickler):
 
 def get_source_map_path(transformed_path: Path) -> Path:
     """Returns the path of the source map that belongs to the transformed file."""
-    source_map_path = transformed_path.with_name(f"{transformed_path.stem}{_SOURCE_MAP_SUFFIX}")
+    source_map_name = dille_file_name(f"source_map_{transformed_path.stem}.pickle")
+    source_map_path = transformed_path.with_name(source_map_name)
     return source_map_path
 
 

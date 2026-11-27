@@ -5,11 +5,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dille.exceptions.dille_exception import DilleException
+from dille.util.dille_file_names import dille_file_name
 
 logger = logging.getLogger(__name__)
 
 _APP_ROOT = Path(__file__).absolute().resolve().parent.parent
 _PROJECT_ROOT = _APP_ROOT.parent
+
+# The default paths are formatted as Dille's own files; paths that are specified in the configuration are used as is.
+_DEFAULT_GLOBAL_PRECOMPUTED_FILE_NAME = dille_file_name("precomputed_global.pickle")
+_DEFAULT_LOCAL_PRECOMPUTED_FILE_NAME_FORMAT = dille_file_name("precomputed_{file_name}.pickle", hidden=True)
+_DEFAULT_INVOCATION_COUNTS_FILE_NAME = dille_file_name("invocation_counts.json")
 
 
 @dataclass(frozen=True, eq=True)
@@ -25,7 +31,7 @@ class DatasetApiConflictCheckerConfig:
     # TODO: Merge `global_precomputed_output_file_path` with `global_precomputed_input_file_path`.
     # They're redundant and using them is confusing as they're too easy to mix up.
     global_precomputed_output_file_path: Path | None = _PROJECT_ROOT.joinpath("data").joinpath(
-        "global_precomputed_properties.pickle"
+        _DEFAULT_GLOBAL_PRECOMPUTED_FILE_NAME
     )
 
     # Precompute config
@@ -34,7 +40,7 @@ class DatasetApiConflictCheckerConfig:
 
     # Resources.
     global_precomputed_input_file_path: Path | None = None
-    local_precomputed_properties_file_name_format: str = ".dille_precomputed_{file_name}.pickle"
+    local_precomputed_properties_file_name_format: str = _DEFAULT_LOCAL_PRECOMPUTED_FILE_NAME_FORMAT
 
     rule_definition_packages: tuple[str, ...] = ("dille.rules.definitions",)
     guarantee_definition_packages: tuple[str, ...] = ("dille.guarantees.definitions",)
@@ -50,10 +56,10 @@ class DatasetApiConflictCheckerConfig:
     # Invocation counting. When enabled, the number of (erroneous) rule and guarantee invocations
     # is written to `invocation_counts_output_file_path` as JSON when the checker closes.
     write_invocation_counts_on_close: bool = False
-    invocation_counts_output_file_path: Path = Path("dille_invocation_counts.json")
+    invocation_counts_output_file_path: Path = Path(_DEFAULT_INVOCATION_COUNTS_FILE_NAME)
 
     # Error logging. When enabled, the stack traces of exceptions caught by `@safe`-decorated methods are
-    # written to a temporary `error_log_*.log` file. Disabled by default to avoid the IO overhead.
+    # written to a temporary `dille_v<version>_error_log_*.log` file. Disabled by default to avoid the IO overhead.
     write_safe_error_logs: bool = False
 
     def __post_init__(self):

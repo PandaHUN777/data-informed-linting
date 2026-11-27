@@ -19,6 +19,10 @@ from dille.ast_transformation.steps.trace_decorator import trace_untraced_nodes
 from dille.ast_transformation.steps.well_defined_loop_unroller import WellDefinedLoopUnroller
 from dille.exceptions.decorator import raise_as
 from dille.exceptions.safe import safe
+from dille.util.dille_file_names import dille_file_name
+
+# The module that the self-defined functions and classes are extracted to.
+_AUXILIARY_MODULE_FILE_NAME = "auxiliary.py"
 
 
 class ASTPreprocessingError(Exception):
@@ -51,7 +55,7 @@ def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
         # Doesn't transform anything, but allows us to trace the code back to the original script.
         IdentityTracer(),
         # Extracts function and class definitions to a seprate file
-        ExtractSelfDefinedFunctionsAndClasses(output_path=directory.joinpath("dil_auxiliary.py")),
+        ExtractSelfDefinedFunctionsAndClasses(output_path=directory.joinpath(dille_file_name(_AUXILIARY_MODULE_FILE_NAME))),
         # Removes all self-defined functions from the code and writes their logic inline.
         SelfDefinedFunctionUnfolder(),
         # Removes all inplace assignments.

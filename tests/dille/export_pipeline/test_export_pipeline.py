@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.extract_pipeline.pipeline_exporter import PipelineExporter
+from dille.util.dille_file_names import dille_file_name
 from tests.resources.resource_management import load_data_based_script
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
@@ -31,7 +32,7 @@ class TestPipelineExport(DilleCheckerTestCase):
         _ = self.walk_script(script)
 
         exporter = PipelineExporter(self.checker)
-        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, suffix=".puml") as tmp_file:
+        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, prefix=dille_file_name("export_"), suffix=".puml") as tmp_file:
             exporter.export(Path(tmp_file.name))
 
             _ = tmp_file.read()
@@ -44,7 +45,7 @@ class TestPipelineExport(DilleCheckerTestCase):
         self.walk_script(script)
 
         exporter = PipelineExporter(self.checker, export_format="json")
-        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, suffix=".json") as tmp_file:
+        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, prefix=dille_file_name("export_"), suffix=".json") as tmp_file:
             exporter.export(Path(tmp_file.name))
             exported = tmp_file.read()
 
