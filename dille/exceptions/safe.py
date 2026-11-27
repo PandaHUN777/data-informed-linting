@@ -48,9 +48,7 @@ def get_run_safe_status() -> dict:
 
 def create_shared_log_file() -> TextIO:
     temp_file_name_prefix = dille_file_name(_ERROR_LOG_NAME_PREFIX)
-    temp_file = tempfile.NamedTemporaryFile(
-        mode="a", delete=False, prefix=temp_file_name_prefix, suffix=_ERROR_LOG_EXTENSION
-    )
+    temp_file = tempfile.NamedTemporaryFile(mode="a", delete=False, prefix=temp_file_name_prefix, suffix=_ERROR_LOG_EXTENSION)
     _SHARED_SAFETY_STATE["file_handle"] = temp_file
     logger.info(f"Created new error log at: {temp_file.name}")
     return temp_file  # type: ignore
