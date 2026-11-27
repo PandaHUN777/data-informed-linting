@@ -134,20 +134,20 @@ def no_class_imbalance_without_mitigation(
     value_counts = context.state.property_resolver.get_property(
         node=target_input, property="value_counts", with_any_column=True
     )
-    observed = list(value_counts.values())
+    # A class without samples (e.g., after under-sampling it away) is absent from the data the estimator is fitted on.
+    observed = [count for count in value_counts.values() if count > 0]
     expected = [sum(observed) / len(observed)] * len(observed)
     _, p_value = stats.chisquare(observed, f_exp=expected)
     has_significant_difference = p_value < max_p_value
-    if has_significant_difference:
-        # TODO: This does not generalize to multiclass issues.
-        ratio = observed[0] / observed[1]
-        if ratio < 1:
-            # This flips the majority and minority classes, as we don't
-            # know whether the first or the second entry is either.
-            ratio = 1 / ratio
-        has_significant_difference = ratio >= max_imbalance_ratio
-        return has_significant_difference
-    return False
+    if not has_significant_difference:
+        # The class counts do not significantly deviate from a uniform distribution, so the classes are balanced.
+        return False
+
+    # The largest ratio among all pairs of classes is the ratio between the largest and the smallest class, so any
+    # pair exceeds the threshold exactly when this pair does. This avoids comparing all O(n^2) pairs of classes.
+    imbalance_ratio = max(observed) / min(observed)
+    has_imbalance = imbalance_ratio >= max_imbalance_ratio
+    return has_imbalance
 
 
 @dataframe_rule()
