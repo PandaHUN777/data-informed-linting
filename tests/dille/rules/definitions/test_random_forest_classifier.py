@@ -18,6 +18,7 @@ from tests.util.regex_message_test import (
 
 MAX_SAMPLES_RULE_ID = "RFC-0104"
 EXPLICIT_MAX_SAMPLES_RULE_ID = "RFC-0110"
+DATA_MAX_SAMPLES_RULE_ID = "RFC-0111"
 UNCONSTRAINED_TREES_RULE_ID = "RFC-0106"
 DISPROPORTIONATE_FEATURE_COUNT_RULE_ID = "RFC-0107"
 IMBALANCE_RULE_ID = "RFC-0102"
@@ -31,6 +32,7 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
     TARGET_RULES = [
         MAX_SAMPLES_RULE_ID,
         EXPLICIT_MAX_SAMPLES_RULE_ID,
+        DATA_MAX_SAMPLES_RULE_ID,
         UNCONSTRAINED_TREES_RULE_ID,
         DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
         IMBALANCE_RULE_ID,
@@ -89,6 +91,48 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_allows_large_absolute_max_samples_without_comparing_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 9,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=9000")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, MAX_SAMPLES_RULE_ID)
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_reports_large_absolute_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 9,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=9000")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_allows_small_absolute_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 1,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=1000")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, DATA_MAX_SAMPLES_RULE_ID)
+
+    def test_reports_large_fractional_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=0.8")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_default_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
 
     def test_allows_unconstrained_trees_for_small_data(self) -> None:
         script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
