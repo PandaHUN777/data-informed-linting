@@ -17,6 +17,7 @@ from tests.util.regex_message_test import (
 )
 
 MAX_SAMPLES_RULE_ID = "RFC-0104"
+EXPLICIT_MAX_SAMPLES_RULE_ID = "RFC-0110"
 UNCONSTRAINED_TREES_RULE_ID = "RFC-0106"
 DISPROPORTIONATE_FEATURE_COUNT_RULE_ID = "RFC-0107"
 IMBALANCE_RULE_ID = "RFC-0102"
@@ -29,6 +30,7 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [
         MAX_SAMPLES_RULE_ID,
+        EXPLICIT_MAX_SAMPLES_RULE_ID,
         UNCONSTRAINED_TREES_RULE_ID,
         DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
         IMBALANCE_RULE_ID,
@@ -50,6 +52,43 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, MAX_SAMPLES_RULE_ID)
+
+    def test_reports_default_max_samples(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_explicit_max_samples_at_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=0.8")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(EXPLICIT_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_explicit_max_samples_set_to_the_default(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=None")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(EXPLICIT_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_allows_default_max_samples_when_ignoring_defaults(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_allows_explicit_max_samples_below_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
 
     def test_allows_unconstrained_trees_for_small_data(self) -> None:
         script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
