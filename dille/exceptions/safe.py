@@ -5,8 +5,14 @@ import traceback
 from functools import wraps
 from typing import Any, Callable, Concatenate, TextIO, overload
 
+from dille.util.dille_file_names import dille_file_name
+
 logger = logging.getLogger(__name__)
 
+
+# `tempfile` appends a random token to the prefix of the error log's name.
+_ERROR_LOG_NAME_PREFIX = "error_log_"
+_ERROR_LOG_EXTENSION = ".log"
 
 _SHARED_SAFETY_STATE: dict = dict(file_handle=None, run_safe_status=dict(), write_error_log=False)
 
@@ -41,7 +47,10 @@ def get_run_safe_status() -> dict:
 
 
 def create_shared_log_file() -> TextIO:
-    temp_file = tempfile.NamedTemporaryFile(mode="a", delete=False, suffix=".log", prefix="error_log_")
+    temp_file_name_prefix = dille_file_name(_ERROR_LOG_NAME_PREFIX)
+    temp_file = tempfile.NamedTemporaryFile(
+        mode="a", delete=False, prefix=temp_file_name_prefix, suffix=_ERROR_LOG_EXTENSION
+    )
     _SHARED_SAFETY_STATE["file_handle"] = temp_file
     logger.info(f"Created new error log at: {temp_file.name}")
     return temp_file  # type: ignore

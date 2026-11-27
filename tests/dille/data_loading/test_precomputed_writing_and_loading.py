@@ -5,12 +5,16 @@ import pytest
 from pylint.testutils.output_line import MessageTest
 
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.util.dille_file_names import dille_file_name
 from tests.util.dille_bulk_checker_test_case import DilleBulkCheckerTestCase
+
+GLOBAL_PRECOMPUTED_FILE_PATH = Path(dille_file_name("precomputed.pickle"))
+LOCAL_PRECOMPUTED_FILE_NAME_FORMAT = dille_file_name("precomputed_{file_name}.pickle", hidden=True)
 
 SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     data_backend="complete_dataset",
     create_precomputed_files_on_close=True,
-    global_precomputed_output_file_path=Path("precomputed.pickle"),
+    global_precomputed_output_file_path=GLOBAL_PRECOMPUTED_FILE_PATH,
     precompute_writer_type="pickle",
     rule_include_tags=("data",),
 )
@@ -18,7 +22,7 @@ SAMPLED_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
 PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
     data_backend="precomputed",
     create_precomputed_files_on_close=False,
-    global_precomputed_input_file_path=Path("precomputed.pickle"),
+    global_precomputed_input_file_path=GLOBAL_PRECOMPUTED_FILE_PATH,
     precompute_loader_type="pickle",
     rule_include_tags=("data",),
 )
@@ -26,13 +30,13 @@ PRECOMP_GLOBAL_CONFIG = DatasetApiConflictCheckerConfig(
 SAMPLED_LOCAL_CONFIG = replace(
     SAMPLED_GLOBAL_CONFIG,
     global_precomputed_output_file_path=None,
-    local_precomputed_properties_file_name_format=".dille_precomputed_{file_name}.pickle",
+    local_precomputed_properties_file_name_format=LOCAL_PRECOMPUTED_FILE_NAME_FORMAT,
     rule_include_tags=("data",),
 )
 PRECOMP_LOCAL_CONFIG = replace(
     PRECOMP_GLOBAL_CONFIG,
     global_precomputed_input_file_path=None,
-    local_precomputed_properties_file_name_format=".dille_precomputed_{file_name}.pickle",
+    local_precomputed_properties_file_name_format=LOCAL_PRECOMPUTED_FILE_NAME_FORMAT,
     rule_include_tags=("data",),
 )
 

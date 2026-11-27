@@ -16,6 +16,7 @@ import pytest
 from dille.ast_transformation.origin import SourceSpan, get_trace, set_trace
 from dille.ast_transformation.source_map import SourceMap, build_source_map, find_original_span, get_source_map_path
 from dille.ast_transformation.steps.identity_tracer import IdentityTracer
+from dille.util.dille_file_names import dille_file_name
 
 TRANSFORMED_CALL_SPAN = SourceSpan(lineno=2, col_offset=4, end_lineno=2, end_col_offset=8)
 ORIGINAL_CALL_SPAN = SourceSpan(lineno=1, col_offset=4, end_lineno=1, end_col_offset=8)
@@ -88,7 +89,7 @@ class TestSourceMap:
 
         assert source_map_path.parent == tmp_path
         assert source_map_path != transformed_path
-        assert source_map_path.suffix == ".pkl"
+        assert source_map_path.name == dille_file_name("source_map_script.pickle")
 
 
 class TestBuildSourceMap:

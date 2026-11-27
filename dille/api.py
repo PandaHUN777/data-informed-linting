@@ -14,9 +14,12 @@ from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.exceptions.decorator import raise_as_dille_exception
 from dille.exceptions.dille_exception import DilleException
 from dille.extract_pipeline.pipeline_exporter import export_pipeline
+from dille.util.dille_file_names import dille_file_name
 from dille.util.virtual_file import virtual_tmp_dir
 
 logger = logging.getLogger(__name__)
+
+_ANALYSIS_DIRECTORY_NAME = "analysis"
 
 
 @raise_as_dille_exception
@@ -61,7 +64,9 @@ def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: 
     # `dille.ast_transformation.source_map.find_original_span`, but the source maps are deleted along with the
     # transformed copies when `_do_analysis` returns, so they must be loaded (or the pipelines exported) before then.
     my_checker = _get_dille_checker(linter)
-    output_path = Path(path).with_suffix(f".export.{export_format}")
+    input_py_path = Path(path)
+    input_py_name = dille_file_name(f"export_{input_py_path.stem}.{export_format}")
+    output_path = input_py_path.with_name(input_py_name)
     export_pipeline(my_checker, output_path, export_format=export_format)
     return str(output_path)
 
@@ -106,12 +111,13 @@ def _do_analysis(linter: PyLinter, paths: List[str]) -> Dict[str, str]:
     Returns a mapping from the paths of the transformed copies to the paths of their original files.
     """
     trans_to_input_py_path_mapping = dict()
-    with virtual_tmp_dir() as temp_dir_str:
+    with virtual_tmp_dir(name=_ANALYSIS_DIRECTORY_NAME) as temp_dir_str:
         temp_dir = Path(temp_dir_str)
         for index, input_path in enumerate(paths):
             input_py_path = Path(input_path)
             # Each file gets its own directory, so files with the same name (and their auxiliary files) don't collide.
-            trans_py_path = temp_dir.joinpath(str(index), input_py_path.name)
+            file_name = dille_file_name(f"transformed_{input_py_path.name}")
+            trans_py_path = temp_dir.joinpath(str(index), file_name)
             trans_py_path.parent.mkdir()
             # TODO: Because `preprocess_pyfile` has the `safe` decorator, failed AST transformations
             # cause the output file to not exist. In turn, this raises the F0001 Pylint error, which

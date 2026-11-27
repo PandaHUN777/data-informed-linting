@@ -10,6 +10,7 @@ import astroid.nodes as nodes
 from pylint.testutils.output_line import MessageTest
 
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.util.dille_file_names import dille_file_name
 from tests.resources.resource_management import DEFAULT_PRECOMPUTED_DIRECTORY, load_data_based_script
 from tests.util.capture_log_handler import CaptureLogHandler
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
@@ -38,7 +39,7 @@ class DilleBulkCheckerTestCase:
         data_backend="complete_dataset",
         create_precomputed_files_on_close=True,
         precompute_writer_type="pickle",
-        global_precomputed_output_file_path=Path("precomputed.pickle"),
+        global_precomputed_output_file_path=Path(dille_file_name("precomputed.pickle")),
     )
     _results: ClassVar[dict[tuple[DatasetApiConflictCheckerConfig, str, tuple[str, ...]], BulkTestResult]] = dict()
 
@@ -112,13 +113,15 @@ class DilleBulkCheckerTestCase:
             suffix = "_".join((Path(script).stem, *datasets))
             config = replace(
                 config,
-                local_precomputed_properties_file_name_format=f".dille_precomputed_{{file_name}}_{suffix}.pickle",
+                local_precomputed_properties_file_name_format=dille_file_name(
+                    f"precomputed_{{file_name}}_{suffix}.pickle", hidden=True
+                ),
             )
         return config
 
     def _precomputed_path(self, script: str, datasets: tuple[str, ...]) -> Path:
         dataset_suffix = "_".join(datasets)
-        file_name = f"{Path(script).stem}_{dataset_suffix}.pickle"
+        file_name = dille_file_name(f"precomputed_{Path(script).stem}_{dataset_suffix}.pickle")
         path = DEFAULT_PRECOMPUTED_DIRECTORY.joinpath(file_name)
         return path
 
