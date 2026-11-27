@@ -13,7 +13,9 @@ from dille.rules.dataframe_rule import dataframe_rule
 from dille.rules.evaluator import RuleEvaluationContext
 
 
-def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_parameter, equality_threshold: float) -> bool:
+def no_unequal_cardinalities_by_entropy(
+    context: RuleEvaluationContext, *, data_parameter: str, equality_threshold: float
+) -> bool:
     """
     We calculate the probability of bias by observing how likely it is
     that a random split from an uninformative feature (assuming the current
@@ -30,15 +32,22 @@ def no_unequal_cardinalities_by_entropy(context: RuleEvaluationContext, *, data_
     if len(columns) == 1:
         # If there is only one feature, there is no bias.
         return True
-    cardinalities = list()
+    n_splits = list()
     for column in columns:
         cardinality = context.state.property_resolver.get_property(data_argument, property="nunique", column_name=column)
-        cardinalities.append(cardinality)
-    n_splits = [n - 1 for n in cardinalities]
+        feature_splits = cardinality - 1
+        # A feature with fewer than two distinct values (e.g., a constant column) has no split point, so a tree never
+        # selects it and it cannot bias the feature importance. It is left out, as its share of 0 has no logarithm.
+        if feature_splits < 1:
+            continue
+        n_splits.append(feature_splits)
+    if len(n_splits) <= 1:
+        # With at most one feature that can be split on, there are no cardinalities to be unequal.
+        return True
     total_splits = sum(n_splits)
     p_feature_is_selected = [feature_splits / total_splits for feature_splits in n_splits]
     entropy = -sum(p * math.log(p) for p in p_feature_is_selected)
-    n_features = len(columns)
+    n_features = len(n_splits)
     equality = entropy / math.log(n_features)
     equal_enough = equality > equality_threshold
     return equal_enough
