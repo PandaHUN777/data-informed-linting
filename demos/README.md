@@ -50,7 +50,7 @@ The demos focus on the rules for scikit-learn's `RandomForestClassifier` from th
 | D2 | `RFC-0108` | Features with a Spearman correlation of 0.8 or more. | 02 |
 | D3 | `RFC-0106` | Trees without a size limit, on 100,000 or more rows. | 04 |
 | D4 | `RFC-0107` | `max_features` outside 50–70% of the features, on data with 500 or more columns. | — |
-| D5 | `RFC-0105` | Missing values in `X`. | 02 |
+| D5 | `RFC-0105` | Missing values in `X`, when the forest splits on the Gini index (`criterion="gini"`, the default). | 02 |
 | D6 | `RFC-0109` | Features with very unequal numbers of distinct values. | 02 |
 | D7 | `RFC-0101` | Labels of which half or more are unique. | 02 |
 | S1 | `TTS-0201` | A stateful transformation (e.g., `SelectKBest` or `SimpleImputer`) fitted before `train_test_split`. | 03 |

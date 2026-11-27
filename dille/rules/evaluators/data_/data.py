@@ -17,14 +17,12 @@ def no_unequal_cardinalities_by_entropy(
     context: RuleEvaluationContext, *, data_parameter: str, equality_threshold: float
 ) -> bool:
     """
-    We calculate the probability of bias by observing how likely it is
-    that a random split from an uninformative feature (assuming the current
-    feature is uninformative) is picked over a decision point of an informative
-    feature. We determine the likelihood of the random split "beating" the
-    informative split using `p_random_split_beats_signal`, which is repeated
-    for every decision point in the uninformative feature. If the probability
-    of picking the random split is greater than `threshold_problematic_chance`
-    we deem it problematic.
+    Passes when the features have similar numbers of split points. A feature with `n` distinct values has `n - 1`
+    split points, and each feature's share of all split points is the chance that a split chosen uniformly at random
+    belongs to it. The Shannon entropy of these shares, normalised by its maximum (the logarithm of the number of
+    features), is 1 when all features have the same number of split points and approaches 0 when one feature has
+    nearly all of them. The features are deemed equal enough when this normalised entropy exceeds
+    `equality_threshold`. Features with fewer than two distinct values have no split points and are left out.
     """
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     data_argument = kwargs.get(keyword=data_parameter)
@@ -125,6 +123,9 @@ def no_class_imbalance(
         context, target=data_parameter, max_p_value=max_p_value, max_imbalance_ratio=max_imbalance
     )
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
+    # TODO: `get_const` raises `NotImplementedError` when `sample_weight` is not a constant, which it almost never is
+    # (e.g., `fit(X, y, sample_weight=weights)`), so the rule crashes instead of seeing the mitigation. Checking
+    # `not kwargs.is_default_kwarg(keyword="sample_weight")` would avoid this.
     uses_sample_weight = kwargs.get_const(keyword="sample_weight")
     uses_sample_weight = uses_sample_weight is not None
     # Evaluates whether the imbalance is properly accounted for.
