@@ -38,6 +38,9 @@ Homepage = "https://github.com/wmeijer221/data-informed-linting"
 dille = "dille.cli:app"
 
 [dependency-groups]
+demos = [
+    "ipykernel>=7.4.0",
+]
 dev = [
     "pytest>=6.2.5,<7.0.0",
     "pytest-cov>=2.4,<3.0.0",
