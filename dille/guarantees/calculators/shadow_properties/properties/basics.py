@@ -31,8 +31,7 @@ def shape(dataset: DataFrame, series: Series | None = None):
 
 @shadow_property(input_type="either")
 def row_count(dataset: DataFrame):
-    # TODO: If we are using sampling, this is based on the sample,
-    # which is always lower than the actual amount.
+    # TODO: If we are using sampling, this is based on the sample, which is always lower than the actual amount (#100).
     return dataset.shape[0]
 
 
