@@ -47,14 +47,8 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
-        # TODO: The analysis state (data tracer, call tracer, the imports cached by `CallNameResolver`,
-        # the kwargs cached by `NodeKwargResolver`, and the `functools.cache`d methods in the tracing code)
-        # is created once per checker and never reset between modules. When multiple files are analyzed in
-        # one run, traces of earlier files leak into later ones; e.g., `DataTrace._get_properties_at` assumes
-        # timestamps (line numbers) are inserted in ascending order, which no longer holds across files, so
-        # names can resolve to another file's assignments or fail to resolve at all. We currently assume the
-        # tool is completely restarted for each analyzed file. Fixing this requires resetting (or scoping by
-        # module) all of this state, e.g., in `visit_module`, which is not a trivial change.
+        # TODO: The analysis state is never reset between modules, so the traces of earlier files leak into later ones
+        # when one run analyses several files (#87).
         self._state = CheckerState()
         state = self._state
 
