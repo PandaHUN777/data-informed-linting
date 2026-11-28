@@ -127,9 +127,8 @@ class MultipleComparisonsEvaluator:
             return None
         if not isinstance(prediction_call.func, nodes.Attribute):
             raise TypeError(f"Expected prediction call attribute, received {type(prediction_call.func)}.")
-        # TODO: Predictions passed through numpy functions (e.g., `numpy.argmax(model.predict_proba(X), axis=1)` or
-        # `numpy.expm1(model.predict(X))`) and baselines built with numpy (e.g., `numpy.zeros_like(y_test)`) are
-        # unsupported and raise here.
+        # TODO: Predictions passed through NumPy functions (e.g., `numpy.argmax(model.predict_proba(X), axis=1)`) and
+        # baselines built with NumPy (e.g., `numpy.zeros_like(y_test)`) are unsupported and raise here (#93).
         if prediction_call.func.attrname not in self._config.prediction_methods:
             raise ValueError(f"Unsupported prediction method {prediction_call.func.attrname}.")
         receiver = prediction_call.func.expr
