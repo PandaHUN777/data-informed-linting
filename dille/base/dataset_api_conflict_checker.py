@@ -175,11 +175,8 @@ class DatasetApiConflictChecker(BaseChecker):
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
-        # TODO: Loop unrolling and function unfolding duplicate code, so multiple analyzed calls can stem from the
-        # same call in the original source. These are separate faults, so each is reported (at the same location).
-        # There is an opportunity for optimization here: skipping the rule if it would be evaluated a second time
-        # on a node with the same source node. Note that copies can be evaluated in different contexts, though
-        # (e.g., different values of an unrolled loop variable), so results are not necessarily the same.
+        # TODO: Loop unrolling and function unfolding duplicate code, so a rule may be evaluated on several copies of the
+        # same source node, each reported at the same location (#104).
         original_span = find_original_span(node)
         if original_span is None:
             # The analyzed code cannot be traced back to an original source (e.g., in plugin mode or in tests).
