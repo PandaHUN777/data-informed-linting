@@ -38,8 +38,8 @@ class DatasetApiConflictChecker(BaseChecker):
     calls, dataset properties, evaluating rules, and evaluating API guarantees.
     """
 
-    # TODO: We probably want to separate BaseChecker interface methods and control logic into different classes (MVC-like).
-    # Preferably, this should ONLY be a checker; currently, it also does node transformation, and persistent state management
+    # TODO: Separate the BaseChecker interface methods from the control logic, node transformation, and state
+    # management (#106).
 
     name = "data-api-conflict"
     priority = -1
