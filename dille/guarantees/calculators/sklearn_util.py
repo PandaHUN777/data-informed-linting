@@ -18,8 +18,7 @@ DEFAULT_FLOAT_DTYPE = "float64"
 _SET_OUTPUT_METHOD = ".set_output"
 
 
-# TODO: This is a utility, not a calculator: it tests a precondition rather than calculating the requested property.
-# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+# TODO: This is a utility, not a calculator; move it out of the calculators package (#98).
 def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str, expected: Any) -> bool:
     """Tests whether a constructor argument statically resolves to the expected value."""
     kwargs = get_constructor_kwargs(context)
@@ -28,8 +27,7 @@ def constructor_value_is(context: GuaranteeCalculationContext, *, parameter: str
     return is_expected
 
 
-# TODO: This is a utility, not a calculator: it resolves arguments rather than calculating the requested property. Move
-# it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+# TODO: This is a utility, not a calculator; move it out of the calculators package (#98).
 def get_constructor_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwargs:
     """Returns the arguments of the constructor of the estimator on which the current method is called."""
     call_node = check_type(context.node, nodes.Call)
@@ -39,8 +37,7 @@ def get_constructor_kwargs(context: GuaranteeCalculationContext) -> EnrichedKwar
     return kwargs
 
 
-# TODO: This is a utility, not a calculator: it resolves the fitted data rather than calculating the requested property.
-# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+# TODO: This is a utility, not a calculator; move it out of the calculators package (#98).
 def get_fitted_input(
     context: GuaranteeCalculationContext,
     *,
@@ -106,8 +103,7 @@ def transformer_output_is_nd_array(context: GuaranteeCalculationContext) -> bool
     return True
 
 
-# TODO: This is a utility, not a calculator: it inspects the fitted data rather than calculating the requested property.
-# Move it to a utility module outside the calculators package (e.g., `dille.guarantees.util`).
+# TODO: This is a utility, not a calculator; move it out of the calculators package (#98).
 def get_empty_fitted_features(
     context: GuaranteeCalculationContext, *, estimator_endpoint: str, data_parameter: str = "X"
 ) -> list[int]:

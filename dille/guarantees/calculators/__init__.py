@@ -1,3 +1,2 @@
-# TODO: The structure of this package is a mess. The guarantee
-# definitions and calculator methods are currently too tightly
-# coupled. We need to move stuff around.
+# TODO: The structure of this package is a mess: the guarantee definitions and calculator methods are too
+# tightly coupled (#98).

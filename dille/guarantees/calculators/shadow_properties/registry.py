@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_SHADOW_PROPERTIES_PACKAGE = "dille.guarantees.calculators.shadow_properties.properties"
 
 
-# TODO: We might want to formalize this interface a little, like we did with guarantees and rules.
+# TODO: We might want to formalize this interface a little, like we did with guarantees and rules (#98).
 @cache
 def load_shadow_properties(package_name: str = DEFAULT_SHADOW_PROPERTIES_PACKAGE) -> Mapping[str, ShadowProperty]:
     """
