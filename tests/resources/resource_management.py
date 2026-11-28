@@ -19,9 +19,7 @@ from tests.resources.data_generators.data_generator_decorator import (
 
 logger = logging.getLogger(__name__)
 
-# TODO: Replace all this "raw" data generation with precomputed files, and test using those.
-# As long as we can show that behaviour is equivalent between raw data and precomputed files,
-# the output should be the same, while the runtime performance is significantly better.
+# TODO: Replace all this "raw" data generation with precomputed files, and test using those (#108).
 
 DEFAULT_GENERATOR_PACKAGE = "tests.resources.data_generators"
 DEFAULT_RESOURCE_DIRECTORY = Path(__file__).parent.absolute()
@@ -85,7 +83,7 @@ def _load_singleton_generators(generator_package: str, dataset_directory: Path) 
     global _GENERATORS
     if _GENERATORS is None:
 
-        # TODO: We probably don't want to purge this every time; only when the generator code changed.
+        # TODO: We probably don't want to purge this every time; only when the generator code changed (#108).
         if dataset_directory.exists() and dataset_directory.is_dir():
             shutil.rmtree(dataset_directory)
 
