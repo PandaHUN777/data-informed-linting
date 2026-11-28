@@ -11,7 +11,7 @@ class PythonFormatter(BaseFormatter):
     KEY = "python"
 
     def export(self, pipelines: Mapping[str, PipelineNode]) -> str:
-        # TODO: implement `PythonFormatter.export`
+        # TODO: implement `PythonFormatter.export` (#107).
         raise NotImplementedError("PythonFormatter.export")
         pycode = list()
 
