@@ -33,8 +33,7 @@ def __columns_after_subscript(slice_node: nodes.NodeNG, context: GuaranteeCalcul
             columns = context.state.property_resolver.get_property(node=slice_node, property="columns", prop_type=list[str])
             yield from columns
     else:
-        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
-        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported (#99).
         raise NotImplementedError(f"`columns_after_subscript` with `{type(slice_node)=}`.")
 
 

@@ -118,13 +118,11 @@ def max(series: Series):
 
 @shadow_property()
 def is_numeric(series: Series):
-    # TODO: Apparently a bunch of deprecated guarantees and rules
-    # reference this, but it does not have an implementation...
+    # TODO: Not implemented, and no longer used by any guarantee or rule (#99).
     raise NotImplementedError("is_numeric")
 
 
 @shadow_property()
 def is_categorical(series: Series):
-    # TODO: Apparently a bunch of deprecated guarantees and rules
-    # reference this, but it does not have an implementation...
+    # TODO: Not implemented, and no longer used by any guarantee or rule (#99).
     raise NotImplementedError("is_categorical")

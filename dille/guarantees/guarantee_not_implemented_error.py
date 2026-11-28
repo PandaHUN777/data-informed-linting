@@ -14,5 +14,4 @@ class GuaranteeNotImplementedError(NotImplementedError):
     Its type also distinguishes unfinished guarantees from `NotImplementedError`s that are raised by the framework.
     """
 
-    # TODO: Replace the plain `NotImplementedError`s raised across the entire guarantee suite with this exception, or
-    # with a `ValueError` for cases that should not be supported, for consistency.
+    # TODO: Replace the remaining plain `NotImplementedError`s in the guarantee suite with this exception (#99).
