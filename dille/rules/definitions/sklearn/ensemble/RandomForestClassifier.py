@@ -392,8 +392,8 @@ def _no_large_max_samples(context: RuleEvaluationContext, *, compare_to_defaults
     elif isinstance(max_samples, int):
         if not compare_to_row_count:
             # Without the training data's row count, an absolute sample count cannot be judged, so it isn't reported.
-            # Making the comparison with row count optional ensures that you can evaluate this rule strictly as a "hyperparameter"
-            # rule and not as a data rule.
+            # Making the comparison with row count optional ensures that you can evaluate this rule strictly
+            # as a "hyperparameter" rule and not as a data rule.
             return True
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         labels = kwargs.get(keyword=_LABEL_PARAMETER)
@@ -477,7 +477,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     #   - the results of "Genuer et al. 2008" showing that k/3 is always better for k>500
     # and the results
     min_column_count = 500
-    min_prop_ratio = 1/3
+    min_prop_ratio = 1 / 3
     max_prop_ratio = 1.0
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
