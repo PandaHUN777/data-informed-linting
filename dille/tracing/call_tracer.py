@@ -156,8 +156,7 @@ class CallTracer(AstroidCommandHelper[None]):
         wildcards, for example `*.fit`, which will capture anything ending
         with fit.
         """
-        # TODO: This fails when the value is renamed at some point; e.g., `a = Constr(); b = a`
-        # where we try to find the constructor of `b`.
+        # TODO: Calls made through an alias (e.g., `b = a; b.fit(...)`) aren't found when searching from `a` (#94).
         if isinstance(method_name, str):
             all_method_names = set((method_name,))
         else:

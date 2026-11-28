@@ -11,6 +11,5 @@ from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImpleme
     applies_to=("*",),
 )
 def read_excel_properties(context: GuaranteeCalculationContext) -> Any:
-    # TODO: Calculate these with the shadow calculator, like `pandas.read_csv`. This requires an Excel engine (openpyxl,
-    # xlrd, odfpy, pyxlsb, or python-calamine) as a dependency, and data loaders that are not specific to CSV files.
+    # TODO: Calculate these with the shadow calculator, like `pandas.read_csv` (#100).
     raise GuaranteeNotImplementedError("Reading Excel files requires an Excel engine, which is not a dependency")

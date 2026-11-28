@@ -7,17 +7,8 @@ from dille.ast_transformation.steps.helpers.name_replacer import NameReplacer
 from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 from dille.util.dicts.safe_dict import SafeDict
 
-# TODO: This does not work well with cases where:
-# ```
-# R = RandomForestClassifier()
-# algos = [R]
-# for alg in R:
-# ...
-# ```
-# This causes a disconnect between the constructor and the model instance.
-
-# TODO: This doesn't work for statements like `for i in [0, 1]:`
-# e.g., in nbdata_k_2304_frankmollard_machine-learning-process-idea-2-app.py
+# TODO: The loop variable becomes an alias of each element, and calls made through an alias aren't found through
+# the element's own name (#94).
 
 
 class WellDefinedLoopUnroller(ast.NodeTransformer):
@@ -121,9 +112,8 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                 "sorted",
             }:
                 # Addresses iterations using builtins.
-                # TODO: we could include filter here, but idk, we can't really apply the filter.
-                # TODO: None of this supports nested calls etc. nor when the sequence is specified inside the method call.
-                # We should do something with recursion there, where the roots are named or unnamed well-defined sequences.
+                # TODO: we could include filter here, but we can't really apply the filter (#95).
+                # TODO: None of this supports nested calls, nor sequences specified inside the call (#95).
                 kw: ast.Name  # put this here for type hints.
                 if (
                     node.iter.func.id == "reversed"
@@ -156,7 +146,7 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                     numbers = [ast.Constant(value=i) for i in range(start, start + len(elts))]
                     elts = [[num, elt] for num, elt in zip(numbers, elts)]
                 elif node.iter.func.id == "zip" and all(
-                    # TODO: this doesn't support dict's items() etc.
+                    # TODO: this doesn't support dict's items() etc. (#95).
                     isinstance(ele, ast.Name) and ele.id in self._well_defined_sequences
                     for ele in node.iter.args
                 ):
@@ -222,7 +212,7 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
                     self._remove_entry(targ)
                 elif isinstance(targ, ast.Subscript) and isinstance(targ.value, ast.Name):
                     # when part of it is overwritten through a subscript.
-                    # TODO: support this? In principle, it's still well-defined.
+                    # TODO: support this? In principle, it's still well-defined (#95).
                     self._remove_entry(targ.value)
         elif isinstance(node, (ast.AnnAssign, ast.AugAssign)):
             if isinstance(node.target, ast.Name):
@@ -239,7 +229,7 @@ class WellDefinedLoopUnroller(ast.NodeTransformer):
             return empty_unwrapped
         if isinstance(node.target, ast.Tuple):
             old_ivar_names = node.target.elts
-            # TODO: this assumes the inner elements are named variables; i.e., not tuples.
+            # TODO: this assumes the inner elements are named variables; i.e., not tuples (#95).
             new_ivar_names = [self._next_name(infix=var.id) for var in node.target.elts]
         elif isinstance(node.target, ast.Name):
             old_ivar_names = [node.target]

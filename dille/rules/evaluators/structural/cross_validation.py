@@ -154,7 +154,7 @@ class CrossValidationFinder:
             # attributes of an object (e.g., `splitter.split(X)`).
             return False
         if split_call.func.attrname != "split":
-            # TODO: This should be generalized in the future.
+            # TODO: This should be generalized in the future (#97).
             return False
         splitter = split_call.func.expr
         if isinstance(splitter, nodes.Call):

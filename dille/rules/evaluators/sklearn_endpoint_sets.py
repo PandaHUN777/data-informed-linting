@@ -137,9 +137,7 @@ CLASSIFICATION_METRIC_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         brier_score_loss="y_proba",
         class_likelihood_ratios="y_pred",
         classification_report="y_pred",
-        # TODO: `cohen_kappa_score(y1, y2)` is symmetric, so calls may pass the predictions as either argument. Like
-        # `y_pred` in the other metrics, the second argument is assumed to hold them; calls that pass the predictions
-        # as `y1` are therefore analysed with the true labels as predictions.
+        # TODO: `cohen_kappa_score(y1, y2)` is symmetric, so calls may pass the predictions as `y1` instead (#93).
         cohen_kappa_score="y2",
         completeness_score="labels_pred",
         confusion_matrix="y_pred",

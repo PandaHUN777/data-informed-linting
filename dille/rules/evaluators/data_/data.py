@@ -123,9 +123,8 @@ def no_class_imbalance(
         context, target=data_parameter, max_p_value=max_p_value, max_imbalance_ratio=max_imbalance
     )
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    # TODO: `get_const` raises `NotImplementedError` when `sample_weight` is not a constant, which it almost never is
-    # (e.g., `fit(X, y, sample_weight=weights)`), so the rule crashes instead of seeing the mitigation. Checking
-    # `not kwargs.is_default_kwarg(keyword="sample_weight")` would avoid this.
+    # TODO: `get_const` raises when `sample_weight` is not a constant, which it almost never is; checking
+    # `not kwargs.is_default_kwarg(keyword="sample_weight")` would avoid this (#91).
     uses_sample_weight = kwargs.get_const(keyword="sample_weight")
     uses_sample_weight = uses_sample_weight is not None
     # Evaluates whether the imbalance is properly accounted for.
@@ -162,7 +161,7 @@ def no_class_imbalance_without_mitigation(
 
 @dataframe_rule()
 def no_missing_data(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext) -> bool:
-    # TODO: Input data must not contain NaN, infinity, or missing values. Logistic regression requires complete data.
+    # TODO: Infinite values are invalid input as well, but only missing values are checked.
     hasna = context.state.property_resolver.get_property(node=data_argument, property="hasna", column_name=column)
     return not hasna
 

@@ -165,7 +165,7 @@ def subscript_filtered_hasna(context: GuaranteeCalculationContext) -> bool:
     )
 
 
-# TODO: Calculate the counts after a mask on the target column alone, like `DataFrame.query` does (DF-0062).
+# TODO: Calculate the counts after a mask on the target column alone, like `DataFrame.query` does (DF-0062) (#101).
 @non_derivable_guarantee(
     guarantee_id="SUB-0010",
     api_endpoint=_SUBSCRIPT_ENDPOINT,

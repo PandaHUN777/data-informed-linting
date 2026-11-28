@@ -36,7 +36,7 @@ class TestPipelineExport(DilleCheckerTestCase):
             exporter.export(Path(tmp_file.name))
 
             _ = tmp_file.read()
-            # TODO: Add a proper test here.
+            # TODO: Add a proper test here (#107).
 
     def test_export_pipeline_to_json(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
@@ -55,4 +55,4 @@ class TestPipelineExport(DilleCheckerTestCase):
             len(node["references"]) > 0 if "references" in node else False for node in pipeline.values()
         ), "Expected at least one node to have parents."
 
-        # TODO: Add more proper tests here.
+        # TODO: Add more proper tests here (#107).

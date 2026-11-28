@@ -124,8 +124,7 @@ def _fitted_center_and_scale(context: GuaranteeCalculationContext) -> tuple[floa
     with_centering = constructor_kwargs.get_const(keyword="with_centering")
     with_scaling = constructor_kwargs.get_const(keyword="with_scaling")
     if not isinstance(with_centering, bool) or not isinstance(with_scaling, bool):
-        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported;
-        # replace the `NotImplementedError`s in the entire guarantee suite this way for consistency.
+        # TODO: Raise `GuaranteeNotImplementedError` instead, or a `ValueError` if this case should not be supported (#99).
         raise NotImplementedError("RobustScaler requires statically known with_centering and with_scaling arguments")
     fit_data = get_fitted_input(context, estimator_endpoint=_ENDPOINT, data_parameter="X")
     fit_median, fit_q25, fit_q75 = context.state.property_resolver.get_properties(

@@ -38,8 +38,8 @@ class DatasetApiConflictChecker(BaseChecker):
     calls, dataset properties, evaluating rules, and evaluating API guarantees.
     """
 
-    # TODO: We probably want to separate BaseChecker interface methods and control logic into different classes (MVC-like).
-    # Preferably, this should ONLY be a checker; currently, it also does node transformation, and persistent state management
+    # TODO: Separate the BaseChecker interface methods from the control logic, node transformation, and state
+    # management (#106).
 
     name = "data-api-conflict"
     priority = -1
@@ -47,14 +47,8 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
-        # TODO: The analysis state (data tracer, call tracer, the imports cached by `CallNameResolver`,
-        # the kwargs cached by `NodeKwargResolver`, and the `functools.cache`d methods in the tracing code)
-        # is created once per checker and never reset between modules. When multiple files are analyzed in
-        # one run, traces of earlier files leak into later ones; e.g., `DataTrace._get_properties_at` assumes
-        # timestamps (line numbers) are inserted in ascending order, which no longer holds across files, so
-        # names can resolve to another file's assignments or fail to resolve at all. We currently assume the
-        # tool is completely restarted for each analyzed file. Fixing this requires resetting (or scoping by
-        # module) all of this state, e.g., in `visit_module`, which is not a trivial change.
+        # TODO: The analysis state is never reset between modules, so the traces of earlier files leak into later ones
+        # when one run analyses several files (#87).
         self._state = CheckerState()
         state = self._state
 
@@ -181,11 +175,8 @@ class DatasetApiConflictChecker(BaseChecker):
             self._report_failed_rule(node, rule)
 
     def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
-        # TODO: Loop unrolling and function unfolding duplicate code, so multiple analyzed calls can stem from the
-        # same call in the original source. These are separate faults, so each is reported (at the same location).
-        # There is an opportunity for optimization here: skipping the rule if it would be evaluated a second time
-        # on a node with the same source node. Note that copies can be evaluated in different contexts, though
-        # (e.g., different values of an unrolled loop variable), so results are not necessarily the same.
+        # TODO: Loop unrolling and function unfolding duplicate code, so a rule may be evaluated on several copies of the
+        # same source node, each reported at the same location (#104).
         original_span = find_original_span(node)
         if original_span is None:
             # The analyzed code cannot be traced back to an original source (e.g., in plugin mode or in tests).

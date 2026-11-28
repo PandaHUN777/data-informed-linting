@@ -5,7 +5,7 @@ from typing import Optional
 from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 
 
-# TODO: extend this to subscript slices.
+# TODO: extend this to subscript slices (#92).
 class CallArgumentExtractor(ast.NodeTransformer):
     """
     Replaces all arguments in a call with assigned names,

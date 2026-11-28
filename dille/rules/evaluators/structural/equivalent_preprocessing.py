@@ -50,8 +50,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
 
     def _get_train_test_data(self) -> tuple[AstroidName, AstroidName]:
         kwargs = self._context.state.node_kwarg_resolver.get(self._context.call_node, set_defaults=False)
-        # TODO: These `keyword="X"` statements are quite a strong assumption about the methods we're working with,
-        # which, supposedly, should be arbitrary methods; how can we assure their data input parameter is "X"?...
+        # TODO: This assumes that the data parameter is "X", although the methods are supposedly arbitrary (#97).
         xtest = kwargs.get_node(keyword="X")
         last_fit = self._context.state.call_tracer.get_last_call_of_type(self._context.call_node, method_name="*.fit")
         if not isinstance(last_fit, nodes.Call):
@@ -103,8 +102,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
                 # If it's not a split call, we continue to add it to our list.
                 steps.append(current)
                 parent = None
-                # TODO: We're just kind of guessing with the most common parameter names here.
-                # This should really be API-specific.
+                # TODO: We're guessing with the most common parameter names here; this should be API-specific (#97).
                 for parameter in self._config.data_parameters:
                     parent = current.get_parent_from_keyword(parameter)
                     if parent is not None:
@@ -184,8 +182,7 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
             return False
 
         if isinstance(train_slice, nodes.List):
-            # TODO: This is a VERY rough approximation of equivalence; for constant lists it kind of
-            # works, but for anything else (method calls etc.), it probably won't hold.
+            # TODO: This is a VERY rough approximation of equivalence, which only holds for lists of constants (#97).
             train_slice_str = train_slice.as_string()
             test_slice_str = test_slice.as_string()
             are_equal = test_slice_str == train_slice_str
@@ -251,8 +248,8 @@ class PipelineConsistencyEvaluator(CommandHelper[PipelineCallNode, bool]):
         have_the_same_parameters = True
         for parameter in train_step.kwargs.keywords():
             # If the parameter is the dataset, we don't have to compare, as the data should always be different.
-            # TODO: This guard is wholly dependent on the list of data parameters being complete. Odds are that
-            # it isn't, and if it isn't it starts treating data as hyperparameters, which might cause bugs.
+            # TODO: This guard depends on the list of data parameters being complete; otherwise, data is compared as a
+            # hyperparameter (#97).
             if parameter in self._config.data_parameters:
                 continue
 

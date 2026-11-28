@@ -86,7 +86,7 @@ def kmeans_labels_nunique(context: GuaranteeCalculationContext) -> int:
     data = _get_input(context)
     row_count = context.state.property_resolver.get_property(node=data, property="row_count")
     if row_count < n_clusters:
-        # TODO: This invalid configuration should be reported by a rule rather than by a guarantee.
+        # TODO: This invalid configuration should be reported by a rule rather than by a guarantee (#99).
         raise ValueError(f"n_samples={row_count} should be >= n_clusters={n_clusters}")
     columns = context.state.property_resolver.get_property(node=data, property="columns")
     # If any feature has at least n_clusters unique values, we are certain there will be n_clusters unique outcomes.
