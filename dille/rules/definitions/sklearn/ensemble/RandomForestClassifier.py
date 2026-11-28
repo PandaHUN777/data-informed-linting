@@ -324,7 +324,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
     return max_features
 
 
-@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "tosem-h1", "tosem"])
+@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["hyperparameter", "tosem-h1", "tosem"])
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     """
     'You should reduce the max_samples hyperparameter.
@@ -332,6 +332,42 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     with the total dataset size used to train the model. This causes
     correlation between subtrees, increasing your model\'s bias.
     (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=True, compare_to_row_count=False)
+
+
+@rule(rule_id="RFC-0110", api_endpoint=_FIT_ENDPOINT, tags=["hyperparameter", "tosem-h1"])
+def no_large_explicit_max_samples(context: RuleEvaluationContext) -> bool:
+    """
+    'You should reduce the max_samples hyperparameter you set.
+    The sample size for bootstraps should not be high in comparison
+    with the total dataset size used to train the model. This causes
+    correlation between subtrees, increasing your model\'s bias.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=False, compare_to_row_count=False)
+
+
+@rule(rule_id="RFC-0111", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter"])
+def no_large_max_samples_for_data(context: RuleEvaluationContext) -> bool:
+    """
+    'You should reduce the max_samples hyperparameter.
+    The sample size for bootstraps should not be high in comparison
+    with the total dataset size used to train the model. This causes
+    correlation between subtrees, increasing your model\'s bias.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=True, compare_to_row_count=True)
+
+
+def _no_large_max_samples(context: RuleEvaluationContext, *, compare_to_defaults: bool, compare_to_row_count: bool) -> bool:
+    """
+    Tests whether the bootstrap sample size (`max_samples`) is small compared to the training data (TOSEM H1).
+    When `compare_to_defaults` is disabled, only an explicitly set `max_samples` is tested, so the API's default
+    (`max_samples=None`, i.e., all rows) is not reported. The `bootstrap` prerequisite is always tested with its
+    effective value, as the default (`bootstrap=True`) does enable bootstrapping.
+    An absolute sample count (an integer `max_samples`) can only be tested against the row count of the training
+    data. When `compare_to_row_count` is disabled, the data is not used, so only fractions (and the default) are tested.
     """
     # Test the prerequisite that bootstrap is enabled.
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -347,10 +383,18 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    if not compare_to_defaults and hyperparams.is_default_kwarg(keyword="max_samples"):
+        # The API's default is not tested, so a `max_samples` that isn't explicitly set satisfies the rule.
+        return True
     max_samples = hyperparams.get_const(keyword="max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
     elif isinstance(max_samples, int):
+        if not compare_to_row_count:
+            # Without the training data's row count, an absolute sample count cannot be judged, so it isn't reported.
+            # Making the comparison with row count optional ensures that you can evaluate this rule strictly as a "hyperparameter"
+            # rule and not as a data rule.
+            return True
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         labels = kwargs.get(keyword=_LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):

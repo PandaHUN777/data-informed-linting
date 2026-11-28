@@ -44,7 +44,7 @@ The demos focus on the rules for scikit-learn's `RandomForestClassifier` from th
 
 | Code | Rule | Flags | Demo |
 |---|---|---|---|
-| H1 | `RFC-0104` | A bootstrap sample size (`max_samples`) of 80% or more of the training data. | 04 |
+| H1 | `RFC-0104` | A bootstrap sample size (`max_samples`) of 80% or more of the training data, given as a fraction or left at its default (all rows). | 04 |
 | H2 | `RFC-0017` | 1,000 or more trees (`n_estimators`). | 04 |
 | D1 | `RFC-0102` | Imbalanced classes in `y`, without `sample_weight`. | 01, 02 |
 | D2 | `RFC-0108` | Features with a Spearman correlation of 0.8 or more. | 02 |
@@ -59,5 +59,7 @@ The demos focus on the rules for scikit-learn's `RandomForestClassifier` from th
 | S4 | `RFC-0206`, `RFC-0208` | Metrics or `scoring` values that do not suit classification. | 03 |
 | S5 | `RFC-0202` | Train and test data that are preprocessed differently. | 03 |
 | S6 | `RFC-0207` | A model that is evaluated on its training data. | 03 |
+
+H1 only reads the code, so it doesn't judge a `max_samples` given as a number of rows. `RFC-0111`, which isn't part of the study, compares that number to the training data (demo 04).
 
 D2, D6, and D7 are also checked when a forest is trained through a scikit-learn wrapper, such as `cross_val_score`, `GridSearchCV`, or `RFE` (e.g., rules `CVS-0101`, `GCV-0108`, and `RFE-0109`). See [`RandomForestClassifier.py`](../dille/rules/definitions/sklearn/ensemble/RandomForestClassifier.py) for the full list.
