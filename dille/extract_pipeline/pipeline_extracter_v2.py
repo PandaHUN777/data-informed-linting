@@ -47,8 +47,6 @@ Collaborator interfaces used
     e.g. a plain literal default filled in for an argument the caller
     didn't supply - in that case there's no AST node to trace, so we skip
     it rather than calling `.get_const`).
-
-TODO: fix the two import blocks below to point at your actual modules.
 """
 
 from __future__ import annotations

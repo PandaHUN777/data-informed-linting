@@ -50,7 +50,6 @@ def preprocess_pycode(pycode: str, directory: Path) -> Tuple[str, SourceMap]:
     Transforms the Python code to the canonical form that the analysis expects. If `get_trace` is set,
     it also returns the source map that traces the transformed code back to the original code.
     """
-    # TODOforming statements like `df.dropna(inplace=True)` to become an assignment without the inplace.
     transformers = [
         # Doesn't transform anything, but allows us to trace the code back to the original script.
         IdentityTracer(),

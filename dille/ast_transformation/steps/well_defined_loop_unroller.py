@@ -10,9 +10,6 @@ from dille.util.dicts.safe_dict import SafeDict
 # TODO: The loop variable becomes an alias of each element, and calls made through an alias aren't found through
 # the element's own name (#94).
 
-# TODO: This doesn't work for statements like `for i in [0, 1]:`
-# e.g., in nbdata_k_2304_frankmollard_machine-learning-process-idea-2-app.py
-
 
 class WellDefinedLoopUnroller(ast.NodeTransformer):
     """

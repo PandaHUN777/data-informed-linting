@@ -2,8 +2,7 @@ import astroid.nodes as nodes
 
 
 def get_timestamp_from(node: nodes.NodeNG) -> int:
-    # TODO: This is a very course timestep and causes issues when comparing separate statements on the same line.
-    # This is no longer a real risk, though, as we preprocess the scripts.
+    # NOTE: Line numbers are a coarse timestamp, but statements don't share a line after preprocessing.
     timestamp = node.lineno
     if timestamp is None:
         raise TypeError("Timestamp cannot be None")

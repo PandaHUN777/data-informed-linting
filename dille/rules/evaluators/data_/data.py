@@ -161,7 +161,7 @@ def no_class_imbalance_without_mitigation(
 
 @dataframe_rule()
 def no_missing_data(data_argument: nodes.NodeNG, column: str, context: RuleEvaluationContext) -> bool:
-    # TODO: Input data must not contain NaN, infinity, or missing values. Logistic regression requires complete data.
+    # TODO: Infinite values are invalid input as well, but only missing values are checked.
     hasna = context.state.property_resolver.get_property(node=data_argument, property="hasna", column_name=column)
     return not hasna
 
