@@ -59,10 +59,7 @@ def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: 
     # tracers don't update.
     linter.enable("W5201")
     _do_analysis(linter, paths)
-    # TODO: The exported pipelines refer to the transformed code rather than the original file; e.g., the JSON
-    # export contains each node's line and column numbers in the transformed copy. These could be traced back with
-    # `dille.ast_transformation.source_map.find_original_span`, but the source maps are deleted along with the
-    # transformed copies when `_do_analysis` returns, so they must be loaded (or the pipelines exported) before then.
+    # TODO: The exported pipelines refer to locations in the transformed code rather than the original file (#88).
     my_checker = _get_dille_checker(linter)
     input_py_path = Path(path)
     input_py_name = dille_file_name(f"export_{input_py_path.stem}.{export_format}")
