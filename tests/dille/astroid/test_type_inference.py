@@ -86,13 +86,13 @@ class TestSklearnLogisticRegression(DilleCheckerTestCase):
         read_csv_name = state.call_name_resolver.resolve(read_csv_call_assign.value)
         assert read_csv_name == "pandas.read_csv"
 
-        # TODO: This is technically incorrect, and really should be `pandas.Series.dropna`;
-        # ditto for the next assertion. See the note in `type_inference.py` for details.
+        # TODO: This is technically incorrect, and really should be `pandas.Series.dropna`; ditto for the next assertion
+        # (#102).
         dropna_call_assign = find_node(ast.body, is_included_filter=string_match("X.dropna"))
         dropna_name = state.call_name_resolver.resolve(dropna_call_assign.value)
         assert dropna_name == "pandas.DataFrame.dropna"
 
-        # TODO: This is not correct either as the iloc should not be there.
+        # TODO: This is not correct either as the iloc should not be there (#102).
         y_describe_call_expr = find_node(ast.body, is_included_filter=string_match("y.describe"))
         y_describe_name = state.call_name_resolver.resolve(y_describe_call_expr.value)
         assert y_describe_name == "pandas.DataFrame.iloc.describe"
