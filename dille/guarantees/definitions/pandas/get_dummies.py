@@ -277,8 +277,7 @@ def _get_indicators(
     create_dummy_for_na_values = kwargs.get_const(keyword="dummy_na")
     if create_dummy_for_na_values:
         if prefix is None:
-            # TODO: Should we support this? e.g., by adding a column "NaN"? Alternatively, we could add a rule
-            # to enforce specifying the prefix when setting `dummy_na=True`.
+            # TODO: Support this (e.g., with a column "NaN"), or add a rule that requires a prefix with `dummy_na=True` (#101).
             raise GuaranteeNotImplementedError("Without a prefix, the missing-value indicator is labelled NaN")
         missing_indicator = IndicatorColumn(
             name=f"{prefix}{prefix_sep}nan", source=column, kind="indicator", includes_missing=True

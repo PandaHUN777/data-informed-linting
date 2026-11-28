@@ -207,6 +207,5 @@ def _calculate_index_statistic(context: GuaranteeCalculationContext, *, frame: n
         return value_counts
     if isinstance(lineage, SubsetOf):
         raise GuaranteeNotDerivableError(context, reason="The index is an unknown subset of another index")
-    # TODO: The index lineage records which rows an index holds, but not the values of its entries, so the entries of an
-    # index that `set_index` or a constructor creates (`SameAs`) are unknown here.
+    # TODO: The index lineage doesn't record the entries of an index that `set_index` or a constructor creates (#101).
     raise GuaranteeNotImplementedError("The index lineage does not record the entries of an index other than a default index")
