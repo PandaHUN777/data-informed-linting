@@ -427,9 +427,14 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     number of randomly selected features that are used to train subtrees.
     (see P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.)
     """
+
+    # Inspiration for the selected heuristic:
+    #   - The "madelon" example in "Probst et al. 2019". with k=500 and prop=sqrt(k) being way too low
+    #   - the results of "Genuer et al. 2008" showing that k/3 is always better for k>500
+    # and the results 
     min_column_count = 500
-    min_prop_ratio = 0.5
-    max_prop_ratio = 0.7
+    min_prop_ratio = 1/3
+    max_prop_ratio = 1.0
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
     features = kwargs.get(keyword=_PREDICTOR_PARAMETER)
