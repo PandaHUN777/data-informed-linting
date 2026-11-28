@@ -453,8 +453,8 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     each other. (see Nicodemus et al. 2010. The behaviour of random forest permutation-based
     variable importance measures under predictor correlation.)
     """
-    # TODO: Add this rule to RandomForestClassifier.feature_importances_
-    # TODO: Add this rule to sklearn.inspection.permutation_importance
+    # TODO: Add this rule to RandomForestClassifier.feature_importances_ and sklearn.inspection.permutation_importance
+    # (#96).
     low_enough = no_high_pairwise_spearman_correlation(
         data_parameter=_PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8
     )
@@ -467,11 +467,8 @@ def use_cross_validation(context: RuleEvaluationContext) -> bool:
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
     """
-    # TODO: Not sure if this is a problem, but this rule is not triggered if
-    # there is no `rfc.fit` call in the script. I suppose the use of `KFold`
-    # implies that the `fit` method should be missing. This currently means
-    # that if an RFC is instantiated but never used, it's fine; feels odd
-    # somehow, and should probably become a rule for the constructor.
+    # TODO: This rule isn't evaluated when the forest is never fitted directly (e.g., only through a wrapper), so it
+    # might belong on the constructor instead (#96).
     return estimator_uses_cross_validation(context)
 
 
@@ -573,7 +570,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # same would be needed for every other estimator.
 #
 # TODO: A generic mechanism would be preferable: the rule evaluator would resolve the wrapped estimator, look up its
-# `.fit` rules in the rule registry, and evaluate them at the wrapper call. That is left for future work.
+# `.fit` rules in the rule registry, and evaluate them at the wrapper call (#96).
 #
 # Only RFC-0101, RFC-0108, and RFC-0109 are forwarded, because they read nothing but `X`/`y` from the call, and
 # every wrapper below names those parameters `X` and `y`. The other fit rules get the forest's constructor from
@@ -581,7 +578,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # need `sample_weight`, which wrappers pass differently. Forwarding them needs the constructor and kwargs to be
 # provided through `RuleEvaluationContext` first.
 #
-# TODO: Wrappers that are deliberately not covered:
+# TODO: Wrappers that are deliberately not covered (#96):
 # - `Pipeline.fit`, and forests inside pipelines in any wrapper: the forest is trained on transformed `X`.
 # - `VotingClassifier`, `StackingClassifier`, `BaggingClassifier`: estimators are passed as lists or are
 #   subsampled, so finding the forest is harder.
@@ -591,7 +588,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # - `HalvingGridSearchCV`, `HalvingRandomSearchCV`: experimental, and need
 #   `sklearn.experimental.enable_halving_search_cv` to import.
 # - `sklearn.inspection.permutation_importance`: doesn't train the forest. RFC-0108 is relevant there, but as a
-#   separate rule (see the TODO in RFC-0108).
+#   separate rule (see #96).
 # - Refits through `best_estimator_`.
 
 # Function wrappers: the estimator is the `estimator` argument of the call itself.
@@ -642,9 +639,8 @@ def _wrapper_trains_random_forest(context: RuleEvaluationContext) -> bool:
     if estimator_name is None:
         return False  # Unresolvable estimators cannot be identified as a forest.
     # Methods returning the forest itself (e.g., `rf = rf.set_params(...)`) start with the constructor's name.
-    # TODO: This is probably where we want to extend the wrapper feature, currently, we just return whether it's
-    # RF, but in the future, from this point on, we can load the known (and relevant) rules on the fly based on
-    # the estimator's name, and evaluate them.
+    # TODO: Load and evaluate the relevant rules of the resolved estimator here, rather than only identifying a forest
+    # (#96).
     is_random_forest = estimator_name == _CONSTR_ENDPOINT or estimator_name.startswith(f"{_CONSTR_ENDPOINT}.")
     return is_random_forest
 
@@ -666,9 +662,7 @@ def _evaluate_if_on_random_forest(func: Callable[[RuleEvaluationContext], bool],
     inherit_description_from=no_high_unique_features,
 )
 def no_high_unique_features_in_cross_val_score(context: RuleEvaluationContext) -> bool:
-    # TODO: We might want to alter the `inherit_description_from` feature a bit, as we might
-    # want to alter the description somewhat? Idk. Currently, the rule doesn't specify that
-    # we're evaluating on folds of the dataset, but idk if that matters, really.
+    # TODO: The inherited description doesn't say that the rule is evaluated on folds of the dataset (#96).
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 
