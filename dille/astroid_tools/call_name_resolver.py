@@ -116,10 +116,8 @@ class CallNameResolver:
         # NOTE: We can make an assumption that current is a name because
         # the code is preprocessed such that the root of an attribute chain
         # is always a name.
-        # TODO: There are instances where the call is made on a subscript.
-        # In these cases, this raises an exception at this type check. This
-        # should be prevented through an AST transform or be supported at
-        # some point
+        # TODO: Calls on an expression that the preprocessing leaves nested (e.g., `(a > b).astype(int)`) raise at this
+        # type check (#92).
         current = check_type(current, nodes.Name)
         parts.append(current.name)
         parts.reverse()
