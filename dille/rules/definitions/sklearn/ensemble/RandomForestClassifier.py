@@ -300,9 +300,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
     # avoid correlation.
     no_wide_data = column_count < wide_data_threshold
-    # TODO: This contradicts the comment above: wide data always fails, whatever `max_features` is, so no setting
-    # satisfies both this rule and RFC-0107 on 500 or more columns. It should probably be
-    # `reasonably_small or not no_wide_data`.
+    # TODO: This contradicts the comment above: wide data always fails, whatever `max_features` is (#91).
     return reasonably_small and no_wide_data
 
 
@@ -401,8 +399,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         raise RuntimeError("Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
     all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
-    # TODO: `SetToAnything` only checks whether a parameter is passed, so explicitly passing an unconstrained value
-    # (e.g., `max_depth=None`, `max_leaf_nodes=None`, or `min_samples_leaf=1`) counts as constraining the trees.
+    # TODO: `SetToAnything` counts explicitly passed unconstrained values (e.g., `max_depth=None`) as constraints (#91).
     trees_are_constrained = any(
         has_expected_parameters(constructor, context, expected_parameters=expected) for expected in all_expected
     )
@@ -418,8 +415,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     if row_count < minimum_row_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
-    # TODO: This repeats the `trees_are_constrained` check above, which already returned if any parameter was passed,
-    # so `is_managed` is always False here.
+    # TODO: This repeats the `trees_are_constrained` check above, so `is_managed` is always False here (#91).
     is_managed = any(not hyperparams.is_default_kwarg(keyword=p) for p in target_params)
     return is_managed
 
