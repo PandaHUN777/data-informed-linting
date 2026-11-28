@@ -431,7 +431,7 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     # Inspiration for the selected heuristic:
     #   - The "madelon" example in "Probst et al. 2019". with k=500 and prop=sqrt(k) being way too low
     #   - the results of "Genuer et al. 2008" showing that k/3 is always better for k>500
-    # and the results 
+    # and the results
     min_column_count = 500
     min_prop_ratio = 1/3
     max_prop_ratio = 1.0
