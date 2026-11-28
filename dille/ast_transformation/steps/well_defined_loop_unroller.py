@@ -7,14 +7,8 @@ from dille.ast_transformation.steps.helpers.name_replacer import NameReplacer
 from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 from dille.util.dicts.safe_dict import SafeDict
 
-# TODO: This does not work well with cases where:
-# ```
-# R = RandomForestClassifier()
-# algos = [R]
-# for alg in R:
-# ...
-# ```
-# This causes a disconnect between the constructor and the model instance.
+# TODO: The loop variable becomes an alias of each element, and calls made through an alias aren't found through
+# the element's own name (#94).
 
 # TODO: This doesn't work for statements like `for i in [0, 1]:`
 # e.g., in nbdata_k_2304_frankmollard_machine-learning-process-idea-2-app.py
