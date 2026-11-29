@@ -70,9 +70,11 @@ class BasePandasReadCSVPropertyCalculator(ABC):
     def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> "DataFrame":
         """
         Reads the dataset of the reading call as a single DataFrame that respects every argument of the call (e.g.,
-        `index_col`, `usecols`, or `chunksize`), as the shadow property calculators assume.
+        `sep`, `index_col`, or `usecols`), as the shadow property calculators assume. Arguments that a loader cannot
+        respect must raise an exception rather than be ignored.
         """
-        # TODO: The complete and sampled loaders only read the file path of the call and ignore its other arguments (#100).
+        # NOTE: The complete and sampled loaders respect the options in `csv_loaders/parsing_options.py` and raise for any
+        # other argument of the call (e.g., `chunksize` or `dtype`).
 
     def _calculate(self, calculator: PropertyCalculator, context: GuaranteeCalculationContext) -> Any:
         if self._data_frame is None:

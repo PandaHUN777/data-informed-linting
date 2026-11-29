@@ -8,7 +8,7 @@ import pytest
 from astroid import nodes
 
 from dille.astroid_tools.kwargs.function_interface import get_function_interface
-from dille.astroid_tools.kwargs.kwargs import Kwargs, build_kwargs_from_call
+from dille.astroid_tools.kwargs.kwargs import Kwarg, Kwargs, build_kwargs_from_call
 from dille.base.checker_state import CheckerState
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.data_loading.csv_loaders.complete_dataset import DATASET_ACCESS_INVOCATION, CompleteDatasetCalculator
@@ -61,7 +61,7 @@ class TestCompleteDatabaseLoader:
 
 
 def _file_access_context(csv_path: Path) -> GuaranteeCalculationContext:
-    kwargs = Mock(get_const=Mock(return_value=str(csv_path)))
+    kwargs = Kwargs(dict(filepath_or_buffer=Kwarg(nodes.Const(str(csv_path)))))
     context = _guarantee_factory(DatasetApiConflictCheckerConfig(), Mock(), kwargs)
     return context
 
