@@ -207,6 +207,12 @@ def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     (see scikit-learn (#16399, #26335))
     )
     """
+    # TODO: These thresholds mirror the warning scikit-learn raises in `type_of_target` (#16399, #26335): more
+    # than 20 samples and more than 50% unique classes. The ratio does not scale well with the number of
+    # rows, however. The memory of a tree's `value` array is roughly nodes * classes * 8 bytes, and fully
+    # grown trees have about as many nodes as rows, so at a fixed ratio memory grows quadratically with
+    # the row count. 50% uniqueness on a few dozen rows is harmless but gets flagged, while 1% uniqueness on
+    # 100K rows (about 1 GB per tree) is harmful but passes.
     low_enough = no_high_uniqueness(
         context, data_parameter=_LABEL_PARAMETER, minimum_rows_threshold=20, uniqueness_threshold=0.5
     )
