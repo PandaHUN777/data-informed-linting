@@ -3,13 +3,15 @@ Specifications of the parsing options of `pandas.read_csv` that the loaders resp
 reading call, from which the shadow calculator calculates its properties (PRC-0001).
 """
 
+import logging
 from collections.abc import Sequence
 from pathlib import Path
 from textwrap import dedent
 
+import pytest
+
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.guarantees.guarantee_not_implemented_error import GuaranteeNotImplementedError
-from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase, assert_caused_by
+from tests.dille.guarantees.guarantee_test_util import FitArgumentTestCase
 
 _COLUMNS = ["a", "b", "label"]
 _HEADER = "a;b;label"
@@ -75,16 +77,26 @@ class TestCompleteLoaderParsingOptions(FitArgumentTestCase):
         self._walk_reader(path, arguments="sep=separator, names=column_names", assignments=assignments)
         assert self.fit_property("X", "columns") == _COLUMNS
 
-    def test_raises_for_unsupported_options(self, tmp_path: Path):
+    def test_ignores_unsupported_options_with_a_warning(self, tmp_path: Path, caplog: pytest.LogCaptureFixture):
         path = _write_csv(tmp_path, lines=[_HEADER, *_ROWS])
-        for arguments in ['sep=";", chunksize=2', 'sep=";", skiprows=1']:
-            self._walk_reader(path, arguments=arguments)
-            assert_caused_by(lambda: self.fit_property("X", "columns"), GuaranteeNotImplementedError)
+        for option in ["skiprows", "chunksize"]:
+            caplog.clear()
+            self._walk_reader(path, arguments=f'sep=";", {option}=1')
+            with caplog.at_level(logging.WARNING):
+                columns = self.fit_property("X", "columns")
+            # The unsupported option is left out, whereas the supported separator is still respected.
+            assert columns == _COLUMNS, option
+            assert self.fit_property("X", "row_count") == len(_ROWS), option
+            assert f"{option!r}" in caplog.text, option
 
-    def test_raises_for_options_that_are_not_literals(self, tmp_path: Path):
+    def test_ignores_options_that_are_not_literals_with_a_warning(self, tmp_path: Path, caplog: pytest.LogCaptureFixture):
         path = _write_csv(tmp_path, lines=[_HEADER, *_ROWS])
         self._walk_reader(path, arguments="sep=separator", assignments=['separator = ";" + ""'])
-        assert_caused_by(lambda: self.fit_property("X", "columns"), TypeError)
+        with caplog.at_level(logging.WARNING):
+            columns = self.fit_property("X", "columns")
+        # Without the separator, the file is parsed with the default separator, `,`.
+        assert columns == [_HEADER]
+        assert "'sep'" in caplog.text
 
 
 class TestSampledLoaderParsingOptions(FitArgumentTestCase):
