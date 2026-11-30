@@ -1,62 +1,106 @@
-from collections.abc import Callable
-from enum import Enum
-from typing import TypeVar, Any, TypeAlias
+import inspect
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from typing import Final, Literal, TypeAlias, TypeVar
 
-import pandas
+from pandas import DataFrame
 
+from dille.exceptions.dille_exception import DilleException
 from dille.guarantees.calculator import GuaranteeCalculationContext
 from dille.guarantees.calculators.shadow_properties.helper import preprocess_for_numerical_operation
-from dille.exceptions.dille_exception import DilleException
-
-IS_PROP_CALCULATOR_FLAG = "_is_property_calculator"
 
 T = TypeVar("T")
+PropertyCalculator: TypeAlias = Callable[[GuaranteeCalculationContext, DataFrame], T]
+ShadowPropertyInputType: TypeAlias = Literal["series", "dataset", "either"]
 
-PropertyCalculator: TypeAlias = Callable[[GuaranteeCalculationContext, pandas.DataFrame], Any]
-_Data: TypeAlias = pandas.Series | pandas.DataFrame
-_InnerPropertyCalculator: TypeAlias = Callable[[_Data], T]
+# Tags describe how a shadow property relates to the columns of a dataset, so guarantees can select every property that
+# an operation affects in the same way. Load the properties with `shadow_properties.registry` and filter them by tag.
+# A column statistic summarizes the values of a single column, independently of all other columns (e.g., `mean` or
+# `nunique`): it is kept when other columns are added, removed, or relabelled, but changes when rows are added or
+# removed. Type information, such as `dtype`, describes the column rather than its values, so it is not tagged as such.
+COLUMN_STATISTIC_TAG = "column_statistic"
+# A correlation maps the label of every column to the correlation of the target column with that column.
+CORRELATION_TAG = "correlation"
+
+_PROPERTY_FLAG = "__dille_property"
+
+_CONTEXT_PARAMETER = "context"
+_DATASET_PARAMETER = "dataset"
+_SERIES_PARAMETER = "series"
+
+_LEGAL_METHOD_PARAMETERS: Final[frozenset[str]] = frozenset({_CONTEXT_PARAMETER, _DATASET_PARAMETER, _SERIES_PARAMETER})
 
 
-class CalculatorType(Enum):
-    Series = 1
-    DataFrame = 2
-    SeriesOrDataFrame = 3
+@dataclass(frozen=True, kw_only=True)
+class ShadowProperty:
+    """A property that the shadow calculator calculates on a dataset, as registered with `shadow_property`."""
+
+    name: str
+    input_type: ShadowPropertyInputType
+    tags: frozenset[str] = field(default_factory=frozenset)
+    calculator: PropertyCalculator
 
 
 def shadow_property(
-    rule_type: CalculatorType = CalculatorType.Series,
+    input_type: ShadowPropertyInputType = "series",
+    *,
     is_numerical: bool = False,
-    with_context: bool = False,
-    with_dataset: bool = False,
-) -> PropertyCalculator:
-    if is_numerical and rule_type != CalculatorType.Series:
-        raise DilleException(f"You cannot set {is_numerical=} when {rule_type=}")
+    tags: Collection[str] = tuple(),
+):
+    def __shadow_property_decorator(
+        property_calculator: Callable[..., T],
+    ) -> Callable[[GuaranteeCalculationContext, DataFrame], T]:
+        # Method parameter validation.
+        sig = inspect.signature(property_calculator)
+        parameter_keys = set(sig.parameters.keys())
+        for param_name in parameter_keys:
+            if param_name not in _LEGAL_METHOD_PARAMETERS:
+                raise ValueError(
+                    f'Parameters of {property_calculator} must be a subset of {_LEGAL_METHOD_PARAMETERS}, not  "{param_name}".'
+                )
 
-    def decorator(property_calculator: _InnerPropertyCalculator):
-        def wrapper(context: GuaranteeCalculationContext, data: _Data) -> Any:
-            if rule_type == CalculatorType.DataFrame:
-                if context.target_column is not None:
-                    raise DilleException(f"When {rule_type=}, target column cannot be set")
-            elif rule_type == CalculatorType.Series:
-                if context.target_column is None:
-                    raise DilleException(f"When {rule_type=}, target column must be set")
-            # Preprocessing
-            dataset = data
-            if rule_type == CalculatorType.Series and isinstance(data, pandas.DataFrame):
-                data = data[context.target_column]
-            if rule_type == CalculatorType.Series and is_numerical:
-                data = preprocess_for_numerical_operation(data)
-            # Calculation
+        def __shadow_property_wrapper(context: GuaranteeCalculationContext, dataset: DataFrame) -> T:
+            # Property calculator input validation.
+            if input_type == "dataset" and context.target_column is not None:
+                raise DilleException(f"When {input_type=}, target column cannot be set")
+            elif input_type == "series" and context.target_column is None:
+                raise DilleException(f"When {input_type=}, target column must be set")
+
+            # Construct property method kwargs.
             kwargs = dict()
-            if with_context:
-                kwargs["context"] = context
-            if with_dataset:
-                kwargs["dataset"] = dataset
-            prop = property_calculator(data, **kwargs)
+            if _CONTEXT_PARAMETER in parameter_keys:
+                kwargs[_CONTEXT_PARAMETER] = context
+            if _DATASET_PARAMETER in parameter_keys:
+                kwargs[_DATASET_PARAMETER] = dataset
+            if _SERIES_PARAMETER in parameter_keys and context.target_column is not None:
+                series = dataset[context.target_column]
+                if is_numerical:
+                    # Optional preprocesssing for numerical operations.
+                    series = preprocess_for_numerical_operation(series)
+                kwargs[_SERIES_PARAMETER] = series
+
+            # Calculate property
+            prop = property_calculator(**kwargs)
             return prop
 
-        calculator = wrapper
-        setattr(calculator, IS_PROP_CALCULATOR_FLAG, True)
-        return calculator
+        # Construct wrapper.
+        wrapper = __shadow_property_wrapper
+        new_property = ShadowProperty(
+            name=property_calculator.__name__, input_type=input_type, tags=frozenset(tags), calculator=wrapper
+        )
+        _tattoo_wrapper(wrapper, new_property)
+        return wrapper
 
-    return decorator
+    # Decorator input validation.
+    if is_numerical and not (input_type == "series" or input_type == "either"):
+        raise ValueError(f"You cannot set {is_numerical=} when {input_type=}")
+    return __shadow_property_decorator
+
+
+def _tattoo_wrapper(wrapper: Callable, shadow_property: ShadowProperty) -> None:
+    setattr(wrapper, _PROPERTY_FLAG, shadow_property)
+
+
+def get_shadow_property(wrapper: object) -> ShadowProperty | None:
+    prop = getattr(wrapper, _PROPERTY_FLAG, None)
+    return prop

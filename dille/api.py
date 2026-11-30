@@ -1,23 +1,28 @@
-from typing import List, Optional, Dict, Tuple, Literal
-import os
-import tempfile
-from pathlib import Path
 import logging
+import os
+from pathlib import Path
+from typing import Dict, List, Literal, Optional, Set, Tuple
 
 from pylint.lint import PyLinter
 from pylint.message import Message
 from pylint.reporters.json_reporter import JSONReporter
 
-from dille import LOG_FORMAT, register
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille import LOG_FORMAT
+from dille.ast_transformation.transform import preprocess_pyfile
 from dille.base.config_loading import load_config
-from dille.ast_transformation.old.transform import preprocess_pycode
-from dille.extract_pipeline.pipeline_exporter import export_pipeline
+from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
+from dille.exceptions.decorator import raise_as_dille_exception
 from dille.exceptions.dille_exception import DilleException
+from dille.extract_pipeline.pipeline_exporter import export_pipeline
+from dille.util.dille_file_names import dille_file_name
+from dille.util.virtual_file import virtual_tmp_dir
 
 logger = logging.getLogger(__name__)
 
+_ANALYSIS_DIRECTORY_NAME = "analysis"
 
+
+@raise_as_dille_exception
 def analyze(
     paths: List[str],
     dille_only: bool = False,
@@ -30,11 +35,15 @@ def analyze(
     _assert_paths_exist(paths)
     _configure_logger(verbose)
     linter, reporter = _register_linter(config, dille_only)
-    _do_analysis(linter, paths)
-    return reporter.messages
+    trans_to_input_py_path_mapping = _do_analysis(linter, paths)
+    messages = reporter.messages
+    dille_msg_ids = set(_get_dille_checker(linter).msgs.keys())
+    _restore_original_paths(messages, trans_to_input_py_path_mapping, dille_msg_ids)
+    return messages
 
 
-def extract(path: str, export_format: Literal["json", "puml"], verbose: bool = False):
+@raise_as_dille_exception
+def extract(path: str, export_format: Literal["json", "puml", "html"], verbose: bool = False):
     """
     Run the dille linter on the specified files or directories.
     """
@@ -45,17 +54,18 @@ def extract(path: str, export_format: Literal["json", "puml"], verbose: bool = F
     # as we disable all rules anyway.
     linter, _ = _register_linter(config=None, dille_only=False)
     linter.disable("all")
-    # W5201 is a stub rule; this must be enabled, as otherwise
+    # HACK: W5201 is a stub rule; this must be enabled, as otherwise
     # the checker is disabled altogether, meaning the data (etc.)
     # tracers don't update.
     linter.enable("W5201")
     _do_analysis(linter, paths)
-    my_checkers = [checker for checker in linter.get_checkers() if isinstance(checker, DatasetApiConflictChecker)]
-    if len(my_checkers) != 1:
-        raise DilleException(f"Expected exactly one checker of type `DatasetApiConflictChecker`, but found {len(my_checkers)}.")
-    my_checker = my_checkers[0]
-    output_path = Path(path).with_suffix(f".export.{export_format}")
+    # TODO: The exported pipelines refer to locations in the transformed code rather than the original file (#88).
+    my_checker = _get_dille_checker(linter)
+    input_py_path = Path(path)
+    input_py_name = dille_file_name(f"export_{input_py_path.stem}.{export_format}")
+    output_path = input_py_path.with_name(input_py_name)
     export_pipeline(my_checker, output_path, export_format=export_format)
+    return str(output_path)
 
 
 def _assert_paths_exist(paths: List[str]):
@@ -78,40 +88,65 @@ def _register_linter(config: Optional[dict], dille_only: bool) -> Tuple[PyLinter
     reporter = JSONReporter()
     linter.set_reporter(reporter)
 
-    # Load plugins programmatically
-    register(linter, preloaded_config=config)
+    checker_config = load_config(preloaded_config=config)
+    checker = DatasetApiConflictChecker(linter=linter, config=checker_config)
+    linter.register_checker(checker)
 
     if dille_only:
-        checker_config = load_config(preloaded_config=config)
-        # Instantiate checker to get the dynamically generated message prefixes
-        checker = DatasetApiConflictChecker(linter=linter, config=checker_config)
-        enable_names = list(checker.msgs.keys())
-
+        # The checker's message IDs are generated dynamically from the loaded config.
         linter.disable("all")
-        for msg_name in enable_names:
+        for msg_name in checker.msgs.keys():
             linter.enable(msg_name)
 
     return linter, reporter
 
 
-def _do_analysis(linter, paths):
-    # Run the linting process over the paths
-    with tempfile.TemporaryDirectory() as temp_dir_str:
-        transformed_paths = list()
+def _do_analysis(linter: PyLinter, paths: List[str]) -> Dict[str, str]:
+    """
+    Analyzes the files at the given paths. The files are transformed first, and the transformed copies are
+    analyzed; their source maps allow the analysis to report findings at their location in the original files.
+    Returns a mapping from the paths of the transformed copies to the paths of their original files.
+    """
+    trans_to_input_py_path_mapping = dict()
+    with virtual_tmp_dir(name=_ANALYSIS_DIRECTORY_NAME) as temp_dir_str:
         temp_dir = Path(temp_dir_str)
-        for path in paths:
-            py_path = Path(path)
-            with open(py_path, "r", encoding="utf-8") as py_file:
-                py_code = py_file.read()
-            try:
-                transformed_pycode = preprocess_pycode(py_code, temp_dir, get_trace=False)
-            except Exception as ex:
-                logger.error(f"AST transformation failed on file {path}: {ex}")
-                continue
-            assert isinstance(transformed_pycode, str)
-            output_py_path = temp_dir.joinpath(py_path.name)
-            with open(output_py_path, "w+", encoding="utf-8") as output_py_file:
-                output_py_file.write(transformed_pycode)
-            transformed_paths.append(str(output_py_path))
+        for index, input_path in enumerate(paths):
+            input_py_path = Path(input_path)
+            # Each file gets its own directory, so files with the same name (and their auxiliary files) don't collide.
+            file_name = dille_file_name(f"transformed_{input_py_path.name}")
+            trans_py_path = temp_dir.joinpath(str(index), file_name)
+            trans_py_path.parent.mkdir()
+            # TODO: A failed transformation leaves no output file, which Pylint reports as a missing file (F0001) (#89).
+            preprocess_pyfile(input_py_path, output_path=trans_py_path)
+            trans_to_input_py_path_mapping[str(trans_py_path)] = input_path
+        linter.check(list(trans_to_input_py_path_mapping.keys()))
+    return trans_to_input_py_path_mapping
 
-        linter.check(transformed_paths)
+
+def _get_dille_checker(linter: PyLinter) -> DatasetApiConflictChecker:
+    my_checkers = [checker for checker in linter.get_checkers() if isinstance(checker, DatasetApiConflictChecker)]
+    if len(my_checkers) != 1:
+        raise DilleException(f"Expected exactly one checker of type `DatasetApiConflictChecker`, but found {len(my_checkers)}.")
+    my_checker = my_checkers[0]
+    return my_checker
+
+
+def _restore_original_paths(
+    messages: List[Message], trans_to_input_py_path_mapping: Dict[str, str], dille_msg_ids: Set[str]
+) -> None:
+    """
+    Updates dille's messages about the transformed copies of files to refer to the original files instead,
+    as dille reports them at their location in the original files. Messages of pylint's own checkers refer
+    to locations in the transformed copies, so they are left as is.
+    """
+    for message in messages:
+        if message.msg_id not in dille_msg_ids:
+            continue
+        original_path = trans_to_input_py_path_mapping.get(message.abspath)
+        if original_path is None:
+            original_path = trans_to_input_py_path_mapping.get(message.path)
+        if original_path is None:
+            # The message is not about one of the transformed copies.
+            continue
+        message.path = original_path
+        message.abspath = os.path.abspath(original_path)

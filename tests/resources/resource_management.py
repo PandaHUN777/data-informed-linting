@@ -1,33 +1,31 @@
-from collections.abc import Mapping, Sequence, Callable
-from dataclasses import dataclass
 import importlib
 import inspect
 import logging
 import os
-from pathlib import Path
 import pkgutil
 import shutil
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 
 import astroid
 import astroid.nodes as nodes
 
 from tests.resources.data_generators.data_generator_decorator import (
-    IS_GENERATOR_FLAG,
-    GENERATOR_DATASET_NAME,
     GENERATOR_DATASET_FILE_NAME,
+    GENERATOR_DATASET_NAME,
+    IS_GENERATOR_FLAG,
 )
 
 logger = logging.getLogger(__name__)
 
-# TODO: Replace all this "raw" data generation with precomputed files, and test using those.
-# As long as we can show that behaviour is equivalent between raw data and precomputed files,
-# the output should be the same, while the runtime performance is significantly better.
+# TODO: Replace all this "raw" data generation with precomputed files, and test using those (#108).
 
 DEFAULT_GENERATOR_PACKAGE = "tests.resources.data_generators"
 DEFAULT_RESOURCE_DIRECTORY = Path(__file__).parent.absolute()
 DEFAULT_GENERATED_DATASET_DIRECTORY = DEFAULT_RESOURCE_DIRECTORY.joinpath("data")
 DEFAULT_TEST_SCRIPT_DIRECTORY = DEFAULT_RESOURCE_DIRECTORY.joinpath("scripts")
-DEFAULT_PRECOMPUTED_DIRECTORY = DEFAULT_RESOURCE_DIRECTORY.joinpath("precomputed_properties")
+DEFAULT_PRECOMPUTED_DIRECTORY = DEFAULT_GENERATED_DATASET_DIRECTORY.joinpath("precomputed")
 
 
 _GENERATORS: Mapping[str, "DataGenerator"] | None = None
@@ -85,7 +83,7 @@ def _load_singleton_generators(generator_package: str, dataset_directory: Path) 
     global _GENERATORS
     if _GENERATORS is None:
 
-        # TODO: We probably don't want to purge this every time; only when the generator code changed.
+        # TODO: We probably don't want to purge this every time; only when the generator code changed (#108).
         if dataset_directory.exists() and dataset_directory.is_dir():
             shutil.rmtree(dataset_directory)
 
@@ -110,7 +108,7 @@ def _soft_generate_dataset(generator: DataGenerator):
         _ = generator.generator_function(output_path=generator.file_path)
     except Exception as ex:
         logger.error(f"Failed to generate dataset {generator}: {ex}")
-        raise DataGeneratorException(ex)
+        raise DataGeneratorException() from ex
 
 
 def get_dataset_path(

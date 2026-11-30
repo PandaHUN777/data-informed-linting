@@ -9,5 +9,5 @@ def preprocess_for_numerical_operation(shadow_series: pandas.Series) -> pandas.S
     if not is_parseable_to_numeric:
         label_encoder = LabelEncoder()
         shadow_numeric = label_encoder.fit_transform(shadow_series)
-        shadow_numeric = pandas.Series(shadow_numeric)
+        shadow_numeric = pandas.Series(shadow_numeric)  # type: ignore
     return shadow_numeric

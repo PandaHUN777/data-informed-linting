@@ -9,8 +9,11 @@ class DilleException(Exception):
     instead of being raised.
     """
 
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, *args, **kwargs):
+        # NOTE: kwargs are not supported by base exception. Yet, in some cases
+        # we might want to pass kwargs to an exception anyway, so we 'parse' them
+        # as arguments here so they're at least maintained in _some_ fashion.
+        super().__init__(*args, kwargs)
 
     def __str__(self):
         # Now the string is 'DilleException(*args)' instead of '*args',

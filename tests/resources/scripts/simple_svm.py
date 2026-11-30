@@ -1,5 +1,5 @@
-import sklearn.svm
 import pandas
+import sklearn.svm
 
 df = pandas.read_csv(r"{data_path_0}")
 X = df[["x1", "x2", "x97"]]

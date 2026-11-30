@@ -1,16 +1,30 @@
+from collections.abc import Sequence
+
+import astroid.nodes as nodes
+
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call
 
 
-def get_target_from_previous_or_self(context: GuaranteeCalculationContext):
-    if context.guarantee.has_variable("from_previous"):
-        previous = context.guarantee.get_variable("from_previous")
-        target_call = context.call_tracer.get_last_call_of_type(context.call_node, previous)
-        target_kwargs = extract_call_arguments_from_call(target_call, context.data_tracer)
-        target = context.guarantee.get_variable("previous_target")
+# TODO: This is a utility, not a calculator; move it out of the calculators package (#98).
+def get_target_from_previous_or_self(
+    context: GuaranteeCalculationContext,
+    *,
+    target: str,
+    previous_target: str | None = None,
+    from_previous: Sequence[str] | None = None,
+):
+    if from_previous is not None:
+        if previous_target is None:
+            raise ValueError("previous_target is required when from_previous is provided")
+        previous = from_previous
+        if not isinstance(context.node, nodes.Call):
+            raise TypeError("Expected nodes.Call, received", type(context.node))
+        target_call = context.state.call_tracer.get_last_call_of_type(context.node, previous)
+        if not isinstance(target_call, nodes.Call):
+            raise TypeError("Expected nodes.Call, received", type(target_call))
+        target_kwargs = context.state.node_kwarg_resolver.get(target_call)
+        input_name = previous_target
     else:
-        target_call = context.call_node
-        target_kwargs = context.kwargs
-        target = context.guarantee.get_variable("target")
-    target = target_kwargs.get(target)
-    return target
+        target_kwargs = context.state.node_kwarg_resolver.get(context.node)
+        input_name = target
+    return target_kwargs.get(keyword=input_name)

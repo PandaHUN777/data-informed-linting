@@ -1,16 +1,14 @@
-from pylint.testutils import CheckerTestCase
-
+from dille.astroid_tools.call_name_resolver import CallNameResolver
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
-from dille.astroid.call_name_resolver import CallNameResolver
-
 from tests.resources.resource_management import load_data_based_script_as_ast
 from tests.util.ast_node_finder import find_node, string_match
+from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
 
-class TestSklearnLogisticRegression(CheckerTestCase):
+class TestSklearnLogisticRegression(DilleCheckerTestCase):
     """Class which test ChainIndexingPandasChecker."""
 
-    CHECKER_CLASS = DatasetApiConflictChecker
+    RUN_SAFE = False
 
     def test_resolve_from_import(self):
         ast = load_data_based_script_as_ast("simple_logit", ["spearman_correlated_data"])
@@ -18,9 +16,9 @@ class TestSklearnLogisticRegression(CheckerTestCase):
         self.walk(ast)
 
         self.checker: DatasetApiConflictChecker
-        data_tracer = self.checker._data_tracer
+        state = self.checker._state
 
-        resolver = CallNameResolver(data_tracer=data_tracer)
+        resolver = CallNameResolver(state=state)
 
         acc_score_call_assign = find_node(ast.body, is_included_filter=string_match("accuracy_score"))
         acc_score_name = resolver.resolve(acc_score_call_assign.value)
@@ -44,9 +42,9 @@ class TestSklearnLogisticRegression(CheckerTestCase):
         self.walk(ast)
 
         self.checker: DatasetApiConflictChecker
-        data_tracer = self.checker._data_tracer
+        state = self.checker._state
 
-        resolver = CallNameResolver(data_tracer=data_tracer)
+        resolver = CallNameResolver(state=state)
 
         lr_predict_call_assign = find_node(ast.body, is_included_filter=string_match("model.predict"))
         lr_predict_name = resolver.resolve(lr_predict_call_assign.value)
@@ -62,20 +60,18 @@ class TestSklearnLogisticRegression(CheckerTestCase):
         self.walk(ast)
 
         self.checker: DatasetApiConflictChecker
-        data_tracer = self.checker._data_tracer
-
-        resolver = CallNameResolver(data_tracer=data_tracer)
+        state = self.checker._state
 
         read_cvs_call_assign = find_node(ast.body, is_included_filter=string_match("read_csv"))
-        read_csv_name = resolver.resolve(read_cvs_call_assign.value)
+        read_csv_name = state.call_name_resolver.resolve(read_cvs_call_assign.value)
         assert read_csv_name == "pandas.read_csv"
 
         dropna_call_assign = find_node(ast.body, is_included_filter=string_match("df.dropna"))
-        dropna_name = resolver.resolve(dropna_call_assign.value)
+        dropna_name = state.call_name_resolver.resolve(dropna_call_assign.value)
         assert dropna_name == "pandas.DataFrame.dropna"
 
         describe_call_expr = find_node(ast.body, is_included_filter=string_match("df.describe"))
-        describe_name = resolver.resolve(describe_call_expr.value)
+        describe_name = state.call_name_resolver.resolve(describe_call_expr.value)
         assert describe_name == "pandas.DataFrame.describe"
 
     def test_resolve_from_subscript_return_type(self):
@@ -84,25 +80,23 @@ class TestSklearnLogisticRegression(CheckerTestCase):
         self.walk(ast)
 
         self.checker: DatasetApiConflictChecker
-        data_tracer = self.checker._data_tracer
-
-        resolver = CallNameResolver(data_tracer=data_tracer)
+        state = self.checker._state
 
         read_csv_call_assign = find_node(ast.body, is_included_filter=string_match("read_csv"))
-        read_csv_name = resolver.resolve(read_csv_call_assign.value)
+        read_csv_name = state.call_name_resolver.resolve(read_csv_call_assign.value)
         assert read_csv_name == "pandas.read_csv"
 
-        # TODO: This is technically incorrect, and really should be `pandas.Series.dropna`;
-        # ditto for the next assertion. See the note in `type_inference.py` for details.
+        # TODO: This is technically incorrect, and really should be `pandas.Series.dropna`; ditto for the next assertion
+        # (#102).
         dropna_call_assign = find_node(ast.body, is_included_filter=string_match("X.dropna"))
-        dropna_name = resolver.resolve(dropna_call_assign.value)
+        dropna_name = state.call_name_resolver.resolve(dropna_call_assign.value)
         assert dropna_name == "pandas.DataFrame.dropna"
 
-        # TODO: This is not correct either as the iloc should not be there.
+        # TODO: This is not correct either as the iloc should not be there (#102).
         y_describe_call_expr = find_node(ast.body, is_included_filter=string_match("y.describe"))
-        y_describe_name = resolver.resolve(y_describe_call_expr.value)
+        y_describe_name = state.call_name_resolver.resolve(y_describe_call_expr.value)
         assert y_describe_name == "pandas.DataFrame.iloc.describe"
 
         x_describe_call_expr = find_node(ast.body, is_included_filter=string_match("X.describe"))
-        x_describe_name = resolver.resolve(x_describe_call_expr.value)
+        x_describe_name = state.call_name_resolver.resolve(x_describe_call_expr.value)
         assert x_describe_name == "pandas.DataFrame.describe"

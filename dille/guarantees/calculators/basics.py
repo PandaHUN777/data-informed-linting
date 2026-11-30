@@ -1,33 +1,28 @@
 from typing import Any
-import logging
+
 import astroid.nodes as nodes
 
 from dille.guarantees.calculator import GuaranteeCalculationContext
-from dille.exceptions.dille_not_implemented import DilleNotImplementedError
-
-logger = logging.getLogger(__name__)
 
 
-def train_test_split_inherit_all_features(context: GuaranteeCalculationContext) -> Any:
-    input_idx = context.output_idx // 2
-    input = context.kwargs.get("arrays")
-    input = input[input_idx]
-    prop = context.property_helper.get_properties(
-        node=input, properties=context.property_name, column_name=context.target_column
-    )
-    return prop
-
-
-def inherit_property(context: GuaranteeCalculationContext) -> Any:
-    inherited_from = context.guarantee.get_variable("from_input")
-    inherited_from = context.kwargs.get(inherited_from)
+def inherit_property(context: GuaranteeCalculationContext, *, data_parameter: str) -> Any:
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    inherited_from = kwargs.get(keyword=data_parameter)
     if not isinstance(inherited_from, nodes.NodeNG):
-        raise ValueError("inherited_form should be a NodeNG object")
-    prop = context.property_helper.get_properties(
-        node=inherited_from, properties=context.property_name, column_name=context.target_column
+        raise TypeError("inherited_form should be a NodeNG object")
+    prop = context.state.property_resolver.get_property(
+        node=inherited_from, property=context.property_name, column_name=context.target_column
     )
     return prop
 
 
-def not_implemented_stub(context: GuaranteeCalculationContext) -> Any:
-    raise DilleNotImplementedError("not_implemented_stub")
+def any_column_has_missing_values(context: GuaranteeCalculationContext, *, data_parameter: str) -> bool:
+    """Tests whether any column of the call's input data, not only the target column, contains missing values."""
+    kwargs = context.state.node_kwarg_resolver.get(context.node)
+    data = kwargs.get_node(keyword=data_parameter, node_type=nodes.NodeNG)
+    columns = context.state.property_resolver.get_property(node=data, property="columns", prop_type=list[str])
+    has_missing_values = any(
+        context.state.property_resolver.get_property(node=data, property="hasna", column_name=column, prop_type=bool)
+        for column in columns
+    )
+    return has_missing_values

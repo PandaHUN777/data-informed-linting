@@ -1,6 +1,0 @@
-{
-    "allow": [
-        "command(source)",
-        "command(pytest)"
-    ]
-}

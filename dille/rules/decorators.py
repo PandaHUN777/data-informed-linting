@@ -1,87 +1,137 @@
-from collections.abc import Callable, Sequence, Mapping
-from typing import TypeVar, Any, Optional
+import logging
+from typing import Callable, Iterable, Optional, Sequence, Tuple, TypeAlias
 
-import astroid.nodes as nodes
+from dille.rules.rule import Rule
 
-from dille.rules.evaluator import RuleEvaluationContext
+_RuleMethod: TypeAlias = Callable[..., bool]
 
-T = TypeVar("T")
-RuleMethod = Callable[[RuleEvaluationContext, nodes.NodeNG, Optional[str]], T]
-
-# Specifies the name of the data (as a string) parameter that is targeted.
-TARGET_DF_KEY = "target"
-# Specifies the property name (as a string) used to extract column names.
-COLUMNS_KEY = "columns"
-# Specifies whether we only evaluate the rule for the first column;
-# this is disabled by default (specified as a boolean).
-EVAL_ONE_SHOT_KEY = "evaluate_one_shot"
-# Specifies whether we ignore the columns, and just evaluate the rule for the
-# whole dataset instead (specified as a boolean).
-IGNORE_COLUMNS_KEY = "ignore_columns"
+logger = logging.getLogger(__name__)
 
 
-def _evaluate_rule_for_columns(
-    context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any], df_name: nodes.NodeNG
-) -> bool:
+def rule(
+    *,
+    rule_id: str,
+    api_endpoint: str,
+    tags: Optional[Sequence[str]] = None,
+    inherit_description_from: Optional[_RuleMethod] = None,
+):
     """
-    Iterates through the columns of a dataframe and validates whether
-    they follow the set prerequisites, or if the first of them does if
-    `evaluate_one_shot=True`.
+    Registers the decorated function as a rule evaluated at every call to a single API endpoint.
+
+    The decorated function receives a `RuleEvaluationContext` for the call and returns `True` when
+    the call satisfies the rule, or `False` when it violates it, in which case the rule is reported
+    at that call. The function is returned unchanged; the rule is attached to it, so the rule
+    registry can discover it.
+
+    :param rule_id: Unique identifier of the rule (e.g., `"RFC-0101"`), also used as the reported message ID.
+        It consists of a prefix and any four-digit number from `0000` to `9999`. The number need not encode
+        the rule's fault category; tag the rule with its category (`hyperparameter`, `data`, or
+        `structural`) instead.
+    :param api_endpoint: Fully qualified name of the API endpoint at which the rule is evaluated
+        (e.g., `"sklearn.ensemble.RandomForestClassifier.fit"`).
+    :param tags: Tags used to select or filter rules (e.g., `["data", "tosem-d7", "tosem"]`).
+    :param inherit_description_from: Another rule function whose description this rule reuses, instead of
+        the decorated function's own docstring. Useful for rules that forward to another rule at a different
+        endpoint. Raises `ValueError` if that function isn't decorated as a rule.
     """
-    columns = context.property_helper.get_properties(node=df_name, properties=COLUMNS_KEY)
-    if context.rule.safe_get_variable(EVAL_ONE_SHOT_KEY, False):
-        columns = [columns[0]]
 
-    for column in columns:
-        if len(kwargs) == 0:
-            passed = rule_method(context, df_name, column)
-            new_kwargs = []
-        else:
-            passed, *new_kwargs = rule_method(context, df_name, column, **kwargs)
-        if not passed:
-            return False
-        for key, value in zip(kwargs.keys(), new_kwargs):
-            kwargs[key] = value
-    return True
+    def __rule_wrapper(func: _RuleMethod) -> _RuleMethod:
+        rule_tags = set() if tags is None else set(tags)
+        description = _get_description(func, inherit_description_from)
+        new_rule = Rule(
+            id=rule_id,
+            name=func.__name__,
+            api_endpoint=api_endpoint,
+            evaluator=func,
+            tags=rule_tags,
+            # Extracting the description from the doc is a lot cleaner
+            # than grabbing it from a string parameter.
+            # TODO: We might want to remove parameter info etc. using regex.
+            description=description,
+        )
+        _tattoo_evaluator_with_rules(func, new_rule)
+        return func
+
+    return __rule_wrapper
 
 
-def _evaluate_rule_for_dataframe(context: RuleEvaluationContext, rule_method: RuleMethod, kwargs: Mapping[str, Any]) -> bool:
+def multi_rule(
+    *,
+    rule_id: str,
+    api: str,
+    endpoints: Iterable[str],
+    tags: Optional[Sequence[str]] = None,
+    inherit_description_from: Optional[_RuleMethod] = None,
+):
     """
-    Iterates through all relevant referenced dataframes and validates
-    whether they follow the set prerequisite.
+    Registers the decorated function as one rule per endpoint of an API, all sharing the same evaluator,
+    tags, and description.
+
+    The generated rules are evaluated at calls to `f"{api}.{endpoint}"` for each endpoint, and have the IDs
+    `f"{rule_id}-1"`, `f"{rule_id}-2"`, and so on. The numeric suffix is not stable across runs when
+    `endpoints` is unordered (e.g., a set), so refer to these rules by the `rule_id` prefix only. The
+    decorated function follows the same contract as for `rule`, and is returned unchanged.
+
+    :param rule_id: Prefix of the generated rule IDs (e.g., `"RFC-0202"`), in the same format as the
+        `rule_id` of `rule`.
+    :param api: Fully qualified name of the module or class that the endpoints belong to
+        (e.g., `"sklearn.ensemble.RandomForestClassifier"`).
+    :param endpoints: Names of the endpoints within `api` (e.g., `["predict", "score"]`).
+    :param tags: Tags used to select or filter rules, applied to every generated rule.
+    :param inherit_description_from: Another rule function whose description the generated rules reuse,
+        instead of the decorated function's own docstring. If that function defines multiple rules, the
+        description of its first rule is used. Raises `ValueError` if that function isn't decorated as a rule.
     """
-    dataframes = context.rule.get_variable(TARGET_DF_KEY)
-    if not isinstance(dataframes, Sequence) or isinstance(dataframes, str):
-        dataframes = [dataframes]
-    # Collects all input variables to which the rule applies.
-    for df_names in dataframes:
-        df_names = context.kwargs.get(df_names)
-        # If the parameters is an *args, it's a sequence.
-        if not isinstance(df_names, Sequence):
-            df_names = [df_names]
-        for df_name in df_names:
-            if context.rule.safe_get_variable(IGNORE_COLUMNS_KEY, False):
-                passed = rule_method(context, df_name, None, **kwargs)
-            else:
-                passed = _evaluate_rule_for_columns(context, rule_method, kwargs, df_name)
-            if not passed:
-                return False
-    return True
+
+    def __multi_rule_wrapper(func: Callable[..., bool]):
+        rule_tags = set() if tags is None else set(tags)
+        new_rules = list()
+        description = _get_description(func, inherit_description_from)
+        # NOTE: The numeric suffix of the generated rule IDs is not stable: when `endpoints` is a set
+        # (e.g., the frozensets in `sklearn_endpoint_sets`), its iteration order depends on string hash
+        # randomization, so `RULE-ID-N` can refer to a different endpoint between runs. This is by design;
+        # rule IDs only need to be unique within a run. Select or reference these rules by their prefix
+        # (`rule_id`), never by a full suffixed ID.
+        for idx, endpoint in enumerate(endpoints, start=1):
+            rule_endpoint = ".".join((api, endpoint))
+            new_rule = Rule(
+                id=f"{rule_id}-{idx}",
+                name=func.__name__,
+                api_endpoint=rule_endpoint,
+                evaluator=func,
+                tags=rule_tags,
+                description=description,
+            )
+            new_rules.append(new_rule)
+        _tattoo_evaluator_with_rules(func, new_rules)
+        return func
+
+    return __multi_rule_wrapper
 
 
-def dataframe_rule(*args, **kwargs) -> Callable[[RuleEvaluationContext], bool]:
-    """
-    Decorator for rules that apply to dataframes; i.e., on methods with parameters that
-    have multiple columns, all of which need to satisfy some (shared) constraint.
-    """
-    if len(args) == 1:
-        raise ValueError(f"Use @dataframe_rule() instead of @dataframe_rule in the definition of {args[0]}.")
+def _get_description(func: _RuleMethod, other: _RuleMethod | None) -> str | None:
+    if other is None:
+        return func.__doc__
+    rules = get_rules_from_object(other)
+    if rules is None or len(rules) == 0:
+        raise ValueError("Trying to inherit description from method without any defined rules.")
+    if len(rules) > 1:
+        logger.warning("Trying to inherit description from method with multiple defined rules." "Picking the first one.")
+    source_rule = rules[0]
+    description = source_rule.description
+    return description
 
-    def decorator(rule_method: RuleMethod):
-        def wrapper(context: RuleEvaluationContext) -> bool:
-            passed = _evaluate_rule_for_dataframe(context, rule_method, kwargs)
-            return passed
 
-        return wrapper
+_RULE_ATTR = "__dille_rule_meta"
 
-    return decorator
+
+def get_rules_from_object(func) -> Tuple[Rule, ...] | None:
+    guarantees = getattr(func, _RULE_ATTR, None)
+    return guarantees
+
+
+def _tattoo_evaluator_with_rules(func, rule: Rule | Iterable[Rule]):
+    if isinstance(rule, Rule):
+        rule = (rule,)
+    rule = tuple(rule)
+    setattr(func, _RULE_ATTR, rule)

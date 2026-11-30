@@ -1,124 +1,119 @@
-from collections.abc import Sequence, Mapping, Callable
-from dataclasses import dataclass
 import logging
-from typing import Optional, Any, TypeAlias, TYPE_CHECKING
+from dataclasses import dataclass
+from typing import Any
 
 import astroid.nodes as nodes
 
-from dille.definitions.prerequisites.evaluate import PrerequisiteEvaluator
+from dille.astroid_tools.astroid_exception import DilleAstroidNodeException
+from dille.base.checker_state import CheckerState
+from dille.exceptions.decorator import raise_as
+from dille.exceptions.safe import safe
 from dille.guarantees.guarantee import Guarantee
-from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer
-from dille.astroid.call_name_resolver import CallNameResolver
-from dille.astroid.enriched_kwargs import extract_call_arguments_from_call, EnrichedKwargs
-from dille.util.dynamic_imports import import_object
-from dille.exceptions.dille_exception import DilleException
-from dille.base.config_loading import DatasetApiConflictCheckerConfig
-
-if TYPE_CHECKING:
-    # NOTE: Importing like this is necessary as we have a cyclic
-    # dependency between `PropertyHelper` and `GuaranteeRequest`
-    from dille.properties.property_helper import PropertyHelper
+from dille.util.check_type import check_type
+from dille.util.invocation_counter import GUARANTEE_INVOCATION
 
 logger = logging.getLogger(__name__)
 
 
-class GuaranteeCalculationException(DilleException):
-    pass
-
-
-@dataclass
+@dataclass(kw_only=True, frozen=True)
 class GuaranteeRequest:
-    call_node: nodes.Call
-    property_helper: "PropertyHelper"
+    """A request for a property on a particular dataset or dataframe column."""
+
+    state: CheckerState
+    node: nodes.Call | nodes.Subscript
     property_name: str
-    output_idx: Optional[int]
-    target_column: Optional[str]
-    config: DatasetApiConflictCheckerConfig
+    output_idx: int | None
+    target_column: str | None
 
     def __post_init__(self):
-        if self.output_idx is not None and self.output_idx < 0:
-            raise Exception(
-                "output_idx should be -1 (to specify no use of index) or greater than that (to specify the use of index)."
-            )
+        if self.output_idx is not None and self.output_idx < -1:
+            raise ValueError("output_idx must be -1 or greater")
 
     def __str__(self):
-        out = f"{self.call_node} for property '{self.property_name}' " + f"(idx={self.output_idx}, col={self.target_column})"
-        return out
+        return f"{self.node} for property '{self.property_name}' " f"(idx={self.output_idx}, col={self.target_column})"
 
 
-@dataclass
+class GuaranteeCalculatorError(DilleAstroidNodeException):
+    """
+    Raised when a guarantee calculation request raised an exception.
+    """
+
+    def __init__(self, calculator: "GuaranteeCalculator", request: GuaranteeRequest):
+        request_kwargs = {key: value for key, value in request.__dict__.items() if not key.startswith("_")}
+        super().__init__(calculator, request, **request_kwargs)
+
+
+@dataclass(kw_only=True, frozen=True)
 class GuaranteeCalculationContext(GuaranteeRequest):
-    call_tracer: CallTracer
-    data_tracer: DataTracer
+    """The request enriched with the objects needed to evaluate a guarantee."""
+
     guarantee: Guarantee
-    kwargs: EnrichedKwargs
-    name_resolver: CallNameResolver
 
 
 class GuaranteeCalculator:
-    CalcMethod: TypeAlias = Callable[[GuaranteeRequest], Any]
+    def __init__(self, state: CheckerState):
+        self._state = state
 
-    def __init__(self, call_tracer: CallTracer, data_tracer: DataTracer, guarantees: Mapping[str, Sequence[Guarantee]]):
-        self._call_tracer = call_tracer
-        self._data_tracer = data_tracer
-        self._guarantees = guarantees
-        self._prerequisite_evaluator = PrerequisiteEvaluator(self._data_tracer, self._call_tracer)
-        self._name_resolver = CallNameResolver(self._data_tracer, use_cache=True)
-
+    @raise_as(GuaranteeCalculatorError)
     def calculate(self, request: GuaranteeRequest) -> Any:
-        # Find method guarantees
-        func_id = self._name_resolver.resolve(request.call_node)
-        if func_id not in self._guarantees:
-            raise GuaranteeCalculationException(f"Could not find any guarantee definitions for '{func_id}'", request)
-        guarantees = self._guarantees[func_id]
+        if isinstance(request.node, nodes.Call):
+            api_endpoint = self._state.call_name_resolver.resolve(request.node)
+            api_endpoint = check_type(api_endpoint, str)
+        elif isinstance(request.node, nodes.Subscript):
+            api_endpoint = "dille.guarantees.subscript"
+        else:
+            raise TypeError(f"Unsupported guarantee request node: {type(request.node).__name__}")
 
-        # Find relevant guarantee
-        keys = ["*", request.property_name]
-        guarantees = [guarantee for guarantee in guarantees if any(key in guarantee.applies_to for key in keys)]
-        guarantees = [
+        candidates = self._find_guarantees(api_endpoint, request.property_name)
+        eligible = list()
+        for guarantee in candidates:
+            context = self._build_context(guarantee, request)
+            if _precondition_is_true(guarantee, context):
+                eligible.append((guarantee, context))
+
+        if len(eligible) != 1:
+            candidate_ids = ", ".join(guarantee.id for guarantee, _ in eligible) or "none"
+            raise ValueError(
+                f"Expected exactly one guarantee for '{api_endpoint}' and property '{request.property_name}', "
+                f"found {len(eligible)} (candidates: {candidate_ids})"
+            )
+
+        guarantee, context = eligible[0]
+        result = self._calculate_and_count(guarantee, context)
+        return result
+
+    def _find_guarantees(self, api_endpoint: str, property_name: str) -> list[Guarantee]:
+        return [
             guarantee
-            for guarantee in guarantees
-            if guarantee.applies_not_to is None or request.property_name not in guarantee.applies_not_to
+            for guarantee in self._state.guarantee_registry.for_endpoint(api_endpoint)
+            if ("*" in guarantee.applies_to or property_name in guarantee.applies_to)
+            and (guarantee.applies_not_to is None or property_name not in guarantee.applies_not_to)
         ]
-        guarantees = [
-            ele for ele in guarantees if self._prerequisite_evaluator.meets_parameter_set_to_requirement(ele, request.call_node)
-        ]
-        guarantees = [
-            ele
-            for ele in guarantees
-            if self._prerequisite_evaluator.meets_constructor_set_to_requirement(ele, request.call_node)
-        ]
-        if len(guarantees) == 0:
-            # i.e., this happens when guarantees generally exist for this API, but cannot be applied in the given context.
-            raise GuaranteeCalculationException(f"Could not find any applicable guarantees for '{func_id}'", request)
-        if len(guarantees) > 1:
-            raise GuaranteeCalculationException(f"Found multiple guarantees for {request.property_name}", request)
-        guarantee = guarantees[0]
 
-        # Return from static variable.
-        if guarantee.calculator is None:
-            prop = guarantee.value
-            return prop
-
-        # Return from calculated variable
-        calculate: GuaranteeCalculator.CalcMethod = import_object(guarantee.calculator)
-        kwargs = extract_call_arguments_from_call(request.call_node, self._data_tracer)
-        context = GuaranteeCalculationContext(
-            call_node=request.call_node,
-            property_helper=request.property_helper,
+    def _build_context(self, guarantee: Guarantee, request: GuaranteeRequest) -> GuaranteeCalculationContext:
+        return GuaranteeCalculationContext(
+            state=self._state,
+            node=request.node,
             property_name=request.property_name,
             output_idx=request.output_idx,
             target_column=request.target_column,
-            config=request.config,
-            call_tracer=self._call_tracer,
-            data_tracer=self._data_tracer,
             guarantee=guarantee,
-            kwargs=kwargs,
-            name_resolver=self._name_resolver,
         )
+
+    def _calculate_and_count(self, guarantee: Guarantee, context: GuaranteeCalculationContext) -> Any:
+        invocation_counter = self._state.invocation_counter
         try:
-            prop = calculate(context)
-        except Exception as ex:
-            raise GuaranteeCalculationException("Calculation raised an exception", guarantee, request, ex)
-        return prop
+            result = guarantee.calculator(context)
+        except Exception:
+            invocation_counter.count(GUARANTEE_INVOCATION, guarantee.id, failed_with_error=True)
+            raise
+        invocation_counter.count(GUARANTEE_INVOCATION, guarantee.id, failed_with_error=False)
+        return result
+
+
+@safe
+def _precondition_is_true(guarantee: Guarantee, context: GuaranteeCalculationContext) -> bool:
+    if guarantee.precondition is None:
+        return True
+    is_true = guarantee.precondition(context)
+    return is_true

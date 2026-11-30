@@ -1,28 +1,26 @@
 import logging
-import tempfile
-from typing import Optional
 
 import astroid.nodes as nodes
 from pylint.checkers import BaseChecker
-from pylint.interfaces import UNDEFINED
 
-from dille.guarantees.loading import GuaranteeLoader
+from dille.ast_transformation.source_map import find_original_span
+from dille.astroid_tools.call_name_resolver import CallNameResolver
+from dille.astroid_tools.kwargs.node_kwarg_resolver import NodeKwargResolver
+from dille.base.checker_state import CheckerState
+from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
+from dille.data_loading.precomputed.writer import PrecomputeWriter
+from dille.exceptions.safe import safe, set_write_error_log
 from dille.guarantees.calculator import GuaranteeCalculator
-from dille.properties.property_helper import PropertyHelper
-from dille.rules.loading import RuleLoader
+from dille.guarantees.calculators.shadow import reset_property_calculator
+from dille.guarantees.guarantee_registry import GuaranteeRegistry
 from dille.rules.evaluator import RuleEvaluator
 from dille.rules.rule import Rule
+from dille.rules.rule_registry import RuleRegistry
 from dille.tracing.call_tracer import CallTracer
-from dille.tracing.data_tracer import DataTracer, DataTrace
-from dille.astroid.name import resolve_named_object, SUBSCRIPT_NAME_FORMAT
-from dille.util.json_directory_reader import JsonDirectoryReader, filter_underscored_files
+from dille.tracing.data_tracer import DataTracer
+from dille.tracing.property_resolver import PropertyResolver
+from dille.util.invocation_counter import InvocationCounter
 from dille.util.pylint_id_counter import PylintIDCounter
-from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
-from dille.data_loading.loaders.precomputed.writer import PrecomputeWriter
-
-# from dille.ast_transformation.old.transform import MLCodeTransformer
-from dille.ast_transformation.node_identity import has_identity, get_identity
-from dille.exceptions.safe import safe
 
 # TODO: We could actively consider sklearn's pipelines somehow:
 # https://scikit-learn.org/1.5/modules/generated/sklearn.pipeline.Pipeline.html#pipeline
@@ -33,11 +31,6 @@ logger = logging.getLogger(__name__)
 RULE_ID_FORMAT = "dille-{id}-{name}"
 
 
-# TODO: dil-experimentation implements a series of `ast.NodeTransformer`s, we should consider integrating this
-# with dille, such that it preprocesses the tree in the visit_module method, maps new nodes onto old nodes,
-# analyzes the new AST, and reports any issues on that with respect to the old node.
-
-
 class DatasetApiConflictChecker(BaseChecker):
     """
     General checker interface that is responsible for propagating checker interface methods
@@ -45,8 +38,8 @@ class DatasetApiConflictChecker(BaseChecker):
     calls, dataset properties, evaluating rules, and evaluating API guarantees.
     """
 
-    # TODO: We probably want to separate BaseChecker interface methods and control logic into different classes (MVC-like).
-    # Preferably, this should ONLY be a checker; currently, it also does node transformation, and persistent state management
+    # TODO: Separate the BaseChecker interface methods from the control logic, node transformation, and state
+    # management (#106).
 
     name = "data-api-conflict"
     priority = -1
@@ -54,46 +47,58 @@ class DatasetApiConflictChecker(BaseChecker):
     options = tuple()
 
     def __init__(self, linter, config: DatasetApiConflictCheckerConfig | None = None):
-        self._config = config if config else DatasetApiConflictCheckerConfig()
-        self._data_tracer = DataTracer()
-        self._call_tracer = CallTracer(self._data_tracer)
+        # TODO: The analysis state is never reset between modules, so the traces of earlier files leak into later ones
+        # when one run analyses several files (#87).
+        self._state = CheckerState()
+        state = self._state
 
-        # TODO: Add something like this back when the Code Transformer is fixed.
-        # self._tree_transformer = MLCodeTransformer()
+        state.config = config if config else DatasetApiConflictCheckerConfig()
+        # The `safe` decorator's state is global, so the checker's configuration applies to all `safe` calls.
+        set_write_error_log(write_error_log=state.config.write_safe_error_logs)
+        state.invocation_counter = InvocationCounter()
 
-        guarantee_reader = JsonDirectoryReader(
-            self._config.guarantee_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        guarantees = GuaranteeLoader(
-            guarantee_reader, load_depricated=self._config.load_depricated_guarantees
-        ).load_per_api_endpoint()
-        self._guarantee_evaluator = GuaranteeCalculator(self._call_tracer, self._data_tracer, guarantees)
+        state.data_tracer = DataTracer()
+        state.call_tracer = CallTracer(state)
 
-        self._property_helper = PropertyHelper(
-            data_tracer=self._data_tracer,
-            call_tracer=self._call_tracer,
-            guarantee_calculator=self._guarantee_evaluator,
-            config=self._config,
-        )
+        state.call_name_resolver = CallNameResolver(state)
+        state.node_kwarg_resolver = NodeKwargResolver(state)
 
-        # TODO: Build the directory reader somewhere else and make it configurable.
-        rule_reader = JsonDirectoryReader(
-            self._config.rule_definition_path, path_filter=filter_underscored_files, is_nested=True
-        )
-        self._rules = RuleLoader(rule_reader, load_depricated=self._config.load_depricated_rules).load_per_api_endpoint()
-        self._rule_evaluator = RuleEvaluator(
-            self._data_tracer,
-            self._call_tracer,
-            self._property_helper,
-            self._rules,
-            self._config.fail_rules_on_dille_exception,
-            self._check_is_allowed_rule,
-        )
+        state.guarantee_registry = GuaranteeRegistry()
+        state.guarantee_registry.discover_many_packages(state.config.guarantee_definition_packages)
+        state.guarantee_calculator = GuaranteeCalculator(state)
 
-        self._set_rules_as_msgs()
+        state.property_resolver = PropertyResolver(state)
+
+        state.rule_registry = RuleRegistry()
+        state.rule_registry.discover_many_packages(state.config.rule_definition_packages)
+        self._rule_evaluator = RuleEvaluator(state)
+        self.refresh_registries()
+
         # # NOTE: `super` MUST be called after our initialization as it caches `msgs` etc.
         # # This means we have to set those properly upfront and cannot update them afterwards.
         super().__init__(linter)
+
+    @property
+    def state(self) -> CheckerState:
+        return self._state
+
+    def refresh_registries(self) -> None:
+        """Apply configured filters and rebuild checker metadata after injection."""
+        self._state.guarantee_registry.prune(
+            include_prefixes=self._state.config.guarantee_include_prefixes,
+            include_tags=self._state.config.guarantee_include_tags,
+            exclude_tags=self._state.config.guarantee_exclude_tags,
+        )
+        self._state.rule_registry.prune(
+            include_prefixes=self._state.config.rule_include_prefixes,
+            include_tags=self._state.config.rule_include_tags,
+            exclude_tags=self._state.config.rule_exclude_tags,
+        )
+        self._register_rules()
+        alias_endpoint_sources = [
+            entry.api_endpoint for entry in (*self._state.rule_registry.all(), *self._state.guarantee_registry.all())
+        ]
+        self._state.call_name_resolver.set_aliases(alias_endpoint_sources)
 
     def check_consistency(self) -> None:
         """
@@ -107,150 +112,83 @@ class DatasetApiConflictChecker(BaseChecker):
         # group their error codes somehow for clarity.
         pass
 
-    def _check_is_allowed_rule(self, rule: Rule) -> bool:
-        """
-        Verification step used to verify whether the rule that
-        could be enforced, should be enforced, or whether it's
-        disabled in the inter.
-        """
-        # NOTE: This is done here because PyLint linters don't
-        # provide a reasonable interface that would suit doing
-        # this check anywhere else without passing the linter
-        # along.
-        msgs_key = rule_to_msg_key(rule)
-        msgs_id = self._rule_id_to_msgs_id_mapping[msgs_key]
-        is_enabled = self.linter.is_message_enabled(msgs_id)
-        return is_enabled
-
-    def _set_rules_as_msgs(self):
+    def _register_rules(self):
         counter = PylintIDCounter(id_type="W", id_number=5200)
         msgs = dict()
         # Adds a stub rule, allowing you to run the checker without
         # actually enforcing anything; it's the first one, making its
         # ID deterministic.
         msgs[counter.get_next()] = ("Dille stub", "dille-stub", "Dille stub: ...")
-        for _, method_rules in self._rules.items():
-            for rule in method_rules:
-                key = counter.get_next()
-                msgs[key] = (
-                    # Entry name
-                    rule.rule_name,
-                    # Entry ID (we use this to reference the entry)
-                    rule_to_msg_key(rule),
-                    # Entry message
-                    f"{rule.api}.{rule.endpoint}: {rule.description}",
-                )
+        rules = self._state.rule_registry.all()
+        for rule in rules:
+            key = counter.get_next()
+            rule_name = rule.name.replace("_", " ").title()
+            msgs[key] = (
+                # Entry name
+                rule_name,
+                # Entry ID (we use this to reference the entry)
+                rule.id,
+                # Entry message
+                f"{rule.api_endpoint}: {rule.description if rule.description else rule_name}",
+            )
         self.msgs = msgs
         self._rule_id_to_msgs_id_mapping = {rule[1]: msg_id for msg_id, rule in msgs.items()}
 
+    @safe
     def close(self):
         super().close()
-        if not self._config.create_precomputed_files_on_close:
-            return
-        logger.info("Writing precomputed properties to file(s)")
-        try:
+        if self._state.config.write_invocation_counts_on_close:
+            self._state.invocation_counter.write(self._state.config.invocation_counts_output_file_path)
+        if self._state.config.create_precomputed_files_on_close:
+            logger.info("Writing precomputed properties to file(s)")
             writer = PrecomputeWriter(
-                self._config.precompute_writer_type,
-                self._data_tracer,
-                self._config.global_precomputed_output_file_path,
-                self._config.local_precomputed_properties_file_name_format,
+                self._state.config.precompute_writer_type,
+                self._state.config.global_precomputed_output_file_path,
+                self._state.config.local_precomputed_properties_file_name_format,
             )
             writer.write()
-        except Exception as ex:
-            logger.error(("Failed writing precomputed files", ex))
+        reset_property_calculator()
 
-    def visit_module(self, module: nodes.Module):
-        # We can write the transformed AST to file as a debug option.
-        if self._config.write_transformed_ast_to_tmp_file:
-            with tempfile.NamedTemporaryFile(mode="w", delete=True, suffix=".py") as f:
-                transformed_code = module.root().as_string()
-                f.write(transformed_code)
-                logger.info(f'Writing transformed code to temp file: "{f.name}"')
+    def visit_assign(self, node: nodes.Assign) -> None:
+        for target in node.targets:
+            self._add_data_trace(target)
 
-    def visit_assign(self, assign_node: nodes.Assign) -> None:
-        for target in assign_node.targets:
-            _ = self._add_data_trace_for_node(target)
-        self._add_call_trace_for_node(assign_node)
+    def visit_annassign(self, node: nodes.AnnAssign) -> None:
+        self._add_data_trace(node.target)
 
-    def visit_annassign(self, annassign_node: nodes.AnnAssign) -> None:
-        self._add_data_trace_for_node(annassign_node.target)
-        self._add_call_trace_for_node(annassign_node)
-
-    def visit_call(self, call_node: nodes.Call) -> None:
-        self._evaluate_rules_on(call_node)
-        self._add_call_trace_for_node(call_node)
+    def visit_call(self, node: nodes.Call) -> None:
+        self._evaluate_rules(node)
+        self._add_call_trace(node)
 
     @safe
-    def visit_subscript(self, subscript_node: nodes.Subscript) -> None:
-        obj = subscript_node.value
-        parent_trace = self._data_tracer.get_trace(obj)
-        if parent_trace is None:
-            return
-        if isinstance(subscript_node.slice, nodes.Const):
-            cols = [subscript_node.slice]
-        elif isinstance(subscript_node.slice, nodes.List):
-            cols = subscript_node.slice.elts
-        else:
-            # NOTE: This is not a great way to deal with this, however, the plugin should not crash any time this
-            # happens either. Not supporting these cases might cause silent bugs as we simply skip information
-            # (though, e.g., slices contiain) limited information to begin with.
-            logger.error(("Subscript slice type not supported", subscript_node.slice))
-            return
-        base_key = resolve_named_object(subscript_node.value)
-        base_node = self._data_tracer.get_trace(subscript_node.value)
-        if not isinstance(base_node, DataTrace):
-            # TODO: This sometimes happens in assert statements, returning None.
-            raise ValueError("returned base_node is not a DataTrace object")
-        base_node = base_node._node
-        for col in cols:
-            if not isinstance(col, nodes.Const):
-                continue
-            col_name = SUBSCRIPT_NAME_FORMAT.format(col.value)
-            key = (*base_key, col_name)
-            self._add_data_trace_for_node(base_node, key)
+    def _add_data_trace(self, node: nodes.NodeNG):
+        self._state.data_tracer.add_trace(node)
 
     @safe
-    def _add_call_trace_for_node(self, node: nodes.NodeNG):
-        self._call_tracer.add_trace(node)
+    def _add_call_trace(self, node: nodes.Call | nodes.AnnAssign | nodes.Assign):
+        self._state.call_tracer.add_trace(node)
 
     @safe
-    def _add_data_trace_for_node(self, node: nodes.NodeNG, key: Optional[nodes.NodeNG] = None):
-        if key is not None:
-            self._data_tracer.add_trace_from_key(key, node)
-        else:
-            self._data_tracer.add_trace(node)
-
-    @safe
-    def _evaluate_rules_on(self, call_node: nodes.Call):
-        failed_rules = self._rule_evaluator.evaluate_rules_for_call(call_node)
+    def _evaluate_rules(self, node: nodes.Call):
+        failed_rules = self._rule_evaluator.evaluate_rules_for_call(node)
         for rule in failed_rules:
-            self._report_failed_contract(call_node, rule)
+            self._report_failed_rule(node, rule)
 
-    def _report_failed_contract(self, call_node: nodes.Call, failed_rule: Rule) -> None:
-        encoded_name = rule_to_msg_key(failed_rule)
-        # TODO: specify confidence level somehow. This is likely
-        # rule-dependent, so likely should be propagated to the
-        # specific functions.
-        confidence = UNDEFINED
-        if has_identity(call_node):
-            # Grabs the pre-AST-transformed node details.
-            origin = get_identity(call_node)
-            self.add_message(
-                encoded_name,
-                confidence=confidence,
-                line=origin.lineno,
-                end_lineno=origin.end_lineno,
-                col_offset=origin.col_offset,
-                end_col_offset=origin.end_col_offset,
-            )
-        else:
-            logger.error("Reporting failed contract without traced identity")
-            violating_node = call_node
-            self.add_message(encoded_name, confidence=confidence, node=violating_node)
-
-
-def rule_to_msg_key(rule: Rule) -> str:
-    """Helper method that transforms a rule into our pylint ID format."""
-    encoded_name = RULE_ID_FORMAT.format(id=rule.id, name=rule.rule_name)
-    encoded_name = encoded_name.lower().replace(" ", "-")
-    return encoded_name
+    def _report_failed_rule(self, node: nodes.Call, failed_rule: Rule) -> None:
+        # TODO: Loop unrolling and function unfolding duplicate code, so a rule may be evaluated on several copies of the
+        # same source node, each reported at the same location (#104).
+        original_span = find_original_span(node)
+        if original_span is None:
+            # The analyzed code cannot be traced back to an original source (e.g., in plugin mode or in tests).
+            logger.debug("Reporting failed rule at its location in the analyzed code, as it has no traced origin.")
+            self.add_message(failed_rule.id, node=node)
+            return
+        # Pylint requires a node for node-scoped messages; the explicitly passed location takes precedence.
+        self.add_message(
+            failed_rule.id,
+            node=node,
+            line=original_span.lineno,
+            col_offset=original_span.col_offset,
+            end_lineno=original_span.end_lineno,
+            end_col_offset=original_span.end_col_offset,
+        )

@@ -1,122 +1,52 @@
+import logging
+
 import astroid
-from pathlib import Path
-import signal
-import cProfile
-import subprocess
 
-from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
-from dille.api import analyze
+from dille.api import analyze, extract
+from dille.ast_transformation.transform import preprocess_pycode
 
-from tests.util.checker_test_case_with_args import DilleCheckerTestCase
+# from dille.exceptions.safe import set_global_run_safe
+from tests.external_script_test.external_script_test_case import SCRIPT_PATH, external_file_exists
 
-
-class TimeoutException(Exception):
-    pass
+logging.basicConfig(level=logging.DEBUG)
 
 
-def timeout_handler(signum, frame):
-    raise TimeoutException("The analyze function timed out.")
-
-
-SCRIPT = """
-"""
-
-SCRIPT_PATH = Path(__file__).parent.joinpath("files")
-SCRIPT_PATH = SCRIPT_PATH.joinpath("my_test_file.py")
-
-
-class TestExternalScript(DilleCheckerTestCase):
+class TestExternalScript:
     """
     Utility test case that allows you to run the linter with a specific external script.
     If you want to use this, either don't push the changes to this script, or copy it to
     `test_external_script_copy.py`. That file is ignored by the .gitignore.
     """
 
-    CHECKER_KWARGS = {
-        "config": DatasetApiConflictCheckerConfig(
-            data_backend="complete_dataset",
-            create_precomputed_files_on_close=True,
-            global_precomputed_output_file_path=None,
-            load_depricated_guarantees=False,
-            load_depricated_rules=False,
-        )
-    }
+    # def setup_method(self):
+    #     set_global_run_safe(run_safe=False)
 
-    def test_extenal_script_from_code(self):
-        if SCRIPT.strip() == "":
-            return
-        body = astroid.parse(SCRIPT)
-        self.walk(body)
+    def test_api_extract_puml(self):
+        if external_file_exists():
+            extract(str(SCRIPT_PATH), verbose=True, export_format="puml")
+            pass
 
-    def test_extenal_script_from_file(self):
-        if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
-            return
-        with open(SCRIPT_PATH, "r", encoding="utf-8") as script_file:
-            pycode = script_file.read()
-        body = astroid.parse(pycode)
-        self.walk(body)
+    def test_api_extract_html(self):
+        if external_file_exists():
+            extract(str(SCRIPT_PATH), verbose=True, export_format="html")
+            pass
 
-    def test_external_script_with_api(self):
-        if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
-            return
-        config = {"load_depricated_guarantees": True}
-        detected_faults = analyze([str(SCRIPT_PATH)], config=config, dille_only=True, verbose=True)
-        print(detected_faults)
-        pass
+    def test_api_analyze(self):
+        if external_file_exists():
+            detected_faults = analyze([str(SCRIPT_PATH)], dille_only=True, verbose=True)
+            print(detected_faults)
+            pass
 
-    def test_external_slow_script(self):
-        if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
-            return
-        config = {"load_depricated_guarantees": True}
+    def test_ast_transformation(self):
+        if external_file_exists():
+            with open(SCRIPT_PATH) as input_file:
+                code = input_file.read()
+            transformed, _ = preprocess_pycode(code, SCRIPT_PATH.parent)
+            assert isinstance(transformed, str)
+            output_file = SCRIPT_PATH.with_name(f"transformed_{SCRIPT_PATH.name}").with_suffix(".py")
+            with open(output_file, "w+") as output_file:
+                output_file.write(transformed)
 
-        timeout_time = 10
-
-        signal.signal(signal.SIGALRM, timeout_handler)
-        signal.alarm(timeout_time)
-
-        try:
-            detected_faults = analyze([str(SCRIPT_PATH)], config=config, dille_only=True, verbose=True)
-        except TimeoutError as ex:
-            print(ex)
-        print(detected_faults)
-
-    def test_external_slow_script_profile(self):
-        if not SCRIPT_PATH.exists() or SCRIPT_PATH.is_dir():
-            return
-        file_path = str(SCRIPT_PATH)
-        code = f"""
-import signal
-from dille.api import analyze
-
-class TimeoutException(Exception):
-    pass
-
-def timeout_handler(signum, frame):
-    raise TimeoutException(f"The analyze function timed out.")
-
-timeout_time = 30
-
-signal.signal(signal.SIGALRM, timeout_handler)
-signal.alarm(timeout_time)
-
-analyze([r'{file_path}'], dille_only=True, verbose=True)
-"""
-        print(code)
-        output_path = Path("./prof/test_external_slow_script_profile.prof").absolute().resolve()
-        output_path = str(output_path)
-        print(f"{output_path}")
-        cProfile.run(code, output_path)
-
-        # Generates an SVG with the results.
-        gprof_cmd = ["gprof2dot", "-f", "pstats", output_path]
-        svg_output_path = Path("./prof/test_external_slow_script_profile.svg").absolute().resolve()
-        svg_output_path = str(svg_output_path)
-        dot_cmd = ["dot", "-Tsvg", "-o", svg_output_path]
-
-        gprof_proc = subprocess.Popen(gprof_cmd, stdout=subprocess.PIPE)
-        dot_proc = subprocess.Popen(dot_cmd, stdin=gprof_proc.stdout)
-
-        if gprof_proc.stdout:
-            gprof_proc.stdout.close()
-
-        dot_proc.communicate()
+            # Parses the transformed file to an astroid AST, as this will crash when there's a syntax error.
+            _ = astroid.parse(transformed, module_name="", path=str(output_file), apply_transforms=False)
+            pass

@@ -1,0 +1,1 @@
+"""Guarantees of statsmodels endpoints."""

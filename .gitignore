@@ -2,7 +2,6 @@
 # Project-specific ignores
 data
 tmp
-tests/external_script_test/
 prof
 
 # Standard Python ignores
@@ -167,3 +166,13 @@ cython_debug/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+uv.lock
+
+# Container ignores
+devcontainer-lock.json
+
+# redundant LLM folders
+.claude
+worktrees
+.code-workspace

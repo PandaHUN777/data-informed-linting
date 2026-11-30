@@ -1,11 +1,13 @@
 // For format details, see https://aka.ms/devcontainer.json. For config options, see the
 // README at: https://github.com/devcontainers/templates/tree/main/src/python
 {
-	"name": "Python 3",
+	"name": "Dille devcontainer",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
 	"image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
 	// Features to add to the dev container. More info: https://containers.dev/features.
-	// "features": {},
+	"features": {
+		"ghcr.io/devcontainers/features/github-cli:1": {}
+	},
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
 	// "forwardPorts": [],
 	// Use 'postCreateCommand' to run commands after the container is created.
@@ -19,25 +21,79 @@
 				"mechatroner.rainbow-csv",
 				"ms-toolsai.datawrangler",
 				"ms-toolsai.jupyter",
-				"Gruntfuggly.todo-tree",
 				"justuskarlsson.plan-uml",
-				"github.vscode-github-actions"
+				"github.vscode-github-actions",
+				"Anthropic.claude-code",
+				"ms-python.autopep8",
+				"ms-python.vscode-pylance"
 			],
 			"settings": {
-				"todo-tree.ripgrep": "/usr/bin/rg",
-				"python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
+				"python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
 				"python.terminal.activateEnvironment": true,
+				"python.testing.unittestEnabled": false,
+				"python.testing.pytestEnabled": true,
 				"python.testing.pytestArgs": [
 					"tests"
 				],
-				"python.testing.unittestEnabled": false,
-				"python.testing.pytestEnabled": true
+				"python.analysis.languageServerMode": "light",
+				"python.analysis.diagnosticMode": "openFilesOnly",
+				"python.analysis.include": [
+					"dille/**/*",
+					"tests/**/*",
+					"scripts/**/*"
+				],
+				"python.analysis.exclude": [
+					"**/.mypy_cache",
+					"**/.pytest_cache",
+					"**/.venv",
+					"**/data",
+					"**/dist",
+					"**/prof",
+					"**/tmp",
+					"**/worktrees"
+				],
+				"files.exclude": {
+					"worktrees": true,
+					"**/.git": true,
+					"**/.svn": true,
+					"**/.hg": true,
+					"**/.jj": true,
+					"**/.DS_Store": true,
+					"**/Thumbs.db": true
+				},
+				"files.watcherExclude": {
+					"**/.mypy_cache/**": true,
+					"**/.pytest_cache/**": true,
+					"**/.venv/**": true,
+					"**/data/**": true,
+					"**/dist/**": true,
+					"**/prof/**": true,
+					"**/tmp/**": true,
+					"**/worktrees/**": true
+				},
+				"search.exclude": {
+					"**/.mypy_cache/**": true,
+					"**/.pytest_cache/**": true,
+					"**/.venv/**": true,
+					"**/data/**": true,
+					"**/dist/**": true,
+					"**/prof/**": true,
+					"**/tmp/**": true,
+					"**/worktrees/**": true
+				},
+				"chat.tools.terminal.autoApprove": {
+					"/^uv run (pytest|black|isort|flake8|ruff|mypy)/": true
+				}
 			}
 		}
 	},
 	"mounts": [
-		// Mounting this, so we can use the .ssh keys of the host machine.
-		"source=${localEnv:HOME}${localEnv:USERPROFILE}/.ssh/id_ed25519,target=/home/vscode/.ssh/id_ed25519,type=bind"
+		{
+			// Mounting this, so we can use the .ssh keys of the host machine.
+			"source": "${localEnv:HOME}${localEnv:USERPROFILE}/.ssh/id_ed25519",
+			"target": "/home/vscode/.ssh/id_ed25519",
+			"type": "bind"
+		}
 	],
 	"containerEnv": {
 		"UV_LINK_MODE": "copy"

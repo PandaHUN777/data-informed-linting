@@ -1,4 +1,4 @@
-from typing import TypeVar, Generic, List, Any, Dict, Callable, Optional, Type
+from typing import Any, Callable, Dict, Generic, List, Optional, Type, TypeVar
 
 _KT = TypeVar("_KT")
 _VT = TypeVar("_VT")
@@ -58,7 +58,7 @@ class SafeDict(dict, Generic[_KT, _VT]):
         try:
             self._get_default_value()
         except Exception as ex:
-            raise ValueError("Default is invalid", ex)
+            raise ValueError("Default is invalid") from ex
 
     def _build_default_value_method(self, default_value: DefaultValue) -> Callable[..., _VT]:
         """Simple factory method for supported default value types."""
