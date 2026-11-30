@@ -207,6 +207,12 @@ def no_high_unique_features(context: RuleEvaluationContext) -> bool:
     (see scikit-learn (#16399, #26335))
     )
     """
+    # TODO: These thresholds mirror the warning scikit-learn raises in `type_of_target` (#16399, #26335): more
+    # than 20 samples and more than 50% unique classes. The ratio does not scale well with the number of
+    # rows, however. The memory of a tree's `value` array is roughly nodes * classes * 8 bytes, and fully
+    # grown trees have about as many nodes as rows, so at a fixed ratio memory grows quadratically with
+    # the row count. 50% uniqueness on a few dozen rows is harmless but gets flagged, while 1% uniqueness on
+    # 100K rows (about 1 GB per tree) is harmful but passes.
     low_enough = no_high_uniqueness(
         context, data_parameter=_LABEL_PARAMETER, minimum_rows_threshold=20, uniqueness_threshold=0.5
     )
@@ -300,6 +306,7 @@ def no_large_max_features(context: RuleEvaluationContext) -> bool:
     # meaning we don't have to test it. If the data is not wide, it should be reasonably small to
     # avoid correlation.
     no_wide_data = column_count < wide_data_threshold
+    # TODO: This contradicts the comment above: wide data always fails, whatever `max_features` is (#91).
     return reasonably_small and no_wide_data
 
 
@@ -323,7 +330,7 @@ def __map_max_features_to_number(max_features: str | int | float | None, column_
     return max_features
 
 
-@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter", "tosem-h1", "tosem"])
+@rule(rule_id="RFC-0104", api_endpoint=_FIT_ENDPOINT, tags=["hyperparameter", "tosem-h1", "tosem"])
 def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     """
     'You should reduce the max_samples hyperparameter.
@@ -331,6 +338,42 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
     with the total dataset size used to train the model. This causes
     correlation between subtrees, increasing your model\'s bias.
     (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=True, compare_to_row_count=False)
+
+
+@rule(rule_id="RFC-0110", api_endpoint=_FIT_ENDPOINT, tags=["hyperparameter", "tosem-h1"])
+def no_large_explicit_max_samples(context: RuleEvaluationContext) -> bool:
+    """
+    'You should reduce the max_samples hyperparameter you set.
+    The sample size for bootstraps should not be high in comparison
+    with the total dataset size used to train the model. This causes
+    correlation between subtrees, increasing your model\'s bias.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=False, compare_to_row_count=False)
+
+
+@rule(rule_id="RFC-0111", api_endpoint=_FIT_ENDPOINT, tags=["data", "hyperparameter"])
+def no_large_max_samples_for_data(context: RuleEvaluationContext) -> bool:
+    """
+    'You should reduce the max_samples hyperparameter.
+    The sample size for bootstraps should not be high in comparison
+    with the total dataset size used to train the model. This causes
+    correlation between subtrees, increasing your model\'s bias.
+    (see P. Probst. 2019. Hyperparameters and turning strategies for random forest.)'
+    """
+    return _no_large_max_samples(context, compare_to_defaults=True, compare_to_row_count=True)
+
+
+def _no_large_max_samples(context: RuleEvaluationContext, *, compare_to_defaults: bool, compare_to_row_count: bool) -> bool:
+    """
+    Tests whether the bootstrap sample size (`max_samples`) is small compared to the training data (TOSEM H1).
+    When `compare_to_defaults` is disabled, only an explicitly set `max_samples` is tested, so the API's default
+    (`max_samples=None`, i.e., all rows) is not reported. The `bootstrap` prerequisite is always tested with its
+    effective value, as the default (`bootstrap=True`) does enable bootstrapping.
+    An absolute sample count (an integer `max_samples`) can only be tested against the row count of the training
+    data. When `compare_to_row_count` is disabled, the data is not used, so only fractions (and the default) are tested.
     """
     # Test the prerequisite that bootstrap is enabled.
     constructor = context.state.call_tracer.get_constructor_of(context.call_node)
@@ -346,10 +389,18 @@ def no_large_max_samples(context: RuleEvaluationContext) -> bool:
 
     # Evaluate the rule
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    if not compare_to_defaults and hyperparams.is_default_kwarg(keyword="max_samples"):
+        # The API's default is not tested, so a `max_samples` that isn't explicitly set satisfies the rule.
+        return True
     max_samples = hyperparams.get_const(keyword="max_samples")
     if max_samples is None:
         max_samples = 1.0  # i.e., the maximum ratio.
     elif isinstance(max_samples, int):
+        if not compare_to_row_count:
+            # Without the training data's row count, an absolute sample count cannot be judged, so it isn't reported.
+            # Making the comparison with row count optional ensures that you can evaluate this rule strictly
+            # as a "hyperparameter" rule and not as a data rule.
+            return True
         kwargs = context.state.node_kwarg_resolver.get(context.call_node)
         labels = kwargs.get(keyword=_LABEL_PARAMETER)
         if not isinstance(labels, nodes.NodeNG):
@@ -387,7 +438,7 @@ def no_missing_feature_data(context: RuleEvaluationContext) -> bool:
 def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
     """
     The subtrees used in random forest models grow very large when you
-    train them you train them on large datasets, making them performance
+    train them on large datasets, making them performance
     inefficient and likely to overfit. It is recommended to manage this
     size tuning the following hyperparameters: max_leaf_nodes, max_depth,
     and min_samples_leaf. (see scikit-learn (#8594, #8721))
@@ -398,6 +449,7 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         raise RuntimeError("Could not find constructor.")
     target_params = ["max_leaf_nodes", "max_depth", "min_samples_leaf"]
     all_expected: list[dict] = [{param: SetToAnything} for param in target_params]
+    # TODO: `SetToAnything` counts explicitly passed unconstrained values (e.g., `max_depth=None`) as constraints (#91).
     trees_are_constrained = any(
         has_expected_parameters(constructor, context, expected_parameters=expected) for expected in all_expected
     )
@@ -405,14 +457,15 @@ def no_unconstrained_trees(context: RuleEvaluationContext) -> bool:
         return True
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
-    if not isinstance(labels, nodes.NodeNG):
-        raise TypeError("labels must be astroid.nodes.NodeNG, not", type(labels))
-    row_count = context.state.property_resolver.get_property(node=labels, property="row_count", with_any_column=True)
+    features = kwargs.get(keyword=_PREDICTOR_PARAMETER)
+    if not isinstance(features, nodes.NodeNG):
+        raise TypeError("features must be astroid.nodes.NodeNG, not", type(features))
+    row_count = context.state.property_resolver.get_property(node=features, property="row_count", with_any_column=True)
     minimum_row_count = 100_000
     if row_count < minimum_row_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
+    # TODO: This repeats the `trees_are_constrained` check above, so `is_managed` is always False here (#91).
     is_managed = any(not hyperparams.is_default_kwarg(keyword=p) for p in target_params)
     return is_managed
 
@@ -424,15 +477,20 @@ def no_disproportionate_feature_count(context: RuleEvaluationContext) -> bool:
     number of randomly selected features that are used to train subtrees.
     (see P. Probst et al. 2019. Hyperparameters and tuning strategies for random forest.)
     """
+
+    # Inspiration for the selected heuristic:
+    #   - The "madelon" example in "Probst et al. 2019". with k=500 and prop=sqrt(k) being way too low
+    #   - the results of "Genuer et al. 2008" showing that k/3 is always better for k>500
+    # and the results
     min_column_count = 500
-    min_prop_ratio = 0.5
-    max_prop_ratio = 0.7
+    min_prop_ratio = 1 / 3
+    max_prop_ratio = 1.0
 
     kwargs = context.state.node_kwarg_resolver.get(context.call_node)
-    labels = kwargs.get(keyword=_PREDICTOR_PARAMETER)
-    if not isinstance(labels, nodes.NodeNG):
-        raise TypeError("labels must be astroid.nodes.NodeNG")
-    column_count = context.state.property_resolver.get_property(node=labels, property="column_count", with_any_column=True)
+    features = kwargs.get(keyword=_PREDICTOR_PARAMETER)
+    if not isinstance(features, nodes.NodeNG):
+        raise TypeError("features must be astroid.nodes.NodeNG")
+    column_count = context.state.property_resolver.get_property(node=features, property="column_count", with_any_column=True)
     if column_count < min_column_count:
         return True
     hyperparams = context.state.call_tracer.get_constructor_kwargs_of_unsafe(context.call_node)
@@ -450,8 +508,8 @@ def no_high_feature_correlation(context: RuleEvaluationContext) -> bool:
     each other. (see Nicodemus et al. 2010. The behaviour of random forest permutation-based
     variable importance measures under predictor correlation.)
     """
-    # TODO: Add this rule to RandomForestClassifier.feature_importances_
-    # TODO: Add thsi rule to sklearn.inspection.permutation_importance
+    # TODO: Add this rule to RandomForestClassifier.feature_importances_ and sklearn.inspection.permutation_importance
+    # (#96).
     low_enough = no_high_pairwise_spearman_correlation(
         data_parameter=_PREDICTOR_PARAMETER, context=context, max_correlation_threshold=0.8
     )
@@ -464,11 +522,8 @@ def use_cross_validation(context: RuleEvaluationContext) -> bool:
     Random forests can overfit when they are trained without cross-validation.
     (see scikit-learn, and B. Efron. 2020. Prediction, Estimation, and Attribution)
     """
-    # TODO: Not sure if this is a problem, but this rule is not triggered if
-    # there is no `rfc.fit` call in the script. I suppose the use of `KFold`
-    # implies that the `fit` method should be missing. This currently means
-    # that if an RFC is instantiated but never used, it's fine; feels odd
-    # somehow, and should probably become a rule for the constructor.
+    # TODO: This rule isn't evaluated when the forest is never fitted directly (e.g., only through a wrapper), so it
+    # might belong on the constructor instead (#96).
     return estimator_uses_cross_validation(context)
 
 
@@ -570,7 +625,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # same would be needed for every other estimator.
 #
 # TODO: A generic mechanism would be preferable: the rule evaluator would resolve the wrapped estimator, look up its
-# `.fit` rules in the rule registry, and evaluate them at the wrapper call. That is left for future work.
+# `.fit` rules in the rule registry, and evaluate them at the wrapper call (#96).
 #
 # Only RFC-0101, RFC-0108, and RFC-0109 are forwarded, because they read nothing but `X`/`y` from the call, and
 # every wrapper below names those parameters `X` and `y`. The other fit rules get the forest's constructor from
@@ -578,7 +633,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # need `sample_weight`, which wrappers pass differently. Forwarding them needs the constructor and kwargs to be
 # provided through `RuleEvaluationContext` first.
 #
-# TODO: Wrappers that are deliberately not covered:
+# TODO: Wrappers that are deliberately not covered (#96):
 # - `Pipeline.fit`, and forests inside pipelines in any wrapper: the forest is trained on transformed `X`.
 # - `VotingClassifier`, `StackingClassifier`, `BaggingClassifier`: estimators are passed as lists or are
 #   subsampled, so finding the forest is harder.
@@ -588,7 +643,7 @@ def no_missing_validation(context: RuleEvaluationContext) -> bool:
 # - `HalvingGridSearchCV`, `HalvingRandomSearchCV`: experimental, and need
 #   `sklearn.experimental.enable_halving_search_cv` to import.
 # - `sklearn.inspection.permutation_importance`: doesn't train the forest. RFC-0108 is relevant there, but as a
-#   separate rule (see the TODO in RFC-0108).
+#   separate rule (see #96).
 # - Refits through `best_estimator_`.
 
 # Function wrappers: the estimator is the `estimator` argument of the call itself.
@@ -639,9 +694,8 @@ def _wrapper_trains_random_forest(context: RuleEvaluationContext) -> bool:
     if estimator_name is None:
         return False  # Unresolvable estimators cannot be identified as a forest.
     # Methods returning the forest itself (e.g., `rf = rf.set_params(...)`) start with the constructor's name.
-    # TODO: This is probably where we want to extend the wrapper feature, currently, we just return whether it's
-    # RF, but in the future, from this point on, we can load the known (and relevant) rules on the fly based on
-    # the estimator's name, and evaluate them.
+    # TODO: Load and evaluate the relevant rules of the resolved estimator here, rather than only identifying a forest
+    # (#96).
     is_random_forest = estimator_name == _CONSTR_ENDPOINT or estimator_name.startswith(f"{_CONSTR_ENDPOINT}.")
     return is_random_forest
 
@@ -663,9 +717,7 @@ def _evaluate_if_on_random_forest(func: Callable[[RuleEvaluationContext], bool],
     inherit_description_from=no_high_unique_features,
 )
 def no_high_unique_features_in_cross_val_score(context: RuleEvaluationContext) -> bool:
-    # TODO: We might want to alter the `inherit_description_from` feature a bit, as we might
-    # want to alter the description somewhat? Idk. Currently, the rule doesn't specify that
-    # we're evaluating on folds of the dataset, but idk if that matters, really.
+    # TODO: The inherited description doesn't say that the rule is evaluated on folds of the dataset (#96).
     return _evaluate_if_on_random_forest(no_high_unique_features, context)
 
 

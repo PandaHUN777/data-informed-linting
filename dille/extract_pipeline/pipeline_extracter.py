@@ -38,7 +38,6 @@ class PipelineNode:
         return s
 
     def as_mapping(self) -> MutableMapping[str, "PipelineNode"]:
-        logger.error("AS_MAPPING!")
         visited = set()
         my_mapping = self._generate_pipeline(visited)
         my_mapping = {key: value for key, value in my_mapping}

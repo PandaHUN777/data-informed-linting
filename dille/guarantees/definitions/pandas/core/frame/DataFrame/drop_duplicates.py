@@ -46,11 +46,7 @@ def dataframe_drop_duplicates_rows() -> None:
     precondition=lambda context: not _considers_several_columns(context),
 )
 def dataframe_drop_duplicates_rows_of_one_column(context: GuaranteeCalculationContext) -> Any:
-    # TODO: Calculate the rows that are kept when comparing a single column. With `keep="first"` or `keep="last"`,
-    # `row_count` is `nunique + (1 if hasna else 0)`. With `keep=False`, it is the number of values with a count of 1,
-    # plus 1 if exactly one value is missing. In object columns with two or more missing values, raise
-    # `GuaranteeNotDerivableError` instead: `drop_duplicates` treats `None` and `NaN` as different values, whereas
-    # `nunique`, `value_counts`, and `hasna` treat both as missing.
+    # TODO: Calculate the rows that are kept when comparing a single column (#101).
     raise GuaranteeNotImplementedError("drop_duplicates on a single column is not implemented yet")
 
 
@@ -60,9 +56,7 @@ def dataframe_drop_duplicates_rows_of_one_column(context: GuaranteeCalculationCo
     applies_to=("nunique", "unique", "min", "max", "hasna"),
 )
 def dataframe_drop_duplicates_value_sets(context: GuaranteeCalculationContext) -> Any:
-    # TODO: With `keep="first"` or `keep="last"`, every distinct row of the compared columns is kept, so the set of
-    # values of these columns is unchanged (and that of all columns when `subset` is not given). These properties can
-    # then be inherited from `self`.
+    # TODO: With `keep="first"` or `keep="last"`, the value sets of the compared columns are unchanged (#101).
     raise GuaranteeNotImplementedError("drop_duplicates value sets are not implemented yet")
 
 

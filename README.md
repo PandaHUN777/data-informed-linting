@@ -1,9 +1,9 @@
 # Dille 🍃
 
 [![CI](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml/badge.svg)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/badge/Release-0.14.1-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.14.1)
-[![Project size](https://img.shields.io/badge/Project_size-28950_LOC,_20397_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
-[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(71.6_±_20.0)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
+[![GitHub release](https://img.shields.io/badge/Release-0.14.2-8A2BE2)](https://github.com/wmeijer221/data-informed-linting/releases/tag/0.14.2)
+[![Project size](https://img.shields.io/badge/Project_size-29047_LOC,_20495_SLOC-146ab5)](./scripts/project_complexity/complexity_over_time.pdf)
+[![Maintainability index](https://img.shields.io/badge/Maintainability-A_(71.7_±_20.1)-44cc11)](./scripts/project_complexity/complexity_over_time.pdf)
 [![Code coverage](https://img.shields.io/badge/Coverage-72%25-yellow)](https://github.com/wmeijer221/data-informed-linting/actions/workflows/ci.yml)
 
 
@@ -70,7 +70,7 @@ guarantee_exclude_tags = ["not implemented"]
 
 Errors that Dille recovers from during analysis are logged, but their stack traces
 are not written to a file by default. Set `write_safe_error_logs = true` to write
-them to a temporary `error_log_*.log` file.
+them to a temporary `dille_v<version>_error_log_*.log` file.
 
 
 ## Development

@@ -2,9 +2,6 @@ import ast
 
 from dille.ast_transformation.steps.trace_decorator import trace_new_nodes
 
-# TODO: Now that this exists, we can purge nodes.Expr from the rest of the codebase,
-# as it's literally impossible to have them now.
-
 
 class ExpressionToAssignment(ast.NodeTransformer):
     """

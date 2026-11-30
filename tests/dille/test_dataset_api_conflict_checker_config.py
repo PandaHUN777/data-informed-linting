@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pylint.testutils.unittest_linter import UnittestLinter
 
@@ -5,6 +7,7 @@ import dille.exceptions.safe as safe
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictChecker
 from dille.base.dataset_api_conflict_checker_config import DatasetApiConflictCheckerConfig
 from dille.exceptions.dille_exception import DilleException
+from dille.util.dille_file_names import dille_file_name
 
 
 def test_to_dict():
@@ -81,3 +84,27 @@ def test_checker_applies_write_safe_error_logs(monkeypatch: pytest.MonkeyPatch, 
     DatasetApiConflictChecker(UnittestLinter(), config=config)
 
     assert safe.get_write_error_log() is write_safe_error_logs
+
+
+def test_formats_the_default_file_names_as_dille_file_names() -> None:
+    config = DatasetApiConflictCheckerConfig()
+
+    assert config.global_precomputed_output_file_path is not None
+    assert config.global_precomputed_output_file_path.name == dille_file_name("precomputed_global.pickle")
+    expected_local_format = dille_file_name("precomputed_{file_name}.pickle", hidden=True)
+    assert config.local_precomputed_properties_file_name_format == expected_local_format
+    assert config.invocation_counts_output_file_path == Path(dille_file_name("invocation_counts.json"))
+
+
+def test_uses_the_file_names_specified_in_the_config_as_they_are() -> None:
+    config = DatasetApiConflictCheckerConfig.from_dict(
+        dict(
+            global_precomputed_output_file_path=Path("properties/global.pickle"),
+            local_precomputed_properties_file_name_format="{file_name}.properties.pickle",
+            invocation_counts_output_file_path="counts.json",
+        )
+    )
+
+    assert config.global_precomputed_output_file_path == Path("properties/global.pickle")
+    assert config.local_precomputed_properties_file_name_format == "{file_name}.properties.pickle"
+    assert config.invocation_counts_output_file_path == Path("counts.json")

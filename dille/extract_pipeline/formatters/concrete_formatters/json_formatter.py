@@ -279,7 +279,7 @@ class JSONFormatter(CommandHelper[PipelineNode, dict], BaseFormatter):
     def _extract_from_list(self, node: PipelineNode) -> JSONDict:
         if not isinstance(node.ast_node, nodes.List):
             raise TypeError(f"Expected nodes.List for node.ast_node, received {type(node.ast_node)}")
-        # TODO: Right now, we don't support non-constant values.
+        # TODO: Right now, we don't support non-constant values (#107).
         if not all(isinstance(ele, nodes.Const) for ele in node.ast_node.elts):
             raise NotImplementedError("List with non-constant elements is not supported.")
         elements = [ele.value for ele in node.ast_node.elts]  # type: ignore

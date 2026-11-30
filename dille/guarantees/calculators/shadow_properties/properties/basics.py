@@ -31,8 +31,7 @@ def shape(dataset: DataFrame, series: Series | None = None):
 
 @shadow_property(input_type="either")
 def row_count(dataset: DataFrame):
-    # TODO: If we are using sampling, this is based on the sample,
-    # which is always lower than the actual amount.
+    # TODO: If we are using sampling, this is based on the sample, which is always lower than the actual amount (#100).
     return dataset.shape[0]
 
 
@@ -118,13 +117,11 @@ def max(series: Series):
 
 @shadow_property()
 def is_numeric(series: Series):
-    # TODO: Apparently a bunch of deprecated guarantees and rules
-    # reference this, but it does not have an implementation...
+    # TODO: Not implemented, and no longer used by any guarantee or rule (#99).
     raise NotImplementedError("is_numeric")
 
 
 @shadow_property()
 def is_categorical(series: Series):
-    # TODO: Apparently a bunch of deprecated guarantees and rules
-    # reference this, but it does not have an implementation...
+    # TODO: Not implemented, and no longer used by any guarantee or rule (#99).
     raise NotImplementedError("is_categorical")

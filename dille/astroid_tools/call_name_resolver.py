@@ -22,12 +22,8 @@ class NameResolverError(DilleAstroidNodeException):
     """Exception thats thrown when the name resolution process throws an exception."""
 
 
-# TODO: In some cases, when we fail to resolve a (sub-)name, we return the name
-# that we tried to resolve itself (e.g., when we can't resolve subscript return types,
-# or when the dynamic import fails), and in other cases we don't (e.g., when the return
-# signature is empty). We should probably have a uniform means of dealing with these
-# cases. Probably to just return the name itself in all cases. It's less accurate,
-# but at least we've got something to work with then.
+# TODO: When resolving a (sub-)name fails, we sometimes return the name itself and sometimes don't; this should be
+# uniform (#102).
 
 
 class CallNameResolver:
@@ -116,10 +112,8 @@ class CallNameResolver:
         # NOTE: We can make an assumption that current is a name because
         # the code is preprocessed such that the root of an attribute chain
         # is always a name.
-        # TODO: There are instances where the call is made on a subscript.
-        # In these cases, this raises an exception at this type check. This
-        # should be prevented through an AST transform or be supported at
-        # some point
+        # TODO: Calls on an expression that the preprocessing leaves nested (e.g., `(a > b).astype(int)`) raise at this
+        # type check (#92).
         current = check_type(current, nodes.Name)
         parts.append(current.name)
         parts.reverse()
@@ -226,10 +220,8 @@ class CallNameResolver:
         return_types = set()
         for annotation in annotations:
             if name.startswith("pandas") and annotation == "Self":
-                # TODO: Pandas uses `Self` to indicate that the return type
-                # is exactly the same as the object on which a method is called.
-                # We should have a more robust method for this, but we currently just
-                # support this as an edge case.
+                # TODO: Pandas uses `Self` to indicate that the return type is the object's own type, which we currently only
+                # support as an edge case (#102).
                 annotation = name.split(".")[-2]
             # NOTE: Using `find_related_aliases` makes it impossible to resolve return types for anything library
             # that we don't support in Dille, however, we only use name inference to identify guarantees and rules
@@ -241,9 +233,7 @@ class CallNameResolver:
         if len(return_types) == 0:
             return name
         elif len(return_types) > 1:
-            # TODO: I haven't run into this case yet, but we should probably implement it.
-            # This does trigger when we do not restrict the `internal_to_public_alias_mapping.json`
-            # to only include types we support in Dille.
+            # TODO: Support multiple inferred return types (#102).
             raise NotImplementedError("Support for multiple inferred return types", name)
 
         return_type = return_types[0]
@@ -263,10 +253,7 @@ class CallNameResolver:
             return_type = self._identify_return_type(subscript_name)
         except Exception as ex:
             logger.warning(("Failed inferring return type of subscript, returning value type instead", ex))
-            # TODO: We return the name of the object that we subscript on here, thus assuming that
-            # the `__getitem__` method returns the same type of object as itself. This is obviously
-            # wrong in the general case, but sort of works in our case as we implicitly assume dataframes
-            # and series are the same thing, and subscripts on dataframes/series return dataframes/series.
+            # TODO: This assumes that `__getitem__` returns the same type as the subscripted object (#102).
             return subscript_value_name
         if return_type.endswith("__getitem__"):
             # This happens when we can't get type hints for the return type of a subscript,

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 def use_random_train_and_test_data(
     context: RuleEvaluationContext, *, test_data_parameter: str, train_data_parameter: str
 ) -> bool:
-    # TODO: Make this more generic
+    # TODO: Make this more generic (#97).
     train_test_split_name = "train_test_split"
     random_state_parameter = "random_state"
 
@@ -93,6 +93,7 @@ def use_random_train_and_test_data(
 
 
 def _get_function_with_name(train_pipeline: Mapping, func_name: str) -> List[PipelineCallNode]:
+    # TODO: `func.attrname` raises `AttributeError` for calls to a bare name (e.g., `list(...)`) (#97).
     func_with_name = [
         node
         for node in train_pipeline.values()

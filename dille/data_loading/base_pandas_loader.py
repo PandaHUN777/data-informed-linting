@@ -35,8 +35,7 @@ class BasePandasReadCSVPropertyCalculator(ABC):
         return self._csv_filename
 
     def load_dataframe(self, context: GuaranteeCalculationContext) -> "DataFrame":
-        # TODO: We must rethink whether passing the entire context is necessary.
-        # All loaders exclusively use the kwargs, so the interface is too broad.
+        # TODO: All loaders exclusively use the kwargs, so passing the entire context is too broad (#100).
         if self._data_frame is None:
             self._data_frame = self._pandas_read_csv(context)
             if len(self._csv_filename) <= 0:
@@ -71,10 +70,11 @@ class BasePandasReadCSVPropertyCalculator(ABC):
     def _pandas_read_csv(self, context: GuaranteeCalculationContext) -> "DataFrame":
         """
         Reads the dataset of the reading call as a single DataFrame that respects every argument of the call (e.g.,
-        `index_col`, `usecols`, or `chunksize`), as the shadow property calculators assume.
+        `sep`, `index_col`, or `usecols`), as the shadow property calculators assume.
         """
-        # TODO: The complete and sampled loaders only read the file path of the call (with `header=0`) and ignore its
-        # other arguments.
+        # NOTE: The complete and sampled loaders respect the options in `csv_loaders/parsing_options.py`. As a best effort,
+        # they ignore other arguments of the call (e.g., `chunksize` or `dtype`) with a warning, so the loaded dataset
+        # may then differ from the one that the call reads.
 
     def _calculate(self, calculator: PropertyCalculator, context: GuaranteeCalculationContext) -> Any:
         if self._data_frame is None:

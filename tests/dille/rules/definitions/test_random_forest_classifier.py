@@ -17,6 +17,8 @@ from tests.util.regex_message_test import (
 )
 
 MAX_SAMPLES_RULE_ID = "RFC-0104"
+EXPLICIT_MAX_SAMPLES_RULE_ID = "RFC-0110"
+DATA_MAX_SAMPLES_RULE_ID = "RFC-0111"
 UNCONSTRAINED_TREES_RULE_ID = "RFC-0106"
 DISPROPORTIONATE_FEATURE_COUNT_RULE_ID = "RFC-0107"
 IMBALANCE_RULE_ID = "RFC-0102"
@@ -29,6 +31,8 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
     RUN_SAFE = False
     TARGET_RULES = [
         MAX_SAMPLES_RULE_ID,
+        EXPLICIT_MAX_SAMPLES_RULE_ID,
+        DATA_MAX_SAMPLES_RULE_ID,
         UNCONSTRAINED_TREES_RULE_ID,
         DISPROPORTIONATE_FEATURE_COUNT_RULE_ID,
         IMBALANCE_RULE_ID,
@@ -50,6 +54,85 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         self.walk_script(script)
 
         assert_not_adds_messages_with_pattern(self, MAX_SAMPLES_RULE_ID)
+
+    def test_reports_default_max_samples(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_explicit_max_samples_at_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=0.8")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(EXPLICIT_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_explicit_max_samples_set_to_the_default(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=None")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(EXPLICIT_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_allows_default_max_samples_when_ignoring_defaults(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_allows_explicit_max_samples_below_threshold(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_allows_large_absolute_max_samples_without_comparing_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 9,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=9000")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, MAX_SAMPLES_RULE_ID)
+        assert_not_adds_messages_with_pattern(self, EXPLICIT_MAX_SAMPLES_RULE_ID)
+
+    def test_reports_large_absolute_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 9,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=9000")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_allows_small_absolute_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        # 1,000 of the 10,000 rows.
+        script = script.replace("max_samples=0.6", "max_samples=1000")
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, DATA_MAX_SAMPLES_RULE_ID)
+
+    def test_reports_large_fractional_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace("max_samples=0.6", "max_samples=0.8")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
+
+    def test_reports_default_max_samples_compared_to_the_data(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        script = script.replace(", max_samples=0.6", "")
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(DATA_MAX_SAMPLES_RULE_ID, fit.value))
 
     def test_allows_unconstrained_trees_for_small_data(self) -> None:
         script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
@@ -109,6 +192,34 @@ class TestRandomForestClassifier(DilleCheckerTestCase):
         rf_fit_call_expr = find_node(ast.body, is_included_filter=string_match("rf.fit"))
         expected_msg = RegexMessageTest.from_node(msg_id_pattern=IMBALANCE_RULE_ID, node=rf_fit_call_expr.value)
         assert_adds_messages(self, expected_msg)
+
+    def test_reports_class_imbalance_of_minority_class_beyond_two_largest_classes(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "imbalanced_multiclass_labels"])
+        ast = self.walk_script(script)
+        fit = find_node(ast.body, string_match("rf.fit"))
+
+        assert_adds_messages(self, RegexMessageTest.from_node(IMBALANCE_RULE_ID, fit.value))
+
+    def test_allows_balanced_multiclass_labels(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "multiclass_labels"])
+        self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, IMBALANCE_RULE_ID)
+
+    def test_allows_balanced_classes_besides_classes_without_samples(self) -> None:
+        script = load_data_based_script("simple_rf", ["numeric_uniform_dataset", "binary_labels"])
+        original_get_property = PropertyResolver.get_property
+
+        def get_property(*args, **kwargs):
+            if kwargs.get("property") == "value_counts":
+                # E.g., the class counts after under-sampling a class to zero samples.
+                return {0: 5000, 1: 5000, 2: 0}
+            return original_get_property(*args, **kwargs)
+
+        with patch.object(PropertyResolver, "get_property", get_property):
+            self.walk_script(script)
+
+        assert_not_adds_messages_with_pattern(self, IMBALANCE_RULE_ID)
 
     def test_identical_train_an_test_pipelines_is_correct(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""

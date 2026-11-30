@@ -125,16 +125,12 @@ def _compute_has_illegal_transformation(
 
 
 def _get_data_arguments(node: nodes.Call) -> Iterable[nodes.NodeNG]:
-    # TODO: Currently, we assume that everything is a data argument,
-    # while this is clearly not true. Can we have a mapping of
-    # function definitions to data parameters at some point?
+    # TODO: This assumes that every positional argument is a data argument (#97).
     return node.args
 
 
 def _get_data_argument(node: nodes.Call) -> nodes.NodeNG | None:
-    # TODO: See comment `_get_data_arguments`; that applies here too,
-    # as picking the first element is a pretty strong assumption about
-    # the data parameter.
+    # TODO: This assumes that the first positional argument is the data argument (#97).
     return node.args[0] if node.args else None
 
 

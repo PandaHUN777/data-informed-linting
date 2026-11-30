@@ -51,8 +51,7 @@ def dataframe_constructor_property(context: GuaranteeCalculationContext) -> Any:
     data_value = kwargs.get_value(keyword="data")
     data_is_literal = is_literal(data_value)
     if data_is_literal:
-        # TODO: A dict of traced columns (e.g., `{"id": ids, "prediction": predictions}`) can inherit the properties of
-        # every column from its value.
+        # TODO: A dict of traced columns can inherit the properties of every column from its value (#101).
         raise GuaranteeNotImplementedError("A DataFrame built from literal data has no traced properties")
     sets_dtype = is_given(kwargs, keyword="dtype")
     if sets_dtype:

@@ -15,8 +15,8 @@ from dille.extract_pipeline.pipeline_extracter_v2 import PipelineCallNode, Pipel
 from dille.util.dicts.safe_dict import SafeDict
 
 _PIPELINE_METHODS = {"fit", "predict", "transform", "fit_predict", "fit_transform"}
-# TODO: Not sure if this should be done here or in the PipelineExtracter;
-# did it here because we made assumptions about `fit` etc. already.
+# TODO: Not sure if this should be done here or in the PipelineExtracter; did it here because we made
+# assumptions about `fit` etc. already (#107).
 _ORDERED_METHODS = {("fit", "predict"), ("fit", "transform"), ("fit_predict", "predict"), ("fit_transform", "transform")}
 
 
@@ -27,8 +27,7 @@ class PipelineExporter(AstroidVisitor):
         super().__init__()
         self._checker = checker
         self._extracter = PipelineExtracterv2(checker._state)
-        # TODO: We should add some logic that allows you to pass export_format-
-        # specific settings from the config file to the formatter.
+        # TODO: Allow passing export_format-specific settings from the config file to the formatter (#107).
         self._formatter = get_formatter_from_string(export_format)
         self._all_pipelines = list()
 

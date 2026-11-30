@@ -13,6 +13,8 @@ from typing import Any
 
 from sklearn.utils import all_estimators
 
+from dille.util.dille_file_names import dille_file_name
+
 
 def get_public_module(private_module_path):
     """
@@ -63,8 +65,10 @@ def main() -> None:
     args = parse_args()
     output_path = args.output
     if output_path is None:
-        temporary_directory = Path(tempfile.mkdtemp(prefix="dille-sklearn-endpoints-"))
-        output_path = temporary_directory / "sklearn_endpoints.json"
+        temp_dir_name = dille_file_name("sklearn_endpoints_")
+        temporary_directory = Path(tempfile.mkdtemp(prefix=temp_dir_name))
+        temp_file_name = dille_file_name(f"sklearn_endpoints.json")
+        output_path = temporary_directory.joinpath(temp_file_name)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(build_inventory(), indent=2) + "\n", encoding="utf-8")

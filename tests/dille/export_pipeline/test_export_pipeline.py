@@ -4,6 +4,7 @@ from pathlib import Path
 
 from dille.base.dataset_api_conflict_checker import DatasetApiConflictCheckerConfig
 from dille.extract_pipeline.pipeline_exporter import PipelineExporter
+from dille.util.dille_file_names import dille_file_name
 from tests.resources.resource_management import load_data_based_script
 from tests.util.checker_test_case_with_args import DilleCheckerTestCase
 
@@ -31,11 +32,11 @@ class TestPipelineExport(DilleCheckerTestCase):
         _ = self.walk_script(script)
 
         exporter = PipelineExporter(self.checker)
-        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, suffix=".puml") as tmp_file:
+        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, prefix=dille_file_name("export_"), suffix=".puml") as tmp_file:
             exporter.export(Path(tmp_file.name))
 
             _ = tmp_file.read()
-            # TODO: Add a proper test here.
+            # TODO: Add a proper test here (#107).
 
     def test_export_pipeline_to_json(self):
         """Message should be added if there is a chain indexing on pandas dataframe."""
@@ -44,7 +45,7 @@ class TestPipelineExport(DilleCheckerTestCase):
         self.walk_script(script)
 
         exporter = PipelineExporter(self.checker, export_format="json")
-        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, suffix=".json") as tmp_file:
+        with tempfile.NamedTemporaryFile(dir=TEST_EXPORT_FOLDER, prefix=dille_file_name("export_"), suffix=".json") as tmp_file:
             exporter.export(Path(tmp_file.name))
             exported = tmp_file.read()
 
@@ -54,4 +55,4 @@ class TestPipelineExport(DilleCheckerTestCase):
             len(node["references"]) > 0 if "references" in node else False for node in pipeline.values()
         ), "Expected at least one node to have parents."
 
-        # TODO: Add more proper tests here.
+        # TODO: Add more proper tests here (#107).
