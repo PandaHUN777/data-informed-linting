@@ -44,7 +44,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_predicting_on_alias_of_training_data_is_reported(self) -> None:
         source = dedent("""
@@ -79,7 +79,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_manual_kfold_fold_predictions_are_allowed_without_external_validation_data(self) -> None:
         source = dedent("""
@@ -97,7 +97,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_manual_kfold_with_separate_validation_data_is_allowed(self) -> None:
         source = dedent("""
@@ -117,7 +117,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_scaled_training_and_validation_data_are_allowed(self) -> None:
         source = dedent("""
@@ -138,7 +138,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_scaled_training_and_validation_data_from_same_source_are_reported(self) -> None:
         source = dedent("""
@@ -200,7 +200,7 @@ class TestMissingValidation(DilleCheckerTestCase):
             """)
         self.walk_script(source)
 
-        assert_not_adds_messages_with_pattern(self, MISSING_VALIDATION_ID)
+        assert_not_adds_messages_with_pattern(self, f"{MISSING_VALIDATION_ID}-.*")
 
     def test_scoring_on_training_data_is_reported(self) -> None:
         source = dedent("""

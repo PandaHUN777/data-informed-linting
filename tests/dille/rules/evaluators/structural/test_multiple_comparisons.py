@@ -320,6 +320,63 @@ class TestMultipleComparisons(DilleCheckerTestCase):
 
         assert_not_adds_messages_with_pattern(self, f"{MULTIPLE_COMPARISONS_ID}-.*")
 
+    def test_reports_cross_model_comparisons_on_test_data_transformed_like_training_data(self) -> None:
+        source = dedent("""
+            import pandas
+            import sklearn.ensemble
+            import sklearn.metrics
+
+            train_data = pandas.read_csv("train.csv")
+            test_data = pandas.read_csv("test.csv")
+            y_train = pandas.read_csv("train_labels.csv")
+            y_test = pandas.read_csv("test_labels.csv")
+            X_train = train_data.drop(columns=["id"])
+            X_test = test_data.drop(columns=["id"])
+            model_a = sklearn.ensemble.RandomForestClassifier()
+            model_a.fit(X_train, y_train)
+            predictions_a = model_a.predict(X_test)
+            model_b = sklearn.ensemble.RandomForestClassifier()
+            model_b.fit(X_train, y_train)
+            predictions_b = model_b.predict(X_test)
+            sklearn.metrics.accuracy_score(y_test, predictions_a)
+            sklearn.metrics.accuracy_score(y_test, predictions_b)
+            """)
+        ast = self.walk_script(source)
+        expected = [
+            RegexMessageTest.from_node(f"{MULTIPLE_COMPARISONS_ID}-.*", call.value)
+            for call in find_k_nodes(ast.body, 2, string_match("sklearn.metrics.accuracy_score"))
+        ]
+
+        assert_adds_messages(self, *expected)
+
+    def test_allows_cross_model_evaluations_on_distinct_test_data_transformed_alike(self) -> None:
+        source = dedent("""
+            import pandas
+            import sklearn.ensemble
+            import sklearn.metrics
+
+            train_data = pandas.read_csv("train.csv")
+            test_data_a = pandas.read_csv("test_a.csv")
+            test_data_b = pandas.read_csv("test_b.csv")
+            y_train = pandas.read_csv("train_labels.csv")
+            y_test_a = pandas.read_csv("test_a_labels.csv")
+            y_test_b = pandas.read_csv("test_b_labels.csv")
+            X_train = train_data.drop(columns=["id"])
+            X_test_a = test_data_a.drop(columns=["id"])
+            X_test_b = test_data_b.drop(columns=["id"])
+            model_a = sklearn.ensemble.RandomForestClassifier()
+            model_a.fit(X_train, y_train)
+            predictions_a = model_a.predict(X_test_a)
+            model_b = sklearn.ensemble.RandomForestClassifier()
+            model_b.fit(X_train, y_train)
+            predictions_b = model_b.predict(X_test_b)
+            sklearn.metrics.accuracy_score(y_test_a, predictions_a)
+            sklearn.metrics.accuracy_score(y_test_b, predictions_b)
+            """)
+        self.walk_script(source)
+
+        assert_not_adds_messages_with_pattern(self, f"{MULTIPLE_COMPARISONS_ID}-.*")
+
     def test_allow_evaluate_one_algorithm_with_multiple_metrics(self) -> None:
         calls = "\n".join(f"sklearn.metrics.{metric}(y_test, predictions)" for metric in ALL_EVALUATION_METRIC_FUNCTIONS)
         source = dedent("""
